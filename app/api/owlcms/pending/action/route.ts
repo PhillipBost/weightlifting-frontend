@@ -59,9 +59,152 @@ export async function POST(req: NextRequest) {
     const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user.id).single();
     if (profile?.role !== 'admin') return NextResponse.json({ success: false, error: 'Admin required' }, { status: 403 });
 
-    const { fileName, action, parentMeetId } = await req.json();
-    if (!fileName || !action) {
+    const { fileName, action, parentMeetId, historyFileName, archivePath } = await req.json();
+    if (!action || (!fileName && !historyFileName && !archivePath)) {
       return NextResponse.json({ success: false, error: 'Missing fileName or action' }, { status: 400 });
+    }
+
+    // OPTION 0: Revert an Approved or Rejected item back to quarantine/
+    if (action === 'revert_to_pending') {
+      let manifest: any = null;
+      if (historyFileName) {
+        const { data: mBlob, error: mErr } = await supabaseAdmin.storage
+          .from('owlcms-archives')
+          .download(`history/${historyFileName}`);
+        if (mErr || !mBlob) {
+          return NextResponse.json({ success: false, error: 'History manifest not found in storage' }, { status: 404 });
+        }
+        manifest = JSON.parse(await mBlob.text());
+      }
+
+      const sourceArchivePath: string | null = manifest?.archive_path || archivePath || null;
+      const restoreFileName: string = manifest?.original_file_name || fileName;
+      if (!sourceArchivePath || !restoreFileName) {
+        return NextResponse.json({ success: false, error: 'Cannot revert: archive path or original file name missing' }, { status: 400 });
+      }
+
+      const { data: arcBlob, error: arcErr } = await supabaseAdmin.storage
+        .from('owlcms-archives')
+        .download(sourceArchivePath);
+      if (arcErr || !arcBlob) {
+        return NextResponse.json({ success: false, error: `Archived file not found at ${sourceArchivePath}` }, { status: 404 });
+      }
+
+      const restoreBuffer = Buffer.from(await arcBlob.arrayBuffer());
+      const resolvedAction = manifest?.action || 'reject_keep';
+
+      if (resolvedAction === 'accept_enrich' && manifest?.enrich_rollback) {
+        for (const lSnap of manifest.enrich_rollback.lifters || []) {
+          await supabaseAdmin
+            .from('owlcms_lifters')
+            .update(lSnap.prior)
+            .eq('lifter_id', lSnap.lifter_id);
+        }
+        for (const rSnap of manifest.enrich_rollback.results || []) {
+          await supabaseAdmin
+            .from('owlcms_meet_results')
+            .update(rSnap.prior)
+            .eq('result_id', rSnap.result_id);
+        }
+      } else if (resolvedAction === 'accept_upload' && manifest?.meet_id) {
+        const revertMeetId = Number(manifest.meet_id);
+
+        // 1. Clean up cross-federation meet_aliases if present
+        await supabaseAdmin
+          .from('meet_aliases')
+          .delete()
+          .eq('owlcms_meet_id', revertMeetId);
+
+        // 2. Delete meet results created for this meet
+        const { error: delResErr } = await supabaseAdmin
+          .from('owlcms_meet_results')
+          .delete()
+          .eq('meet_id', revertMeetId);
+        if (delResErr) {
+          return NextResponse.json({ success: false, error: `Failed to delete owlcms_meet_results: ${delResErr.message}` }, { status: 500 });
+        }
+
+        // 3. Clean up created lifters that now have 0 remaining results, plus their cross-fed links/evaluations
+        const createdLifterIds: number[] = Array.isArray(manifest.created_lifter_ids)
+          ? manifest.created_lifter_ids.map(Number).filter((n: number) => !isNaN(n) && n > 0)
+          : [];
+
+        if (createdLifterIds.length > 0) {
+          const { data: owlcmsFed } = await supabaseAdmin
+            .from('federation_registry')
+            .select('id')
+            .eq('short_code', 'OWLCMS')
+            .maybeSingle();
+
+          for (const lid of createdLifterIds) {
+            const { count: remCount } = await supabaseAdmin
+              .from('owlcms_meet_results')
+              .select('result_id', { count: 'exact', head: true })
+              .eq('lifter_id', lid);
+
+            if ((remCount ?? 0) === 0) {
+              await supabaseAdmin
+                .from('athlete_aliases')
+                .delete()
+                .or(`owlcms_lifter_id.eq.${lid},owlcms_lifter_id_2.eq.${lid}`);
+
+              if (owlcmsFed?.id) {
+                await supabaseAdmin
+                  .from('athlete_linking_evaluations')
+                  .delete()
+                  .or(
+                    `and(source_federation_id.eq.${owlcmsFed.id},source_athlete_id.eq.${lid}),and(target_federation_id.eq.${owlcmsFed.id},target_athlete_id.eq.${lid})`
+                  );
+              }
+
+              await supabaseAdmin
+                .from('owlcms_lifters')
+                .delete()
+                .eq('lifter_id', lid);
+            }
+          }
+        }
+
+        // 4. Delete the created owlcms_meets row
+        const { error: delMeetErr } = await supabaseAdmin
+          .from('owlcms_meets')
+          .delete()
+          .eq('meet_id', revertMeetId);
+        if (delMeetErr) {
+          return NextResponse.json({ success: false, error: `Failed to delete owlcms_meets #${revertMeetId}: ${delMeetErr.message}` }, { status: 500 });
+        }
+
+        try {
+          revalidatePath('/archive');
+        } catch {
+          // ignore revalidation errors
+        }
+      }
+
+      // Restore archive back into quarantine/ and clean up old archive + history manifest
+      const { error: restoreUploadErr } = await supabaseAdmin.storage
+        .from('owlcms-archives')
+        .upload(`quarantine/${restoreFileName}`, restoreBuffer, {
+          contentType: restoreFileName.endsWith('.gz') ? 'application/gzip' : 'application/json',
+          upsert: true,
+        });
+      if (restoreUploadErr) {
+        return NextResponse.json({ success: false, error: `Failed to restore file to quarantine: ${restoreUploadErr.message}` }, { status: 500 });
+      }
+
+      const toRemove = [sourceArchivePath];
+      if (historyFileName) toRemove.push(`history/${historyFileName}`);
+      await supabaseAdmin.storage.from('owlcms-archives').remove(toRemove);
+
+      return NextResponse.json({
+        success: true,
+        action: 'revert_to_pending',
+        message: `Reverted "${manifest?.meet_name || restoreFileName}" back to Pending Quarantine.`,
+      });
+    }
+
+    if (!fileName) {
+      return NextResponse.json({ success: false, error: 'Missing fileName' }, { status: 400 });
     }
 
     const quarantineFilePath = `quarantine/${fileName}`;
@@ -94,22 +237,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // OPTION 2: Reject & Keep (Blocklist Hash)
-    if (action === 'reject_keep') {
-      const rejectedPath = `rejected/${fileHash || fileName}.json.gz`;
-      await supabaseAdmin.storage
-        .from('owlcms-archives')
-        .upload(rejectedPath, buffer, { contentType: 'application/gzip', upsert: true });
-
-      await supabaseAdmin.storage.from('owlcms-archives').remove([quarantineFilePath]);
-
-      return NextResponse.json({
-        success: true,
-        action: 'reject_keep',
-        message: `Quarantined file archived under rejected/ and hash blocklisted from future imports.`
-      });
-    }
-
     const comp = json.competition || {};
     const meetName = (comp.competitionName || comp.name || json.competitionName || fileName).trim();
     const startDate = normalizeDate(comp.competitionDate || comp.localizedCompetitionDate || json.startDate);
@@ -119,10 +246,64 @@ export async function POST(req: NextRequest) {
     const country = comp.country || json.country || null;
     const organizer = comp.competitionOrganizer || comp.federation || json.organizer || null;
     const formatVersion = (json.formatVersion || json.version || '1.0').toString();
+    const athletes = Array.isArray(json.athletes) ? json.athletes : (Array.isArray(json.competitors) ? json.competitors : []);
 
-    const athletes = Array.isArray(json.athletes)
-      ? json.athletes
-      : (Array.isArray(json.competitors) ? json.competitors : []);
+    const saveHistoryManifest = async (payload: Record<string, any>) => {
+      const manifestName = `${Date.now()}_${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`;
+      await supabaseAdmin.storage
+        .from('owlcms-archives')
+        .upload(
+          `history/${manifestName}`,
+          Buffer.from(
+            JSON.stringify({
+              original_file_name: fileName,
+              file_hash: fileHash,
+              storage_bytes: buffer.byteLength,
+              meet_name: meetName,
+              start_date: startDate,
+              end_date: endDate,
+              city,
+              country,
+              format_version: formatVersion,
+              athlete_count: athletes.length,
+              parent_meet_id: parentMeetId ? Number(parentMeetId) : null,
+              resolved_at: new Date().toISOString(),
+              resolved_by: user.email || user.id,
+              athletes_preview: athletes.slice(0, 50).map((a: any) => ({
+                name: `${a.firstName || ''} ${a.lastName || ''}`.trim() || 'Unknown Athlete',
+                gender: a.gender || null,
+                category: a.categoryCode || a.categoryName || null,
+                birthYear: a.isoBirthDate ? a.isoBirthDate.split('-')[0] : (a.yearOfBirth || a.birthYear || null),
+              })),
+              ...payload,
+            }),
+            'utf-8'
+          ),
+          { contentType: 'application/json', upsert: true }
+        );
+    };
+
+    // OPTION 2: Reject & Keep (Blocklist Hash)
+    if (action === 'reject_keep') {
+      const rejectedPath = `rejected/${fileHash || fileName}.json.gz`;
+      await supabaseAdmin.storage
+        .from('owlcms-archives')
+        .upload(rejectedPath, buffer, { contentType: 'application/gzip', upsert: true });
+
+      await saveHistoryManifest({
+        status: 'REJECTED',
+        action: 'reject_keep',
+        archive_path: rejectedPath,
+      });
+
+      await supabaseAdmin.storage.from('owlcms-archives').remove([quarantineFilePath]);
+
+      return NextResponse.json({
+        success: true,
+        action: 'reject_keep',
+        message: `Quarantined file archived under rejected/ and hash blocklisted from future imports.`
+      });
+    }
     const teams = Array.isArray(json.teams) ? json.teams : [];
     const teamMap = new Map<string, string>();
     for (const t of teams) {
@@ -180,6 +361,11 @@ export async function POST(req: NextRequest) {
         }>
       };
 
+      const enrichRollback: {
+        lifters: Array<{ lifter_id: number; prior: Record<string, any> }>;
+        results: Array<{ result_id: number; prior: Record<string, any> }>;
+      } = { lifters: [], results: [] };
+
       // Match and enrich only genuinely missing fields
       for (const ath of athletes) {
         const firstName = (ath.firstName || '').trim().toLowerCase();
@@ -203,31 +389,37 @@ export async function POST(req: NextRequest) {
         if (matched?.lifter_id) {
           const currentLifter = lifterMap.get(matched.lifter_id);
           const updateLifter: Record<string, any> = {};
+          const priorLifter: Record<string, any> = {};
           const athleteChanges: Array<{ field: string; label: string; value: any }> = [];
 
           // Only backfill if database record was actually missing the value
           if (!currentLifter?.exact_birth_date && exactBirthDate) {
+            priorLifter.exact_birth_date = currentLifter?.exact_birth_date ?? null;
             updateLifter.exact_birth_date = exactBirthDate;
             athleteChanges.push({ field: 'exact_birth_date', label: 'Exact Birth Date', value: exactBirthDate });
             audit.stats.birth_dates_added++;
           }
           if (!currentLifter?.birth_year && birthYear) {
+            priorLifter.birth_year = currentLifter?.birth_year ?? null;
             updateLifter.birth_year = birthYear;
             athleteChanges.push({ field: 'birth_year', label: 'Birth Year', value: birthYear });
             audit.stats.birth_years_added++;
           }
           if (!currentLifter?.membership_number && membership) {
+            priorLifter.membership_number = currentLifter?.membership_number ?? null;
             updateLifter.membership_number = membership;
             athleteChanges.push({ field: 'membership_number', label: 'Membership #', value: membership });
             audit.stats.memberships_added++;
           }
           if (!currentLifter?.club_name && clubName) {
+            priorLifter.club_name = currentLifter?.club_name ?? null;
             updateLifter.club_name = clubName;
             athleteChanges.push({ field: 'club_name', label: 'Club', value: clubName });
             audit.stats.clubs_added++;
           }
 
           if (Object.keys(updateLifter).length > 0) {
+            enrichRollback.lifters.push({ lifter_id: matched.lifter_id, prior: priorLifter });
             await supabaseAdmin.from('owlcms_lifters').update(updateLifter).eq('lifter_id', matched.lifter_id);
             audit.lifters_updated++;
             audit.athletes.push({
@@ -240,6 +432,7 @@ export async function POST(req: NextRequest) {
           // Enrich results if category was missing
           const category = (ath.categoryCode || ath.categoryName || '').toString().trim();
           if (category && !matched.category) {
+            enrichRollback.results.push({ result_id: matched.result_id, prior: { category: matched.category ?? null } });
             await supabaseAdmin.from('owlcms_meet_results').update({ category }).eq('result_id', matched.result_id);
             audit.results_updated++;
             audit.stats.categories_updated++;
@@ -252,6 +445,14 @@ export async function POST(req: NextRequest) {
       await supabaseAdmin.storage
         .from('owlcms-archives')
         .upload(enrichedArchivePath, buffer, { contentType: 'application/gzip', upsert: true });
+
+      await saveHistoryManifest({
+        status: 'APPROVED',
+        action: 'accept_enrich',
+        meet_id: targetMeetId,
+        archive_path: enrichedArchivePath,
+        enrich_rollback: enrichRollback,
+      });
 
       // Clean up from quarantine
       await supabaseAdmin.storage.from('owlcms-archives').remove([quarantineFilePath]);
@@ -377,6 +578,14 @@ export async function POST(req: NextRequest) {
       await supabaseAdmin.storage
         .from('owlcms-archives')
         .upload(finalArchivePath, buffer, { contentType: 'application/gzip', upsert: true });
+
+      await saveHistoryManifest({
+        status: 'APPROVED',
+        action: 'accept_upload',
+        meet_id: newMeetId,
+        created_lifter_ids: insertedLifters.map((l) => l.lifter_id),
+        archive_path: finalArchivePath,
+      });
 
       await supabaseAdmin.storage.from('owlcms-archives').remove([quarantineFilePath]);
 

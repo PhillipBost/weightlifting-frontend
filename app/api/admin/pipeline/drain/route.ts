@@ -59,6 +59,111 @@ function runEvaluatorProcess({
   });
 }
 
+export async function GET(request: Request) {
+  try {
+    const serverSupabase = await createServerClient();
+    const { data: { user }, error: userError } = await serverSupabase.auth.getUser();
+    if (userError || !user) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .single();
+
+    if (profile?.role !== 'admin') {
+      return NextResponse.json({ success: false, error: 'Forbidden: Admin access required' }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const idParam = searchParams.get('id');
+
+    if (idParam) {
+      const runId = Number(idParam);
+      if (isNaN(runId)) {
+        return NextResponse.json({ success: false, error: 'Invalid run id' }, { status: 400 });
+      }
+      const { data: run, error } = await supabaseAdmin
+        .from('cross_federation_drain_runs')
+        .select('*')
+        .eq('id', runId)
+        .single();
+      if (error) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 404 });
+      }
+      return NextResponse.json({ success: true, run });
+    }
+
+    const { data: runs, error } = await supabaseAdmin
+      .from('cross_federation_drain_runs')
+      .select(
+        'id, created_at, completed_at, duration_ms, triggered_by, status, exit_code, dry_run, re_evaluate, batch_limit, source_federation, target_federation, evaluations_processed, matched_count, review_needed_count, isolated_count, error_message'
+      )
+      .order('created_at', { ascending: false })
+      .limit(25);
+
+    if (error) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true, runs: runs || [] });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || 'Failed to load drain run history' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const serverSupabase = await createServerClient();
+    const { data: { user }, error: userError } = await serverSupabase.auth.getUser();
+    if (userError || !user) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .single();
+
+    if (profile?.role !== 'admin') {
+      return NextResponse.json({ success: false, error: 'Forbidden: Admin access required' }, { status: 403 });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const ids: number[] = Array.isArray(body?.ids)
+      ? body.ids.map(Number).filter((n: number) => !isNaN(n) && n > 0)
+      : [];
+
+    if (ids.length === 0) {
+      return NextResponse.json({ success: false, error: 'No run IDs provided' }, { status: 400 });
+    }
+
+    const { error } = await supabaseAdmin
+      .from('cross_federation_drain_runs')
+      .delete()
+      .in('id', ids);
+
+    if (error) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true, deletedCount: ids.length });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || 'Failed to delete drain runs' },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const serverSupabase = await createServerClient();
@@ -110,11 +215,45 @@ export async function POST(request: Request) {
     };
 
     const startTime = Date.now();
+    let runId: number | null = null;
+    try {
+      const { data: insertedRun } = await supabaseAdmin
+        .from('cross_federation_drain_runs')
+        .insert({
+          triggered_by: user.email || user.id,
+          status: 'RUNNING',
+          dry_run: dryRun,
+          re_evaluate: reEvaluate,
+          batch_limit: limit,
+          source_federation: sourceFed || 'ALL',
+          target_federation: targetFed || 'ALL',
+        })
+        .select('id')
+        .single();
+      if (insertedRun?.id) runId = Number(insertedRun.id);
+    } catch {
+      // Do not block execution if run logging fails
+    }
+
     activeEvaluatorPromise = runEvaluatorProcess({ scriptPath, args, cwd: repoRoot, env: childEnv });
 
     let result: { code: number; stdout: string; stderr: string };
     try {
       result = await activeEvaluatorPromise;
+    } catch (spawnErr: any) {
+      if (runId) {
+        await supabaseAdmin
+          .from('cross_federation_drain_runs')
+          .update({
+            status: 'FAILED',
+            completed_at: new Date().toISOString(),
+            duration_ms: Date.now() - startTime,
+            exit_code: 1,
+            error_message: spawnErr?.message || 'Failed to spawn evaluator worker',
+          })
+          .eq('id', runId);
+      }
+      throw spawnErr;
     } finally {
       activeEvaluatorPromise = null;
     }
@@ -124,6 +263,7 @@ export async function POST(request: Request) {
       .split('\n')
       .find((line) => line.startsWith('__ATHLETE_EVALUATOR_SUMMARY_JSON__:'));
 
+    const durationMs = Date.now() - startTime;
     let summary = {
       evaluationsProcessed: 0,
       matchedCount: 0,
@@ -131,7 +271,7 @@ export async function POST(request: Request) {
       isolatedCount: 0,
       isDryRun: dryRun,
       isReEvaluate: reEvaluate,
-      executionTimeMs: Date.now() - startTime
+      executionTimeMs: durationMs
     };
 
     if (summaryLine) {
@@ -149,11 +289,31 @@ export async function POST(request: Request) {
       .join('\n')
       .trim();
 
+    if (runId) {
+      await supabaseAdmin
+        .from('cross_federation_drain_runs')
+        .update({
+          status: result.code === 0 ? 'SUCCESS' : 'FAILED',
+          completed_at: new Date().toISOString(),
+          duration_ms: summary.executionTimeMs || durationMs,
+          exit_code: result.code,
+          evaluations_processed: summary.evaluationsProcessed ?? 0,
+          matched_count: summary.matchedCount ?? 0,
+          review_needed_count: summary.reviewNeededCount ?? 0,
+          isolated_count: summary.isolatedCount ?? 0,
+          summary_json: summary,
+          console_logs: cleanLogs,
+          error_message: result.code !== 0 ? `Evaluator worker exited with code ${result.code}` : null,
+        })
+        .eq('id', runId);
+    }
+
     if (result.code !== 0) {
       return NextResponse.json(
         {
           success: false,
           error: `Evaluator worker exited with code ${result.code}`,
+          runId,
           summary,
           logs: cleanLogs
         },
@@ -163,6 +323,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
+      runId,
       summary,
       logs: cleanLogs
     });

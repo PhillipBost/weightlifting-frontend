@@ -36,14 +36,17 @@ import {
   History,
   Copy,
   UserPlus,
-  Trash2
+  Trash2,
+  Play,
+  Square,
+  Repeat,
+  Terminal
 } from 'lucide-react';
-import { PipelineHealthOverview } from './PipelineHealthOverview';
 import { AmbiguousReviewQueue } from './AmbiguousReviewQueue';
 import { getOfficialIwfMeetUrl } from '@/lib/utils/iwf-urls';
 
 export type ReviewCategory = 'all' | 'homonym_split' | 'name_change_merge' | 'duplicate_profile' | 'data_hygiene_typo' | 'cross_federation' | 'iwf_duplicate';
-export type ReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL';
+export type ReviewStatus = 'PENDING' | 'APPROVED' | 'RESOLVED' | 'REJECTED' | 'ALL';
 
 export interface AdminReviewItem {
   id: string;
@@ -179,8 +182,6 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
   const [usawDupSelections, setUsawDupSelections] = useState<Record<string, number[]>>({});
   const [bioOtherSplitSelections, setBioOtherSplitSelections] = useState<Record<string, number[]>>({});
   const [bioSplitLinkMap, setBioSplitLinkMap] = useState<Record<string, boolean>>({});
-  const [topSection, setTopSection] = useState<'review_queue' | 'evaluator_worker'>('review_queue');
-  const [evalQueueStatus, setEvalQueueStatus] = useState<ReviewStatus>('PENDING');
 
   const getFormerNameDisplay = (item: AdminReviewItem): boolean => {
     if (formerNameDisplayMap[item.id] !== undefined) {
@@ -230,6 +231,11 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     homonym_split: number;
     homonym_clean?: number;
     homonym_contested?: number;
+    homonym_sport80_ready?: number;
+    homonym_approved_ready?: number;
+    homonym_unverified?: number;
+    homonym_partial?: number;
+    homonym_errors?: number;
     name_change_merge: number;
     duplicate_profile: number;
     data_hygiene_typo: number;
@@ -240,12 +246,416 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     homonym_split: 0,
     homonym_clean: 0,
     homonym_contested: 0,
+    homonym_sport80_ready: 0,
+    homonym_approved_ready: 0,
+    homonym_unverified: 0,
+    homonym_partial: 0,
+    homonym_errors: 0,
     name_change_merge: 0,
     duplicate_profile: 0,
     data_hygiene_typo: 0,
     cross_federation: 0,
     iwf_duplicate: 0
   });
+
+  // Sport80 Homonym Split Verifier & Executor state
+  const [sport80Filter, setSport80Filter] = useState<string>('all');
+  const [verifyBatchLimit, setVerifyBatchLimit] = useState<number>(15);
+  const [verifyDryRun, setVerifyDryRun] = useState<boolean>(false);
+  const [isVerifyingSport80, setIsVerifyingSport80] = useState<boolean>(false);
+  const [isVerifyLooping, setIsVerifyLooping] = useState<boolean>(false);
+  const [verifyLoopStopRequested, setVerifyLoopStopRequested] = useState<boolean>(false);
+  const [verifyLoopBatch, setVerifyLoopBatch] = useState<number>(0);
+  const [verifyingSingleId, setVerifyingSingleId] = useState<string | null>(null);
+  const [verifyResult, setVerifyResult] = useState<{
+    summary: any;
+    logs: string;
+    isDryRun?: boolean;
+    executionTimeMs?: number;
+    batchesCompleted?: number;
+    error?: string | null;
+    stopReason?: string | null;
+  } | null>(null);
+  const [showVerifyLogs, setShowVerifyLogs] = useState<boolean>(true);
+  const [isBatchApprovingSport80, setIsBatchApprovingSport80] = useState<boolean>(false);
+  const [isExecutingApproved, setIsExecutingApproved] = useState<boolean>(false);
+  const [isExecuteLooping, setIsExecuteLooping] = useState<boolean>(false);
+  const [executeLoopStopRequested, setExecuteLoopStopRequested] = useState<boolean>(false);
+  const [executeLoopBatch, setExecuteLoopBatch] = useState<number>(0);
+  const [executeSummary, setExecuteSummary] = useState<{
+    processed: number;
+    successful: number;
+    failed: number;
+    batchesCompleted: number;
+    stopReason?: string | null;
+  } | null>(null);
+  const [executeLogs, setExecuteLogs] = useState<string | null>(null);
+  const [showExecuteLogs, setShowExecuteLogs] = useState<boolean>(true);
+  const verifyLoopStopRef = React.useRef<boolean>(false);
+  const executeLoopStopRef = React.useRef<boolean>(false);
+
+  // Inspect Approved Homonyms Modal state
+  const [isApprovedModalOpen, setIsApprovedModalOpen] = useState<boolean>(false);
+  const [approvedModalItems, setApprovedModalItems] = useState<any[]>([]);
+  const [approvedModalLoading, setApprovedModalLoading] = useState<boolean>(false);
+  const [approvedModalError, setApprovedModalError] = useState<string | null>(null);
+  const [revertingApprovedId, setRevertingApprovedId] = useState<string | null>(null);
+
+  const openApprovedModal = async () => {
+    setIsApprovedModalOpen(true);
+    setApprovedModalLoading(true);
+    setApprovedModalError(null);
+    try {
+      const res = await fetch('/api/admin/review-queue?mode=approved_homonyms');
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to load approved homonym splits');
+      }
+      setApprovedModalItems(Array.isArray(data.items) ? data.items : []);
+    } catch (err: any) {
+      setApprovedModalError(err?.message || 'Failed to load approved homonym splits');
+    } finally {
+      setApprovedModalLoading(false);
+    }
+  };
+
+  const handleRevertApprovedFromModal = async (reviewId: string) => {
+    setRevertingApprovedId(reviewId);
+    setApprovedModalError(null);
+    try {
+      const res = await fetch('/api/admin/review-queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reviewId, resolution: 'PENDING' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to revert ticket to Pending');
+      }
+      setApprovedModalItems((prev) => prev.filter((item) => item.id !== reviewId));
+      await fetchData();
+    } catch (err: any) {
+      setApprovedModalError(err?.message || 'Failed to revert ticket to Pending');
+    } finally {
+      setRevertingApprovedId(null);
+    }
+  };
+
+  const formatElapsedDuration = (ms?: number) => {
+    if (!ms || ms < 0) return null;
+    const totalSec = Math.round(ms / 1000);
+    if (totalSec < 60) return `${totalSec}s`;
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${mins}m ${secs}s`;
+  };
+
+  const runSingleSport80Verify = async (opts: {
+    queueId?: string;
+    reVerify?: boolean;
+    limit?: number;
+    dryRun?: boolean;
+    loopBatchNumber?: number;
+  }) => {
+    const isDryRun = opts.dryRun ?? verifyDryRun;
+    const res = await fetch('/api/admin/homonym-verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'verify',
+        limit: opts.limit ?? verifyBatchLimit,
+        dryRun: isDryRun,
+        queueId: opts.queueId,
+        reVerify: opts.reVerify,
+      }),
+    });
+    const data = await res.json();
+    const batchLogs = data.logs || '';
+    const batchExecMs = data.executionTimeMs ?? data.summary?.executionTimeMs ?? 0;
+    const errMsg = !res.ok || !data.success ? (data.error || 'Sport80 verification failed') : null;
+
+    if (opts.loopBatchNumber && opts.loopBatchNumber > 1) {
+      const batchNum = opts.loopBatchNumber;
+      setVerifyResult((prev) => {
+        const prevSum = prev?.summary || {};
+        const curSum = data.summary || {};
+        const header = `\n=== Batch #${batchNum}${errMsg ? ' (ERROR)' : ''} ===\n`;
+        return {
+          summary: {
+            ticketsProcessed: (prevSum.ticketsProcessed ?? 0) + (curSum.ticketsProcessed ?? 0),
+            verifiedNoChangesNeeded: (prevSum.verifiedNoChangesNeeded ?? 0) + (curSum.verifiedNoChangesNeeded ?? 0),
+            verifiedComplete: (prevSum.verifiedComplete ?? 0) + (curSum.verifiedComplete ?? 0),
+            partial: (prevSum.partial ?? 0) + (curSum.partial ?? 0),
+            missingInternalIds: (prevSum.missingInternalIds ?? 0) + (curSum.missingInternalIds ?? 0),
+            scrapeErrors: (prevSum.scrapeErrors ?? 0) + (curSum.scrapeErrors ?? 0),
+            memberPagesScraped: (prevSum.memberPagesScraped ?? 0) + (curSum.memberPagesScraped ?? 0),
+          },
+          logs: `${prev?.logs || ''}${header}${batchLogs || (errMsg ? `Error: ${errMsg}` : '(no output)')}`,
+          isDryRun,
+          executionTimeMs: (prev?.executionTimeMs ?? 0) + batchExecMs,
+          batchesCompleted: errMsg ? (prev?.batchesCompleted ?? batchNum - 1) : batchNum,
+          error: errMsg,
+          stopReason: prev?.stopReason ?? null,
+        };
+      });
+    } else {
+      const prefix = opts.loopBatchNumber ? `=== Batch #1${errMsg ? ' (ERROR)' : ''} ===\n` : '';
+      setVerifyResult({
+        summary: data.summary || {},
+        logs: `${prefix}${batchLogs || (errMsg ? `Error: ${errMsg}` : '')}`,
+        isDryRun,
+        executionTimeMs: batchExecMs,
+        batchesCompleted: opts.loopBatchNumber ? (errMsg ? 0 : 1) : undefined,
+        error: errMsg,
+        stopReason: null,
+      });
+    }
+    setShowVerifyLogs(true);
+
+    if (errMsg) {
+      throw new Error(errMsg);
+    }
+
+    await fetchData();
+    return data.summary;
+  };
+
+  const handleVerifySport80Batch = async () => {
+    if (isVerifyingSport80) return;
+    setIsVerifyingSport80(true);
+    setStatusNotice(null);
+    try {
+      const summary = await runSingleSport80Verify({});
+      const prefix = verifyDryRun
+        ? 'Dry Run complete (nothing saved)'
+        : 'Sport80 check complete (tickets tagged)';
+      setStatusNotice({
+        text: `${prefix}: ${summary?.ticketsProcessed ?? 0} tickets checked, ${summary?.verifiedNoChangesNeeded ?? 0} already correct (0 moves needed), ${summary?.verifiedComplete ?? 0} moves ready, ${summary?.partial ?? 0} need manual review.`,
+        type: 'success',
+      });
+    } catch (err: any) {
+      setStatusNotice({ text: err?.message || 'Sport80 verification failed', type: 'error' });
+    } finally {
+      setIsVerifyingSport80(false);
+    }
+  };
+
+  const handleVerifySport80Loop = async () => {
+    if (isVerifyingSport80 || verifyDryRun) return;
+    verifyLoopStopRef.current = false;
+    setVerifyLoopStopRequested(false);
+    setVerifyLoopBatch(0);
+    setVerifyResult(null);
+    setIsVerifyingSport80(true);
+    setIsVerifyLooping(true);
+    setStatusNotice(null);
+    let totalProcessed = 0;
+    let batchNum = 0;
+    let stopReason = 'All unverified tickets checked';
+    try {
+      while (!verifyLoopStopRef.current) {
+        batchNum += 1;
+        setVerifyLoopBatch(batchNum);
+        const summary = await runSingleSport80Verify({ dryRun: false, loopBatchNumber: batchNum });
+        const processed = summary?.ticketsProcessed ?? 0;
+        totalProcessed += processed;
+        if (processed === 0) {
+          stopReason = 'All unverified tickets checked';
+          break;
+        }
+        if (verifyLoopStopRef.current) {
+          stopReason = 'Stopped by user';
+          break;
+        }
+      }
+      setVerifyResult((prev) => (prev ? { ...prev, stopReason } : prev));
+      setStatusNotice({
+        text: `Sport80 auto-loop finished (${totalProcessed} ticket(s) verified across ${batchNum} batch(es) — ${stopReason}).`,
+        type: 'success',
+      });
+    } catch (err: any) {
+      const errMsg = err?.message || 'Sport80 auto-loop stopped on error';
+      setVerifyResult((prev) => (prev ? { ...prev, stopReason: `Stopped on error: ${errMsg}`, error: errMsg } : prev));
+      setStatusNotice({ text: errMsg, type: 'error' });
+    } finally {
+      setIsVerifyLooping(false);
+      setIsVerifyingSport80(false);
+      setVerifyLoopStopRequested(false);
+    }
+  };
+
+  const handleVerifySingleTicket = async (queueId: string, reVerify: boolean) => {
+    if (isVerifyingSport80) return;
+    setIsVerifyingSport80(true);
+    setVerifyingSingleId(queueId);
+    setStatusNotice(null);
+    try {
+      await runSingleSport80Verify({ queueId, reVerify, dryRun: false });
+      setStatusNotice({ text: `Sport80 verification updated for ticket #${queueId}.`, type: 'success' });
+    } catch (err: any) {
+      setStatusNotice({ text: err?.message || 'Single-ticket Sport80 verification failed', type: 'error' });
+    } finally {
+      setVerifyingSingleId(null);
+      setIsVerifyingSport80(false);
+    }
+  };
+
+  const handleBatchApproveSport80Verified = async () => {
+    const readyCount = counts.homonym_sport80_ready ?? 0;
+    if (readyCount === 0 || isBatchApprovingSport80) return;
+    if (!window.confirm(`Approve all ${readyCount} Sport80-verified homonym split ticket(s)?`)) return;
+    setIsBatchApprovingSport80(true);
+    setStatusNotice(null);
+    try {
+      const res = await fetch('/api/admin/review-queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resolution: 'BATCH_APPROVE_SPORT80_VERIFIED' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Batch approve failed');
+      }
+      setStatusNotice({ text: data.message, type: 'success' });
+      await fetchData();
+    } catch (err: any) {
+      setStatusNotice({ text: err?.message || 'Batch approve failed', type: 'error' });
+    } finally {
+      setIsBatchApprovingSport80(false);
+    }
+  };
+
+  const parseExecuteSummary = (logsText: string) => {
+    const processedMatch = logsText.match(/Processed:\s*(\d+)/i);
+    const successfulMatch = logsText.match(/Successful:\s*(\d+)/i);
+    const failedMatch = logsText.match(/Failed:\s*(\d+)/i);
+    return {
+      processed: processedMatch ? parseInt(processedMatch[1], 10) : 0,
+      successful: successfulMatch ? parseInt(successfulMatch[1], 10) : 0,
+      failed: failedMatch ? parseInt(failedMatch[1], 10) : 0,
+    };
+  };
+
+  const handleExecuteApprovedSplits = async () => {
+    const approvedCount = counts.homonym_approved_ready ?? 0;
+    if (approvedCount === 0 || isExecutingApproved) return;
+    if (!window.confirm(`Apply up to 50 of ${approvedCount} APPROVED homonym split ticket(s) in the database now?`)) return;
+    setIsExecutingApproved(true);
+    setStatusNotice(null);
+    try {
+      const res = await fetch('/api/admin/homonym-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'execute_approved', dryRun: false }),
+      });
+      const data = await res.json();
+      const logsText = data.logs || '';
+      const parsed = parseExecuteSummary(logsText);
+      setExecuteLogs(logsText);
+      setExecuteSummary({ ...parsed, batchesCompleted: 1, stopReason: null });
+      setShowExecuteLogs(true);
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to execute approved splits');
+      }
+      setStatusNotice({
+        text: `Applied batch: ${parsed.successful} resolved, ${parsed.failed} failed (${parsed.processed} processed).`,
+        type: 'success',
+      });
+      await fetchData();
+    } catch (err: any) {
+      setStatusNotice({ text: err?.message || 'Failed to execute approved splits', type: 'error' });
+    } finally {
+      setIsExecutingApproved(false);
+    }
+  };
+
+  const handleExecuteApprovedSplitsLoop = async () => {
+    const approvedCount = counts.homonym_approved_ready ?? 0;
+    if (approvedCount === 0 || isExecutingApproved) return;
+    if (!window.confirm(`Apply ALL ${approvedCount} APPROVED homonym split ticket(s) in batches of 50?`)) return;
+    executeLoopStopRef.current = false;
+    setExecuteLoopStopRequested(false);
+    setExecuteLoopBatch(0);
+    setExecuteLogs(null);
+    setExecuteSummary(null);
+    setIsExecutingApproved(true);
+    setIsExecuteLooping(true);
+    setShowExecuteLogs(true);
+    setStatusNotice(null);
+
+    let batchNum = 0;
+    let totalProcessed = 0;
+    let totalSuccessful = 0;
+    let totalFailed = 0;
+    let stopReason = 'All approved tickets applied';
+
+    try {
+      while (!executeLoopStopRef.current) {
+        batchNum += 1;
+        setExecuteLoopBatch(batchNum);
+        const res = await fetch('/api/admin/homonym-verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'execute_approved', dryRun: false }),
+        });
+        const data = await res.json();
+        const batchLogs = data.logs || '';
+        const errMsg = !res.ok || !data.success ? (data.error || 'Failed to execute approved splits') : null;
+        const parsed = parseExecuteSummary(batchLogs);
+
+        totalProcessed += parsed.processed;
+        totalSuccessful += parsed.successful;
+        totalFailed += parsed.failed;
+
+        const header = `${batchNum > 1 ? '\n' : ''}=== Batch #${batchNum}${errMsg ? ' (ERROR)' : ''} ===\n`;
+        setExecuteLogs((prev) => `${prev || ''}${header}${batchLogs || (errMsg ? `Error: ${errMsg}` : '(no output)')}`);
+        setExecuteSummary({
+          processed: totalProcessed,
+          successful: totalSuccessful,
+          failed: totalFailed,
+          batchesCompleted: errMsg ? batchNum - 1 : batchNum,
+          stopReason: null,
+        });
+
+        if (errMsg) {
+          throw new Error(errMsg);
+        }
+
+        await fetchData();
+
+        if (parsed.processed === 0) {
+          stopReason = 'All approved tickets applied';
+          break;
+        }
+        if (parsed.successful === 0) {
+          stopReason = `Stopped: ${parsed.failed} ticket(s) could not be applied (see log)`;
+          break;
+        }
+        if (executeLoopStopRef.current) {
+          stopReason = 'Stopped by user';
+          break;
+        }
+        if (parsed.processed < 50) {
+          stopReason = 'All approved tickets applied';
+          break;
+        }
+      }
+
+      setExecuteSummary((prev) => (prev ? { ...prev, stopReason } : prev));
+      setStatusNotice({
+        text: `Apply All finished: ${totalSuccessful} resolved, ${totalFailed} failed across ${batchNum} batch(es) (${stopReason}).`,
+        type: totalFailed > 0 ? 'error' : 'success',
+      });
+    } catch (err: any) {
+      const errMsg = err?.message || 'Apply All stopped on error';
+      setExecuteSummary((prev) => (prev ? { ...prev, stopReason: `Stopped on error: ${errMsg}` } : prev));
+      setStatusNotice({ text: errMsg, type: 'error' });
+    } finally {
+      setIsExecuteLooping(false);
+      setIsExecutingApproved(false);
+      setExecuteLoopStopRequested(false);
+    }
+  };
 
   const toggleExpand = (id: string) => {
     setExpandedCards((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -264,6 +674,9 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       });
       if (activeCategory === 'homonym_split' && homonymSubsegment !== 'all') {
         params.set('subsegment', homonymSubsegment);
+      }
+      if (activeCategory === 'homonym_split' && sport80Filter !== 'all') {
+        params.set('sport80Status', sport80Filter);
       }
       if (searchQuery.trim()) {
         params.set('search', searchQuery.trim());
@@ -293,7 +706,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
 
   useEffect(() => {
     fetchData();
-  }, [activeCategory, selectedStatus, page, homonymSubsegment]);
+  }, [activeCategory, selectedStatus, page, homonymSubsegment, sport80Filter]);
 
   // Synchronize total review count to parent component post-commit without render-phase collisions
   useEffect(() => {
@@ -337,18 +750,25 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       const chosenVal = itemOverrides[mid] !== undefined ? itemOverrides[mid] : (un.assigned_to ?? defaultVal);
 
       if (chosenVal === 'external') {
+        const extLifterId = un.external_holder?.lifter_id ?? null;
+        const fromLifterId = un.current_lifter_id ?? un.from_lifter_id ?? un.lifter_id ?? extLifterId;
         return {
           ...un,
           assigned_to: 'external',
           assigned_person: null,
           assigned_membership: un.external_holder?.membership_number || null,
+          assigned_lifter_id: extLifterId,
           donor_person: 'external',
-          donor_lifter_id: un.external_holder?.lifter_id ?? un.current_lifter_id ?? null,
-          target_lifter_id: un.external_holder?.lifter_id ?? null
+          donor_lifter_id: fromLifterId,
+          from_lifter_id: fromLifterId,
+          target_lifter_id: extLifterId,
+          ...(un.result_id ? { result_id: un.result_id } : {})
         };
       }
       const targetIdx = Number(chosenVal);
       const targetPerson = splits[targetIdx];
+      const targetLifterId = targetPerson?.lifter_id ?? null;
+      const fromLifterId = un.current_lifter_id ?? un.from_lifter_id ?? un.lifter_id ?? un.external_holder?.lifter_id ?? null;
 
       return {
         ...un,
@@ -357,9 +777,12 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         assigned_membership: targetPerson
           ? (targetPerson.membershipNumber || targetPerson.membership_number || null)
           : null,
+        assigned_lifter_id: targetLifterId,
         donor_person: isCandidateHolder ? un.current_person_index + 1 : (un.external_holder ? 'external' : null),
-        donor_lifter_id: un.current_lifter_id ?? un.external_holder?.lifter_id ?? null,
-        target_lifter_id: targetPerson?.lifter_id ?? null
+        donor_lifter_id: fromLifterId,
+        from_lifter_id: fromLifterId,
+        target_lifter_id: targetLifterId,
+        ...(un.result_id ? { result_id: un.result_id } : {})
       };
     });
 
@@ -708,65 +1131,6 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
 
   return (
     <div className="w-full space-y-5">
-      {/* Top-Level Workspace Switcher */}
-      <div className="flex items-center gap-2 p-1 rounded-xl bg-app-secondary/60 border border-app-primary w-fit">
-        <button
-          type="button"
-          onClick={() => setTopSection('review_queue')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-            topSection === 'review_queue'
-              ? 'bg-indigo-600 text-white shadow'
-              : 'text-app-secondary hover:text-app-primary'
-          }`}
-        >
-          Identity Review Queue
-        </button>
-        <button
-          type="button"
-          onClick={() => setTopSection('evaluator_worker')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-            topSection === 'evaluator_worker'
-              ? 'bg-indigo-600 text-white shadow'
-              : 'text-app-secondary hover:text-app-primary'
-          }`}
-        >
-          Cross-Federation Matching Runner
-        </button>
-      </div>
-
-      {topSection === 'evaluator_worker' ? (
-        <div className="space-y-5">
-          <PipelineHealthOverview
-            onQueueChanged={() => {
-              setCrossFedRefreshTick((t) => t + 1);
-              fetchData();
-            }}
-          />
-          <div className="flex items-center gap-1 bg-white/[0.02] p-1 rounded-lg border border-app-primary w-fit">
-            {(['PENDING', 'APPROVED', 'REJECTED', 'ALL'] as ReviewStatus[]).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setEvalQueueStatus(st)}
-                className={`px-3 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
-                  evalQueueStatus === st
-                    ? 'bg-app-secondary text-app-primary shadow-sm border border-app-primary'
-                    : 'text-app-secondary hover:text-app-primary hover:bg-app-hover'
-                }`}
-              >
-                {st}
-              </button>
-            ))}
-          </div>
-          <AmbiguousReviewQueue
-            searchQuery={searchQuery}
-            selectedStatus={evalQueueStatus}
-            refreshTrigger={crossFedRefreshTick}
-            onActionComplete={() => fetchData()}
-          />
-        </div>
-      ) : (
-      <>
       {/* Unified Administrative Dashboard Header Card */}
       <div className="card-primary space-y-4 p-4 sm:p-5">
         {/* Top Header Row */}
@@ -1021,7 +1385,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
 
           {/* Status Filter Tabs */}
           <div className="flex items-center gap-1 bg-white/[0.02] p-1 rounded-lg border border-app-primary self-stretch sm:self-auto justify-center">
-            {(['PENDING', 'APPROVED', 'REJECTED', 'ALL'] as ReviewStatus[]).map((st) => (
+            {(['PENDING', 'APPROVED', 'RESOLVED', 'REJECTED', 'ALL'] as ReviewStatus[]).map((st) => (
               <button
                 key={st}
                 onClick={() => {
@@ -1100,6 +1464,414 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
               <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
               <span>Audit & Batch-Resolve Zero-Conflict Splits</span>
             </button>
+          )}
+        </div>
+      )}
+
+      {/* Sport80 Automated Homonym Verification & Execution Panel */}
+      {activeCategory === 'homonym_split' && (
+        <div className="p-4 card-primary space-y-3.5 shadow-sm border-l-2 border-l-sky-500">
+          {/* Header & Plain-English Explainer */}
+          <div className="space-y-2.5">
+            <div>
+              <h4 className="text-xs font-bold text-app-primary uppercase tracking-wider flex items-center gap-2">
+                <span className="text-sky-400">Automated Sport80 Verification</span>
+                <span className="text-[10px] font-normal normal-case text-app-muted">(3-Step Workflow)</span>
+              </h4>
+              <p className="text-[11px] text-app-secondary mt-0.5">
+                Automatically checks each shared-name athlete&apos;s Sport80 member page to see which person competed at each meet, so you don&apos;t have to open every page manually.
+              </p>
+            </div>
+
+            {/* Prominent Sport80 Status Filter Pills */}
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <span className="text-[11px] font-semibold text-app-muted mr-1">Sport80 Status:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSport80Filter('all');
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                  sport80Filter === 'all'
+                    ? 'bg-sky-600 text-white shadow'
+                    : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                }`}
+              >
+                All ({counts.homonym_split?.toLocaleString() ?? 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSport80Filter('unverified');
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                  sport80Filter === 'unverified'
+                    ? 'bg-slate-600 text-white shadow'
+                    : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                }`}
+              >
+                Unverified ({counts.homonym_unverified?.toLocaleString() ?? 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSport80Filter('batch_approvable');
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                  sport80Filter === 'batch_approvable'
+                    ? 'bg-emerald-600 text-white shadow'
+                    : (counts.homonym_sport80_ready ?? 0) > 0
+                      ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
+                      : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                }`}
+              >
+                Ready to Approve ({counts.homonym_sport80_ready?.toLocaleString() ?? 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSport80Filter('PARTIAL');
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition flex items-center gap-1.5 cursor-pointer ${
+                  sport80Filter === 'PARTIAL'
+                    ? 'bg-amber-600 text-white shadow'
+                    : (counts.homonym_partial ?? 0) > 0
+                      ? 'bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300'
+                      : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                }`}
+              >
+                {(counts.homonym_partial ?? 0) > 0 && <AlertTriangle className="w-3 h-3 shrink-0" />}
+                <span>Partial: Needs Manual Review ({counts.homonym_partial?.toLocaleString() ?? 0})</span>
+              </button>
+              {((counts.homonym_errors ?? 0) > 0 || sport80Filter === 'errors') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSport80Filter('errors');
+                    setPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                    sport80Filter === 'errors'
+                      ? 'bg-rose-600 text-white shadow'
+                      : 'bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/40 text-rose-300'
+                  }`}
+                >
+                  Missing IDs / Errors ({counts.homonym_errors?.toLocaleString() ?? 0})
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 3 Clear Sequential Steps */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs">
+            {/* Step 1 */}
+            <div className="p-3 rounded-xl bg-white/[0.02] border border-app-primary space-y-2">
+              <div>
+                <div className="font-bold text-sky-300">Step 1: Check Sport80 Pages</div>
+                <p className="text-[11px] text-app-muted mt-0.5">
+                  Scrapes Sport80 and tags tickets below. Does not change any meet results.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  value={verifyBatchLimit}
+                  onChange={(e) => setVerifyBatchLimit(Number(e.target.value))}
+                  className="px-2 py-1 rounded-lg bg-app-secondary border border-app-primary text-app-primary text-[11px] focus:outline-none focus:border-sky-500"
+                  title="Tickets per Sport80 verification batch"
+                >
+                  {[5, 10, 15, 25].map((n) => (
+                    <option key={n} value={n}>{n} Tickets</option>
+                  ))}
+                </select>
+                <label className="flex items-center gap-1 cursor-pointer select-none text-[11px] text-app-secondary">
+                  <input
+                    type="checkbox"
+                    checked={verifyDryRun}
+                    onChange={(e) => setVerifyDryRun(e.target.checked)}
+                    className="rounded border-app-primary bg-app-secondary text-amber-500 focus:ring-0"
+                  />
+                  <span>Dry Run</span>
+                </label>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                <button
+                  type="button"
+                  onClick={handleVerifySport80Batch}
+                  disabled={isVerifyingSport80 || isExecutingApproved}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 cursor-pointer ${
+                    verifyDryRun ? 'bg-amber-600 hover:bg-amber-500' : 'bg-sky-600 hover:bg-sky-500'
+                  }`}
+                >
+                  {isVerifyingSport80 && !isVerifyLooping && !verifyingSingleId ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5" />
+                  )}
+                  <span>{verifyDryRun ? `Simulate (${verifyBatchLimit})` : `Check Next ${verifyBatchLimit}`}</span>
+                </button>
+
+                {isVerifyLooping ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      verifyLoopStopRef.current = true;
+                      setVerifyLoopStopRequested(true);
+                    }}
+                    disabled={verifyLoopStopRequested}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    <span>{verifyLoopStopRequested ? 'Stopping...' : 'Stop Loop'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleVerifySport80Loop}
+                    disabled={isVerifyingSport80 || isExecutingApproved || verifyDryRun}
+                    title={verifyDryRun ? 'Uncheck Dry Run to auto-loop verification batches' : 'Continuously check unverified tickets in batches until stopped'}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
+                  >
+                    <Repeat className="w-3.5 h-3.5" />
+                    <span>Auto-Loop</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Step 2 */}
+            <div className="p-3 rounded-xl bg-white/[0.02] border border-app-primary flex flex-col justify-between space-y-2">
+              <div>
+                <div className="font-bold text-emerald-300">Step 2: Approve 100% Verified</div>
+                <p className="text-[11px] text-app-muted mt-0.5">
+                  Marks tickets where Sport80 matched 100% of meets as Approved. Still no meet results moved yet.
+                </p>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  onClick={handleBatchApproveSport80Verified}
+                  disabled={(counts.homonym_sport80_ready ?? 0) === 0 || isBatchApprovingSport80 || isVerifyingSport80}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
+                >
+                  {isBatchApprovingSport80 ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                  <span>Approve Verified ({counts.homonym_sport80_ready ?? 0})</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Step 3 */}
+            <div className="p-3 rounded-xl bg-white/[0.02] border border-app-primary flex flex-col justify-between space-y-2">
+              <div>
+                <div className="font-bold text-purple-300">Step 3: Apply to Database</div>
+                <p className="text-[11px] text-app-muted mt-0.5">
+                  Applies all Approved shared-name tickets currently waiting in the queue (including any approved earlier, not just from Step 2) to the database and marks them Resolved.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleExecuteApprovedSplits}
+                  disabled={(counts.homonym_approved_ready ?? 0) === 0 || isExecutingApproved || isVerifyingSport80}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-purple-600/80 hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
+                >
+                  {isExecutingApproved && !isExecuteLooping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  <span>Apply Next 50</span>
+                </button>
+                {isExecuteLooping ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      executeLoopStopRef.current = true;
+                      setExecuteLoopStopRequested(true);
+                    }}
+                    disabled={executeLoopStopRequested}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    <span>{executeLoopStopRequested ? 'Stopping...' : 'Stop'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleExecuteApprovedSplitsLoop}
+                    disabled={(counts.homonym_approved_ready ?? 0) === 0 || isExecutingApproved || isVerifyingSport80}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
+                  >
+                    <Repeat className="w-3.5 h-3.5" />
+                    <span>Apply All ({counts.homonym_approved_ready ?? 0})</span>
+                  </button>
+                )}
+                {(counts.homonym_approved_ready ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={openApprovedModal}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-app-secondary border border-app-primary text-app-secondary hover:text-app-primary transition cursor-pointer"
+                  >
+                    Inspect Approved ({counts.homonym_approved_ready ?? 0})
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {isVerifyLooping && (
+            <div className="px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 text-xs flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400 shrink-0" />
+                <span>
+                  {verifyLoopStopRequested
+                    ? `Stop requested: finishing Batch #${verifyLoopBatch}...`
+                    : `Auto-Loop Running: Batch #${verifyLoopBatch} in progress...`}
+                  {verifyResult?.summary?.ticketsProcessed ? (
+                    <span className="text-indigo-300/80 ml-1.5">
+                      ({verifyResult.summary.ticketsProcessed} ticket(s) checked so far across {verifyResult.batchesCompleted ?? 0} completed batch(es))
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {verifyResult && (
+            <div className={`p-3 rounded-xl border text-[11px] space-y-2.5 ${verifyResult.error ? 'bg-rose-950/20 border-rose-500/40' : 'bg-white/[0.03] border-app-primary'}`}>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={`font-bold ${verifyResult.error ? 'text-rose-300' : verifyResult.isDryRun ? 'text-amber-300' : 'text-sky-300'}`}>
+                    {verifyResult.error
+                      ? 'Sport80 Verification Log (Stopped on Error)'
+                      : verifyResult.isDryRun
+                        ? 'Sport80 Verification Log (Dry Run: Nothing Saved)'
+                        : verifyResult.batchesCompleted && verifyResult.batchesCompleted > 1
+                          ? `Sport80 Verification Log (Auto-Loop: ${verifyResult.batchesCompleted} Batches)`
+                          : 'Sport80 Verification Log (Live Run: Tickets Tagged)'}
+                  </span>
+                  {verifyResult.stopReason && !isVerifyLooping && (
+                    <span className="px-2 py-0.5 rounded text-[10px] bg-app-secondary border border-app-primary text-app-secondary">
+                      {verifyResult.stopReason}
+                    </span>
+                  )}
+                  {formatElapsedDuration(verifyResult.executionTimeMs) && (
+                    <span className="text-[10px] text-app-muted font-mono">
+                      ({formatElapsedDuration(verifyResult.executionTimeMs)}
+                      {typeof verifyResult.summary?.memberPagesScraped === 'number'
+                        ? `, ${verifyResult.summary.memberPagesScraped} Sport80 pages checked`
+                        : ''})
+                    </span>
+                  )}
+                </div>
+                {verifyResult.logs && (
+                  <button
+                    type="button"
+                    onClick={() => setShowVerifyLogs((p) => !p)}
+                    className="px-2 py-0.5 rounded bg-app-secondary border border-app-primary text-[10px] text-app-secondary hover:text-app-primary inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Terminal className="w-3 h-3 text-sky-400" />
+                    <span>{showVerifyLogs ? 'Hide Log' : 'Show Log'}</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                <span className="px-2 py-0.5 rounded bg-app-secondary border border-app-primary text-app-primary font-medium">
+                  {verifyResult.summary?.ticketsProcessed ?? 0} Tickets Checked
+                </span>
+                <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-medium">
+                  {verifyResult.summary?.verifiedNoChangesNeeded ?? 0} Already Correct (0 Moves Needed)
+                </span>
+                <span className="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/30 text-sky-300 font-medium">
+                  {verifyResult.summary?.verifiedComplete ?? 0} Moves Ready (100% Matched)
+                </span>
+                <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 font-medium">
+                  {verifyResult.summary?.partial ?? 0} Needs Manual Review (Partial)
+                </span>
+                {(verifyResult.summary?.missingInternalIds ?? 0) > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-white/5 border border-app-primary text-app-muted font-medium">
+                    {verifyResult.summary.missingInternalIds} Missing Sport80 IDs
+                  </span>
+                )}
+                {(verifyResult.summary?.scrapeErrors ?? 0) > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 font-medium">
+                    {verifyResult.summary.scrapeErrors} Scrape Errors
+                  </span>
+                )}
+              </div>
+
+              {showVerifyLogs && verifyResult.logs && (
+                <pre className="p-2.5 rounded-lg bg-black/50 text-[10px] font-mono text-slate-200 max-h-72 overflow-y-auto whitespace-pre-wrap">
+                  {verifyResult.logs}
+                </pre>
+              )}
+            </div>
+          )}
+
+          {isExecuteLooping && (
+            <div className="px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-200 text-xs flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-400 shrink-0" />
+                <span>
+                  {executeLoopStopRequested
+                    ? `Stop requested: finishing Apply Batch #${executeLoopBatch}...`
+                    : `Applying Approved Splits: Batch #${executeLoopBatch} in progress...`}
+                  {executeSummary ? (
+                    <span className="text-purple-300/80 ml-1.5">
+                      ({executeSummary.successful} resolved, {executeSummary.failed} failed across {executeSummary.batchesCompleted} completed batch(es))
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {executeLogs && (
+            <div className="p-3 rounded-xl bg-purple-950/20 border border-purple-500/30 text-[11px] space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-purple-300">
+                    Execute Approved Splits Log
+                    {executeSummary && executeSummary.batchesCompleted > 1
+                      ? ` (${executeSummary.batchesCompleted} Batches)`
+                      : ''}
+                  </span>
+                  {executeSummary?.stopReason && !isExecuteLooping && (
+                    <span className="px-2 py-0.5 rounded text-[10px] bg-app-secondary border border-app-primary text-app-secondary">
+                      {executeSummary.stopReason}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowExecuteLogs((p) => !p)}
+                  className="px-2 py-0.5 rounded bg-app-secondary border border-app-primary text-[10px] text-app-secondary hover:text-app-primary inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Terminal className="w-3 h-3 text-purple-400" />
+                  <span>{showExecuteLogs ? 'Hide Log' : 'Show Log'}</span>
+                </button>
+              </div>
+              {executeSummary && (
+                <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                  <span className="px-2 py-0.5 rounded bg-app-secondary border border-app-primary text-app-primary font-medium">
+                    {executeSummary.processed} Processed
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-medium">
+                    {executeSummary.successful} Resolved
+                  </span>
+                  {executeSummary.failed > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 font-medium">
+                      {executeSummary.failed} Failed
+                    </span>
+                  )}
+                </div>
+              )}
+              {showExecuteLogs && (
+                <pre className="p-2.5 rounded-lg bg-black/50 text-[10px] font-mono text-slate-200 max-h-80 overflow-y-auto whitespace-pre-wrap">
+                  {executeLogs}
+                </pre>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -1272,8 +2044,8 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                             statusText = 'Name Sanitized & Consolidated';
                             statusTitle = 'Invalid scraper artifacts sanitized and competition results consolidated onto the official member profile.';
                           } else if (item.category === 'homonym_split') {
-                            statusText = 'Identities Established';
-                            statusTitle = 'Separate athlete profiles established in database.';
+                            statusText = 'Approved (Waiting to Apply)';
+                            statusTitle = 'Approved in review queue and waiting for Step 3 (Apply to Database) to execute.';
                           } else if (item.category === 'cross_federation') {
                             statusText = 'Federation Profiles Linked';
                             statusTitle = 'USAW and IWF profiles linked in athlete_aliases.';
@@ -1303,6 +2075,13 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                               statusTitle = 'Dual weight-class entries verified as legitimately belonging to this single athlete.';
                             }
                           }
+                        } else if (item.status === 'RESOLVED') {
+                          statusText = item.category === 'homonym_split'
+                            ? 'Resolved (Applied to Database)'
+                            : 'Resolved';
+                          statusTitle = item.category === 'homonym_split'
+                            ? 'Shared-name split has been executed in the database and marked Resolved.'
+                            : 'Review item has been executed and marked Resolved.';
                         } else if (item.status === 'REJECTED') {
                           statusText = 'Flag Dismissed (Database Unchanged)';
                           statusTitle = 'The flag was dismissed and no database records were modified.';
@@ -1371,20 +2150,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
 
                     {item.status === 'PENDING' && (
                       <>
-                        {item.category === 'homonym_split' ? (
-                          <button
-                            onClick={() => {
-                              const updatedEv = buildUpdatedEvidenceForSplit(item);
-                              handleResolve(item.id, 'APPROVED', undefined, updatedEv);
-                            }}
-                            disabled={isActing}
-                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
-                            title="Executes the competition result reassignments in the database and triggers athlete profile rebuilds"
-                          >
-                            {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                            <span>Approve Result Attribution</span>
-                          </button>
-                        ) : (item.category === 'iwf_duplicate' || item.category === 'cross_federation') ? null : (
+                        {(item.category === 'homonym_split' || item.category === 'iwf_duplicate' || item.category === 'cross_federation') ? null : (
                           <button
                             onClick={() => {
                               const extraEv = item.category === 'name_change_merge'
@@ -1430,7 +2196,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                             </button>
                           );
                         })()}
-                        {item.category !== 'iwf_duplicate' && item.category !== 'cross_federation' && (
+                        {item.category !== 'homonym_split' && item.category !== 'iwf_duplicate' && item.category !== 'cross_federation' && (
                           <button
                             onClick={() => handleResolve(item.id, 'REJECTED')}
                             disabled={isActing}
@@ -1476,106 +2242,149 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                     return dateA - dateB;
                   });
 
+                  const s80 = ev.sport80_verification;
+                  const s80Status = s80?.status as string | undefined;
+                  const s80Reassignments: any[] = Array.isArray(s80?.reassignments) ? s80.reassignments : [];
+                  const s80Siblings: any[] = Array.isArray(s80?.siblings) ? s80.siblings : [];
+                  const s80Ambiguous: any[] = Array.isArray(s80?.ambiguous_scorecards) ? s80.ambiguous_scorecards : [];
+                  const s80Unmatched: any[] = Array.isArray(s80?.unmatched_scorecards) ? s80.unmatched_scorecards : [];
+
                   return (
                     <div className="space-y-3.5">
-                      {/* Review Brief Banner */}
-                      <div className="p-3 bg-indigo-950/20 border border-indigo-500/25 rounded-xl text-xs space-y-1.5">
-                        <div className="flex items-center gap-2 font-bold text-indigo-400">
-                          <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                          <span>Review Brief</span>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px] text-app-secondary">
-                          <div>
-                            <span className="font-semibold text-app-muted">Issue:</span> {splitsList.length} distinct athletes share the name "{athleteName}".
-                          </div>
-                          <div>
-                            <span className="font-semibold text-app-muted">Task:</span> {unidentifiedMeets.length === 0
-                              ? `Confirm identity separation into ${splitsList.length} distinct athlete profiles. All ${liveTotalMeets} competitions are already linked to verified USAW membership numbers.`
-                              : `Review ${unidentifiedMeets.length} competition${unidentifiedMeets.length === 1 ? '' : 's'} where official records omitted membership numbers, and confirm or reassign attribution.`}
-                          </div>
-                          <div>
-                            <span className="font-semibold text-app-muted">Action on Approval:</span> {unidentifiedMeets.length === 0
-                              ? `Establishes ${splitsList.length} individual athlete profile pages without moving any competition scorecards.`
-                              : `Applies your scorecard assignments in the database and establishes the distinct athlete profiles.`}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Original Collapsed Athlete Dossier Row */}
-                      <div className="flex items-center justify-between p-3 bg-white/[0.02] border border-white/5 rounded-xl text-xs flex-wrap gap-2.5">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <span className="text-[11px] font-semibold text-app-muted uppercase tracking-wide">
-                            {item.primary_entity_id > 0 ? "Primary Entity Record:" : "Shared Name Group:"}
-                          </span>
-                          {item.primary_entity_id > 0 ? (
-                            <>
+                      {/* Compact IWF-style Summary & Sport80 Verification Header Bar */}
+                      <div className="p-3 bg-white/[0.02] border border-app-primary rounded-xl text-xs space-y-2.5">
+                        <div className="flex items-center justify-between gap-2.5 flex-wrap">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            {item.primary_entity_id > 0 ? (
                               <Link
                                 href={`/athlete/u-${item.primary_entity_id}`}
                                 target="_blank"
                                 className="font-bold text-app-primary hover:text-indigo-400 hover:underline inline-flex items-center gap-1"
-                                title="View primary profile on our site"
                               >
                                 {athleteName}
                                 <ExternalLink className="w-3 h-3 text-app-muted" />
                               </Link>
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-app-secondary text-app-secondary border border-app-primary">
-                                Internal #u-{item.primary_entity_id}
+                            ) : (
+                              <Link
+                                href={`/athlete/${ev.name_slug || encodeURIComponent(athleteName.toLowerCase().trim().replace(/\s+/g, '-'))}`}
+                                target="_blank"
+                                className="font-bold text-app-primary hover:text-indigo-400 hover:underline inline-flex items-center gap-1"
+                              >
+                                {athleteName}
+                                <ExternalLink className="w-3 h-3 text-app-muted" />
+                              </Link>
+                            )}
+                            <span className="text-[11px] text-app-secondary">
+                              <strong className="text-indigo-400">{splitsList.length || 2}</strong> Candidates
+                              {' • '}
+                              <strong className="text-app-primary">{liveTotalMeets || ev.total_competitions || '-'}</strong> Meets
+                              {unidentifiedMeets.length > 0 && (
+                                <>
+                                  {' • '}
+                                  <strong className="text-amber-400">{unidentifiedMeets.length} Flagged</strong>
+                                </>
+                              )}
+                            </span>
+
+                            {s80 ? (
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                                  s80Status === 'VERIFIED_NO_CHANGES_NEEDED'
+                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                    : s80Status === 'VERIFIED_COMPLETE'
+                                      ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                      : s80Status === 'PARTIAL'
+                                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                        : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                }`}
+                              >
+                                {s80Status === 'VERIFIED_NO_CHANGES_NEEDED'
+                                  ? 'Sport80: Verified (No Changes)'
+                                  : s80Status === 'VERIFIED_COMPLETE'
+                                    ? `Sport80: ${s80Reassignments.length} Move(s) Ready`
+                                    : s80Status === 'PARTIAL'
+                                      ? `Sport80: Partial (${s80Unmatched.length + s80Ambiguous.length} Unmatched)`
+                                      : s80Status === 'MISSING_INTERNAL_IDS'
+                                        ? 'Sport80: Missing IDs'
+                                        : 'Sport80: Scrape Error'}
                               </span>
-                            </>
-                          ) : (
-                            <Link
-                              href={`/athlete/${ev.name_slug || encodeURIComponent(athleteName.toLowerCase().trim().replace(/\s+/g, '-'))}`}
-                              target="_blank"
-                              className="font-bold text-app-primary hover:text-indigo-400 hover:underline inline-flex items-center gap-1"
-                              title="View name disambiguation on our site"
+                            ) : (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-white/[0.04] text-app-muted border border-white/10">
+                                Sport80: Not Checked
+                              </span>
+                            )}
+                            {s80?.verified_at && (
+                              <span className="text-[10px] text-app-muted">
+                                {formatEasternDateTime(s80.verified_at)}
+                              </span>
+                            )}
+                          </div>
+
+                          {item.status === 'PENDING' && (
+                            <button
+                              type="button"
+                              disabled={isVerifyingSport80}
+                              onClick={() => handleVerifySingleTicket(item.id, Boolean(s80))}
+                              className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-[11px] font-semibold transition flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                             >
-                              {athleteName}
-                              <ExternalLink className="w-3 h-3 text-app-muted" />
-                            </Link>
-                          )}
-                          {originalInternalId && (
-                            <a
-                              href={`https://usaweightlifting.sport80.com/public/rankings/member/${originalInternalId}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-sky-400 hover:text-sky-300 flex items-center gap-0.5 text-[10px] font-medium"
-                              title="Official USAW / Sport80 Member Ranking Profile"
-                            >
-                              Sport80 #{originalInternalId} <ExternalLink className="w-2.5 h-2.5" />
-                            </a>
+                              {verifyingSingleId === item.id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <RefreshCw className="w-3 h-3" />
+                              )}
+                              <span>{s80 ? 'Re-Verify with Sport80' : 'Verify with Sport80'}</span>
+                            </button>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-3 text-xs text-app-secondary flex-wrap">
-                          <span>Candidate Profiles: <strong className="text-indigo-400">{splitsList.length || 2}</strong></span>
-                          <span>•</span>
-                          <span>Total Competitions: <strong className="text-app-primary">{liveTotalMeets || ev.total_competitions || '-'}</strong></span>
-                          <span>•</span>
-                          <span className="group relative inline-flex items-center">
-                            <span className="text-emerald-400 font-semibold cursor-help">
-                              {(liveTotalMeets ? liveTotalMeets - unidentifiedMeets.length : 0)} Linked by Member #
-                            </span>
-                            <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover:block z-30 pointer-events-none transition-opacity duration-75 delay-0">
-                              <span className="block bg-app-secondary border border-app-primary text-app-primary text-[10px] rounded px-2 py-1 shadow-xl whitespace-nowrap">
-                                Competitions attributed directly to this athlete's official USA Weightlifting membership number
-                              </span>
-                            </span>
-                          </span>
-                          <span>•</span>
-                          <span className="group relative inline-flex items-center">
-                            <span className={`${unidentifiedMeets.length > 0 ? 'text-amber-400' : 'text-app-muted'} font-semibold cursor-help`}>
-                              {unidentifiedMeets.length} Flagged for Review
-                            </span>
-                            <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover:block z-30 pointer-events-none transition-opacity duration-75 delay-0">
-                              <span className="block bg-app-secondary border border-app-primary text-app-primary text-[10px] rounded px-2 py-1 shadow-xl whitespace-nowrap">
-                                Competitions in the live database that could not be linked to a membership number
-                              </span>
-                            </span>
-                          </span>
-                        </div>
+                        {s80Reassignments.length > 0 && (
+                          <div className="space-y-1 pt-1 border-t border-white/5">
+                            <div className="text-[11px] font-semibold text-sky-300">
+                              Sport80 Verified Reassignments ({s80Reassignments.length}):
+                            </div>
+                            <div className="max-h-44 overflow-y-auto rounded-lg border border-white/10 bg-black/25 divide-y divide-white/5">
+                              {s80Reassignments.map((r: any, idx: number) => (
+                                <div key={r.result_id ?? idx} className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    <span className="font-mono text-app-muted shrink-0">{r.date || '-'}</span>
+                                    <span className="text-app-primary truncate">{r.meet_name || `Meet #${r.meet_id}`}</span>
+                                    <span className="font-mono text-[10px] text-app-secondary shrink-0">
+                                      {r.weight_class || '-'} • Total: {r.total ?? '-'}
+                                    </span>
+                                  </span>
+                                  <span className="font-mono text-[10px] text-sky-300 shrink-0">
+                                    DB #{r.from_lifter_id} → DB #{r.to_lifter_id}
+                                    {r.to_membership_number ? ` (#${r.to_membership_number})` : ''}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {(s80Unmatched.length > 0 || s80Ambiguous.length > 0) && (
+                          <div className="pt-1 border-t border-white/5 space-y-1">
+                            <div className="text-[11px] font-semibold text-amber-300">
+                              Sport80 Could Not Match ({s80Unmatched.length + s80Ambiguous.length}):
+                            </div>
+                            <div className="space-y-1">
+                              {[...s80Unmatched.map((u: any) => ({ ...u, _reason: 'Not found on any candidate Sport80 page' })), ...s80Ambiguous.map((a: any) => ({ ...a, _reason: 'Matched multiple candidates on Sport80' }))].map((u: any, idx: number) => (
+                                <div key={u.result_id ?? idx} className="text-[11px] text-amber-200/90 flex items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1">
+                                  <span className="truncate">
+                                    <strong className="text-amber-300">{u.meet_name || `Meet #${u.meet_id ?? '?'}`}</strong>
+                                    {u.date ? ` (${formatDisplayDate(u.date)})` : ''}
+                                    {u.weight_class ? ` • ${u.weight_class}` : ''}
+                                    {u.total != null ? ` • Total: ${u.total}` : ''}
+                                  </span>
+                                  <span className="text-[10px] text-amber-300/80 shrink-0">{u._reason}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
-                      {/* Distinct Athlete Split Cards */}
+                      {/* Distinct Athlete Split Cards (Side-by-Side IWF-style Grid) */}
                       <div className={`grid ${splitsList.length <= 1 ? 'grid-cols-1 max-w-md' :
                         splitsList.length === 2 ? 'grid-cols-1 sm:grid-cols-2' :
                           splitsList.length === 3 ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' :
@@ -1585,16 +2394,22 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                         {splitsList.map((split: any, sIdx: number) => {
                           const internalId = split.internal_id || (ev.internal_ids && ev.internal_ids[sIdx]);
                           const membershipNum = split.membershipNumber || split.membership_number;
-                          const isAnchor = ev.anchor_lifter_id ? (split.lifter_id === ev.anchor_lifter_id) : (sIdx === 0);
-                          const athleteHref = membershipNum ? `/athlete/${membershipNum}` : (internalId ? `/athlete/u-${internalId}` : null);
-                          const meetsCount = split.competitionCount || split.competition_count || (split.meets ? split.meets.length : '-');
+                          const matchedSibling = s80Siblings.find((sib: any) =>
+                            (split.lifter_id && sib.lifter_id && Number(sib.lifter_id) === Number(split.lifter_id)) ||
+                            (internalId && sib.internal_id && String(sib.internal_id) === String(internalId)) ||
+                            (membershipNum && sib.membership_number && String(sib.membership_number) === String(membershipNum))
+                          );
+                          const sport80Url = matchedSibling?.member_url || (internalId ? `https://usaweightlifting.sport80.com/public/rankings/member/${internalId}` : null);
+                          const sport80MeetCount = typeof matchedSibling?.sport80_meet_count === 'number' ? matchedSibling.sport80_meet_count : null;
+                          const athleteHref = membershipNum ? `/athlete/${membershipNum}` : (split.lifter_id ? `/athlete/u-${split.lifter_id}` : null);
+                          const meetsCount = split.competitionCount || split.competition_count || (split.meets ? split.meets.length : 0);
                           const splitMeets: any[] = split.meets || split.competitions || [];
                           const isSplitMeetsExpanded = expandedSplitMeets[`${item.id}_${sIdx}`] ?? false;
 
                           return (
-                            <div key={sIdx} className="p-3 bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 rounded-xl space-y-2 hover:border-app-hover shadow-sm transition">
-                              <div className="flex items-start justify-between gap-1">
-                                <div className="space-y-0.5">
+                            <div key={sIdx} className="p-3 bg-white/[0.03] hover:bg-white/[0.06] border border-app-primary rounded-xl space-y-2 shadow-sm transition">
+                              <div className="flex items-start justify-between gap-1.5">
+                                <div className="space-y-0.5 min-w-0">
                                   {athleteHref ? (
                                     <Link
                                       href={athleteHref}
@@ -1602,86 +2417,63 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                                       className="text-xs font-bold text-app-primary hover:text-indigo-400 hover:underline flex items-center gap-1"
                                       title="View athlete profile on our site"
                                     >
-                                      {split.newAthleteName || `Person ${sIdx + 1}`}
-                                      <ExternalLink className="w-2.5 h-2.5 text-app-muted" />
+                                      <span className="truncate">{split.newAthleteName || `Person ${sIdx + 1}`}</span>
+                                      <ExternalLink className="w-2.5 h-2.5 text-app-muted shrink-0" />
                                     </Link>
                                   ) : (
                                     <span className="text-xs font-bold text-app-primary">
                                       {split.newAthleteName || `Person ${sIdx + 1}`}
                                     </span>
                                   )}
-                                  <div className="text-[10px] text-app-muted font-medium">
+                                  <div className="text-[10px] text-app-muted truncate" title={[`Person ${sIdx + 1}`, split.club_name, split.wso].filter(Boolean).join(' • ')}>
                                     Person {sIdx + 1}
+                                    {split.club_name && split.club_name !== '-' ? ` • ${split.club_name}` : ''}
+                                    {split.wso ? ` • ${split.wso}` : ''}
                                   </div>
-                                  {(split.club_name || split.wso) && (
-                                    <div className="text-[9px] text-app-muted truncate max-w-[160px]" title={[split.club_name, split.wso].filter(Boolean).join(' • ')}>
-                                      {[split.club_name, split.wso].filter(Boolean).join(' • ')}
-                                    </div>
-                                  )}
                                 </div>
-                                <div className="flex flex-col items-end gap-1">
-                                  {membershipNum && (
-                                    <span
-                                      className="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-950/80 text-indigo-300 border border-indigo-800/50"
-                                      title={`USAW Membership Number: ${membershipNum}`}
-                                    >
-                                      USAW Member #{membershipNum}
-                                    </span>
-                                  )}
-
-                                </div>
+                                {membershipNum && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-950/80 text-indigo-300 border border-indigo-800/50 shrink-0"
+                                    title={`USAW Membership Number: ${membershipNum}`}
+                                  >
+                                    #{membershipNum}
+                                  </span>
+                                )}
                               </div>
 
-                              <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-app-primary flex-wrap gap-1">
-                                <div className="flex items-center gap-2 flex-wrap">
+                              <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-app-primary flex-wrap gap-1.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
                                   {splitMeets.length > 0 ? (
                                     <button
                                       type="button"
                                       onClick={() => toggleSplitMeets(`${item.id}_${sIdx}`)}
-                                      className="group relative inline-flex items-center gap-1 text-indigo-400 hover:text-white font-medium transition"
+                                      className="inline-flex items-center gap-1 text-indigo-400 hover:text-white font-medium transition cursor-pointer"
                                     >
-                                      <span>Linked by Member #: {meetsCount}</span>
+                                      <span>{meetsCount} Verified</span>
                                       {isSplitMeetsExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                                      <span className="absolute bottom-full left-0 mb-1.5 hidden group-hover:block z-30 pointer-events-none transition-opacity duration-75 delay-0">
-                                        <span className="block bg-app-secondary border border-app-primary text-app-primary text-[10px] rounded px-2 py-1 shadow-xl whitespace-nowrap">
-                                          Competitions attributed directly to this athlete's official USA Weightlifting membership number
-                                        </span>
-                                      </span>
                                     </button>
                                   ) : (
-                                    <span className="group relative inline-flex items-center text-app-muted font-medium">
-                                      <span>Linked by Member #: {meetsCount}</span>
-                                      <span className="absolute bottom-full left-0 mb-1.5 hidden group-hover:block z-30 pointer-events-none transition-opacity duration-75 delay-0">
-                                        <span className="block bg-app-secondary border border-app-primary text-app-primary text-[10px] rounded px-2 py-1 shadow-xl whitespace-nowrap">
-                                          Competitions attributed directly to this athlete's official USA Weightlifting membership number
-                                        </span>
-                                      </span>
-                                    </span>
+                                    <span className="text-app-muted font-medium">{meetsCount} Verified</span>
                                   )}
                                   {split.live_meet_count !== undefined && split.live_meet_count !== null && (
-                                    <span className="group relative inline-flex items-center">
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-app-secondary text-app-secondary border border-app-primary cursor-help">
-                                        Total in Database: {split.live_meet_count} Meets
-                                      </span>
-                                      <span className="absolute bottom-full right-0 mb-1.5 hidden group-hover:block z-30 pointer-events-none transition-opacity duration-75 delay-0">
-                                        <span className="block bg-app-secondary border border-app-primary text-app-primary text-[10px] rounded px-2 py-1 shadow-xl whitespace-nowrap">
-                                          Total competition scorecards currently saved in the live database for this profile
-                                        </span>
-                                      </span>
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-app-secondary text-app-secondary border border-app-primary">
+                                      DB: {split.live_meet_count}
                                     </span>
                                   )}
                                 </div>
 
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  {internalId && (
+                                  {sport80Url && (
                                     <a
-                                      href={`https://usaweightlifting.sport80.com/public/rankings/member/${internalId}`}
+                                      href={sport80Url}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="text-sky-400 hover:text-sky-300 flex items-center gap-0.5 text-[10px] font-medium"
                                       title="Official USAW / Sport80 Member Ranking Profile"
                                     >
-                                      USAW Sport80 #{internalId} <ExternalLink className="w-2.5 h-2.5" />
+                                      Sport80{internalId ? ` #${internalId}` : ''}
+                                      {sport80MeetCount !== null ? ` (${sport80MeetCount})` : ''}
+                                      <ExternalLink className="w-2.5 h-2.5" />
                                     </a>
                                   )}
                                   {split.linked_iwf_url && (
@@ -1692,7 +2484,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                                       className="text-emerald-400 hover:text-emerald-300 flex items-center gap-0.5 text-[10px] font-medium"
                                       title="Official International Weightlifting Federation (IWF) Bio"
                                     >
-                                      IWF Bio #{split.linked_iwf_id} <ExternalLink className="w-2.5 h-2.5" />
+                                      IWF #{split.linked_iwf_id} <ExternalLink className="w-2.5 h-2.5" />
                                     </a>
                                   )}
                                 </div>
@@ -2056,47 +2848,134 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                         </div>
                       )}
 
-                      {/* Name Transition Comparison */}
-                      <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3">
-                        <div className={`p-2.5 rounded-lg border space-y-0.5 text-center sm:text-left ${isTypo ? 'bg-rose-50 border-rose-200 dark:bg-rose-950/20 dark:border-rose-800/40' : 'bg-white/[0.03] border-white/5'
-                          }`}>
-                          <span className={`text-[10px] uppercase tracking-wider font-semibold ${isTypo ? 'text-rose-600 dark:text-rose-400' : isDuplicate ? 'text-sky-600 dark:text-sky-400' : 'text-app-muted'
-                            }`}>
-                            {isDuplicate ? 'Duplicate Record in usaw_lifters' : isTypo ? 'Corrupted Name in usaw_lifters' : 'Historical Name in usaw_lifters'}
-                          </span>
-                          <div className={`text-sm font-bold ${isTypo ? 'text-rose-700 dark:text-rose-200 font-mono text-xs' : 'text-app-primary'}`}>
-                            {primaryName}
-                          </div>
-                          <p className="text-[10px] text-app-muted">
-                            {isDuplicate
-                              ? `Secondary row (lifter_id: ${item.primary_entity_id}) in usaw_lifters holding split results`
-                              : isTypo
-                                ? 'Typographical scraper artifact in usaw_lifters'
-                                : 'Recorded on historical meet results in usaw_meet_results'}
-                          </p>
-                        </div>
+                      {/* Name Transition / Profile Comparison */}
+                      {(() => {
+                        const secLifter = ev.secondary_lifter || {};
+                        const priLifter = ev.primary_lifter || {};
+                        const secId = secLifter.lifter_id || item.primary_entity_id;
+                        const priId = priLifter.lifter_id || item.candidate_entity_id;
+                        const secMember = secLifter.membership_number || null;
+                        const priMember = priLifter.membership_number || null;
+                        const secSport80 = secLifter.internal_id || null;
+                        const priSport80 = priLifter.internal_id || null;
+                        const secHref = secMember ? `/athlete/${secMember}` : `/athlete/u-${secId}`;
+                        const priHref = priMember ? `/athlete/${priMember}` : `/athlete/u-${priId}`;
+                        const secAffil = [secLifter.wso, secLifter.club_name].filter(Boolean).join(' • ') || '—';
+                        const priAffil = [priLifter.wso, priLifter.club_name].filter(Boolean).join(' • ') || '—';
 
-                        <div className="flex flex-col items-center justify-center text-center px-1">
-                          <ArrowRight className={`w-4 h-4 ${isDuplicate ? 'text-sky-600 dark:text-sky-400' : isTypo ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
-                            } hidden sm:block`} />
-                          <span className={`text-[10px] ${isDuplicate ? 'text-sky-600/80 dark:text-sky-400/80' : isTypo ? 'text-rose-600/80 dark:text-rose-400/80' : 'text-emerald-600/80 dark:text-emerald-400/80'
-                            } font-medium sm:mt-1`}>
-                            {isDuplicate ? 'Consolidate to' : isTypo ? 'Sanitize to' : 'Updated to'}
-                          </span>
-                        </div>
+                        return (
+                          <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-stretch gap-3">
+                            <div className={`p-3 rounded-lg border space-y-2 text-left ${isTypo ? 'bg-rose-50 border-rose-200 dark:bg-rose-950/20 dark:border-rose-800/40' : 'bg-white/[0.03] border-white/5'
+                              }`}>
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className={`text-[10px] uppercase tracking-wider font-semibold ${isTypo ? 'text-rose-600 dark:text-rose-400' : isDuplicate ? 'text-sky-600 dark:text-sky-400' : 'text-app-muted'
+                                  }`}>
+                                  {isDuplicate ? 'Secondary Row (usaw_lifters)' : isTypo ? 'Corrupted Name (usaw_lifters)' : 'Historical Name (usaw_lifters)'}
+                                </span>
+                                <span className="text-[10px] font-mono text-app-muted">
+                                  DB #{secId}{secMember ? ` • Member #${secMember}` : ' • No Member #'}
+                                </span>
+                              </div>
+                              <div className={`text-sm font-bold ${isTypo ? 'text-rose-700 dark:text-rose-200 font-mono text-xs' : 'text-app-primary'}`}>
+                                {primaryName}
+                              </div>
+                              <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
+                                <div>
+                                  <span className="text-app-muted block text-[10px]">Birth Year</span>
+                                  <span className="font-mono">{secLifter.birth_year || '—'}</span>
+                                </div>
+                                <div>
+                                  <span className="text-app-muted block text-[10px]">Gender</span>
+                                  <span>{secLifter.gender || '—'}</span>
+                                </div>
+                                <div>
+                                  <span className="text-app-muted block text-[10px]">WSO / Club</span>
+                                  <span className="truncate block" title={secAffil}>{secAffil}</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-3 pt-0.5 text-[11px] flex-wrap">
+                                <Link
+                                  href={secHref}
+                                  target="_blank"
+                                  className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                >
+                                  <span>OWLanalytics Profile</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </Link>
+                                {secSport80 && (
+                                  <a
+                                    href={`https://usaweightlifting.sport80.com/public/rankings/member/${secSport80}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                                  >
+                                    <span>Sport80 (#{secSport80})</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
 
-                        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-800/40 space-y-0.5 text-center sm:text-left">
-                          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase tracking-wider font-semibold">
-                            {isDuplicate ? 'Primary Profile in usaw_lifters' : isTypo ? 'Verified Name in usaw_lifters' : 'Updated Name in usaw_lifters'}
-                          </span>
-                          <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
-                            {candidateName}
+                            <div className="flex flex-col items-center justify-center text-center px-1">
+                              <ArrowRight className={`w-4 h-4 ${isDuplicate ? 'text-sky-600 dark:text-sky-400' : isTypo ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
+                                } hidden sm:block`} />
+                              <span className={`text-[10px] ${isDuplicate ? 'text-sky-600/80 dark:text-sky-400/80' : isTypo ? 'text-rose-600/80 dark:text-rose-400/80' : 'text-emerald-600/80 dark:text-emerald-400/80'
+                                } font-medium sm:mt-1`}>
+                                {isDuplicate ? 'Consolidate to' : isTypo ? 'Sanitize to' : 'Updated to'}
+                              </span>
+                            </div>
+
+                            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-800/40 space-y-2 text-left">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase tracking-wider font-semibold">
+                                  {isDuplicate ? 'Primary Profile (usaw_lifters)' : isTypo ? 'Verified Name (usaw_lifters)' : 'Updated Name (usaw_lifters)'}
+                                </span>
+                                <span className="text-[10px] font-mono text-app-muted">
+                                  DB #{priId}{priMember ? ` • Member #${priMember}` : ' • No Member #'}
+                                </span>
+                              </div>
+                              <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                                {candidateName}
+                              </div>
+                              <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
+                                <div>
+                                  <span className="text-app-muted block text-[10px]">Birth Year</span>
+                                  <span className="font-mono">{priLifter.birth_year || '—'}</span>
+                                </div>
+                                <div>
+                                  <span className="text-app-muted block text-[10px]">Gender</span>
+                                  <span>{priLifter.gender || '—'}</span>
+                                </div>
+                                <div>
+                                  <span className="text-app-muted block text-[10px]">WSO / Club</span>
+                                  <span className="truncate block" title={priAffil}>{priAffil}</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-3 pt-0.5 text-[11px] flex-wrap">
+                                <Link
+                                  href={priHref}
+                                  target="_blank"
+                                  className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                >
+                                  <span>OWLanalytics Profile</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </Link>
+                                {priSport80 && (
+                                  <a
+                                    href={`https://usaweightlifting.sport80.com/public/rankings/member/${priSport80}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                                  >
+                                    <span>Sport80 (#{priSport80})</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                          <p className="text-[10px] text-app-muted">
-                            {isDuplicate ? `Primary record (lifter_id: ${item.candidate_entity_id}) in usaw_lifters` : 'Current official name on USAW member records'}
-                          </p>
-                        </div>
-                      </div>
+                        );
+                      })()}
 
                       {/* Granular Meet Results Comparison & Selective Move (Duplicate Profile Records) */}
                       {isDuplicate && item.status === 'PENDING' && (() => {
@@ -2248,91 +3127,231 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
 
                 {/* 3. Stream: cross_federation */}
                 {item.category === 'cross_federation' && (() => {
-                  const iwfLifterId = ev.iwf_athlete?.db_lifter_id || item.primary_entity_id;
-                  const usawLifterId = ev.usaw_athlete?.lifter_id || item.candidate_entity_id;
-                  const usawMemberNumber = ev.usaw_athlete?.membership_number || ev.membership_number;
-                  const sport80Id = ev.usaw_athlete?.internal_id || ev.internal_ids?.[0];
-                  const iwfRegistryId = ev.iwf_athlete?.iwf_lifter_id;
+                  const isOwlcmsCand = item.candidate_entity_type === 'owlcms_lifter' || Boolean(ev.owlcms_athlete);
+                  const iwfAth = ev.iwf_athlete || {};
+                  const candAth = isOwlcmsCand ? (ev.owlcms_athlete || {}) : (ev.usaw_athlete || {});
+                  const iwfDbId = iwfAth.db_lifter_id || item.primary_entity_id;
+                  const iwfRegistryId = iwfAth.iwf_lifter_id || null;
+                  const iwfBioUrl = ev.iwf_athlete_url || iwfAth.iwf_athlete_url || null;
+                  const extractDobFromUrl = (url?: string | null) => url?.match(/(\d{4}-\d{2}-\d{2})/)?.[1] || null;
+                  const iwfDob = extractDobFromUrl(iwfBioUrl) || iwfAth.birth_year || '—';
+                  const iwfGender = iwfAth.gender || '—';
+                  const iwfCountry = iwfAth.country_name || iwfAth.country_code || '—';
+
+                  const candDbId = candAth.lifter_id || item.candidate_entity_id;
+                  const usawMemberNumber = candAth.membership_number || ev.membership_number || null;
+                  const sport80Id = candAth.internal_id || ev.internal_ids?.[0] || null;
+                  const candBirthYear = candAth.birth_year || '—';
+                  const candGender = candAth.gender || '—';
+                  const candAffiliation = [candAth.wso, candAth.club_name].filter(Boolean).join(' • ') || '—';
+                  const candOwlHref = isOwlcmsCand
+                    ? `/athlete/owlcms/${candDbId}`
+                    : (usawMemberNumber ? `/athlete/${usawMemberNumber}` : `/athlete/u-${candDbId}`);
+
+                  const iwfResults: any[] = Array.isArray(ev.iwf_results) ? ev.iwf_results : [];
+                  const candResults: any[] = Array.isArray(ev.candidate_results) ? ev.candidate_results : [];
+                  const flaggedReason = ev.reason || ev.match_reason || ev.flagged_reason || null;
+                  const breakdownList: string[] = Array.isArray(ev.breakdown)
+                    ? ev.breakdown
+                    : Array.isArray(ev.evidence_breakdown)
+                      ? ev.evidence_breakdown
+                      : [];
 
                   return (
-                    <div className="space-y-3">
-                      {/* Unified Verification Links */}
-                      <div className="p-2.5 px-3 bg-white/[0.02] border border-white/5 rounded-xl flex items-center gap-2.5 flex-wrap text-xs">
-                        <span className="text-[11px] font-semibold text-app-muted uppercase tracking-wide mr-1">Verification Links:</span>
-                        {iwfRegistryId && (
-                          <Link
-                            href={`/athlete/iwf/${iwfRegistryId}`}
-                            target="_blank"
-                            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/80 dark:hover:bg-indigo-900/60 dark:border-indigo-700/60 dark:text-indigo-300 dark:hover:text-indigo-200 transition flex items-center gap-1.5"
-                            title="View IWF profile on OWLanalytics"
-                          >
-                            <span>OWLanalytics Athlete Profile (IWF #{iwfRegistryId})</span>
-                            <ExternalLink className="w-3 h-3 text-indigo-400" />
-                          </Link>
-                        )}
-                        {(usawMemberNumber || usawLifterId) && (
-                          <Link
-                            href={usawMemberNumber ? `/athlete/${usawMemberNumber}` : `/athlete/u-${usawLifterId}`}
-                            target="_blank"
-                            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/80 dark:hover:bg-indigo-900/60 dark:border-indigo-700/60 dark:text-indigo-300 dark:hover:text-indigo-200 transition flex items-center gap-1.5"
-                            title="View USAW profile on OWLanalytics"
-                          >
-                            <span>OWLanalytics Athlete Profile (USAW #{usawMemberNumber || usawLifterId})</span>
-                            <ExternalLink className="w-3 h-3 text-indigo-400" />
-                          </Link>
-                        )}
-                        {iwfRegistryId && (ev.iwf_athlete_url || ev.iwf_athlete?.iwf_athlete_url) && (
-                          <a
-                            href={ev.iwf_athlete_url || ev.iwf_athlete?.iwf_athlete_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 dark:bg-sky-950/80 dark:hover:bg-sky-900/60 dark:border-sky-800/60 dark:text-sky-300 dark:hover:text-sky-200 transition flex items-center gap-1.5"
-                            title="Official IWF Athlete Profile"
-                          >
-                            <span>Official IWF Athlete Profile (#{iwfRegistryId})</span>
-                            <ExternalLink className="w-3 h-3 text-sky-400" />
-                          </a>
-                        )}
-                        {sport80Id && (
-                          <a
-                            href={`https://usaweightlifting.sport80.com/public/rankings/member/${sport80Id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 dark:bg-sky-950/80 dark:hover:bg-sky-900/60 dark:border-sky-800/60 dark:text-sky-300 dark:hover:text-sky-200 transition flex items-center gap-1.5"
-                            title="Official Sport80 Member Profile"
-                          >
-                            <span>Official Sport80 Member Profile (#{sport80Id})</span>
-                            <ExternalLink className="w-3 h-3 text-sky-400" />
-                          </a>
-                        )}
-                      </div>
-
-                      <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3 text-xs">
-                        <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/5 space-y-1">
-                          <span className="text-[10px] uppercase font-bold text-sky-400 block">IWF Athlete Record</span>
+                    <div className="space-y-4">
+                      {/* 2-Column Side-by-Side Profile Cards (mirroring IWF Bio-Page Conflict layout) */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        {/* Left: IWF Profile */}
+                        <div className="p-3.5 rounded-xl bg-app-tertiary/40 border border-app-primary space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                              IWF Athlete Profile
+                            </span>
+                            <span className="text-[10px] font-mono text-app-muted">
+                              DB #{iwfDbId || '—'}{iwfRegistryId ? ` • IWF #${iwfRegistryId}` : ''}
+                            </span>
+                          </div>
                           <div className="text-sm font-bold text-app-primary">
-                            {ev.iwf_athlete?.athlete_name || 'IWF Athlete'}
+                            {iwfAth.athlete_name || 'IWF Athlete'}
                           </div>
-                          <p className="text-[10px] text-app-muted font-mono">
-                            <code className="text-sky-400">iwf_lifters.db_lifter_id:</code> {iwfLifterId}
-                          </p>
+                          <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
+                            <div>
+                              <span className="text-app-muted block text-[10px]">DOB / Year</span>
+                              <span className="font-mono">{iwfDob}</span>
+                            </div>
+                            <div>
+                              <span className="text-app-muted block text-[10px]">Gender</span>
+                              <span>{iwfGender}</span>
+                            </div>
+                            <div>
+                              <span className="text-app-muted block text-[10px]">Country</span>
+                              <span>{iwfCountry}</span>
+                            </div>
+                          </div>
+                          {(iwfRegistryId || iwfBioUrl) && (
+                            <div className="flex items-center gap-3 pt-1 text-[11px] flex-wrap">
+                              {iwfRegistryId && (
+                                <Link
+                                  href={`/athlete/iwf/${iwfRegistryId}`}
+                                  target="_blank"
+                                  className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                >
+                                  <span>OWLanalytics Profile</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </Link>
+                              )}
+                              {iwfBioUrl && (
+                                <a
+                                  href={iwfBioUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                                >
+                                  <span>IWF Bio Page</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              )}
+                            </div>
+                          )}
                         </div>
 
-                        <div className="flex flex-col items-center justify-center text-center px-1">
-                          <ArrowRight className="w-4 h-4 text-sky-400 hidden sm:block" />
-                          <span className="text-[10px] text-sky-400 font-medium">Link Profiles</span>
-                        </div>
-
-                        <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/5 space-y-1">
-                          <span className="text-[10px] uppercase font-bold text-emerald-400 block">USAW Athlete Record</span>
+                        {/* Right: USAW or OWLCMS Profile */}
+                        <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/30 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                              {isOwlcmsCand ? 'OWLCMS Athlete Profile' : 'USAW Athlete Profile'}
+                            </span>
+                            <span className="text-[10px] font-mono text-app-muted">
+                              DB #{candDbId || '—'}{usawMemberNumber ? ` • Member #${usawMemberNumber}` : ''}
+                            </span>
+                          </div>
                           <div className="text-sm font-bold text-emerald-300">
-                            {ev.usaw_athlete?.athlete_name || 'USAW Athlete'}
+                            {candAth.athlete_name || (isOwlcmsCand ? 'OWLCMS Athlete' : 'USAW Athlete')}
                           </div>
-                          <p className="text-[10px] text-app-muted font-mono">
-                            <code className="text-emerald-400">usaw_lifters.lifter_id:</code> {usawLifterId}
-                          </p>
+                          <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
+                            <div>
+                              <span className="text-app-muted block text-[10px]">Birth Year</span>
+                              <span className="font-mono">{candBirthYear}</span>
+                            </div>
+                            <div>
+                              <span className="text-app-muted block text-[10px]">Gender</span>
+                              <span>{candGender}</span>
+                            </div>
+                            <div>
+                              <span className="text-app-muted block text-[10px]">{isOwlcmsCand ? 'Club' : 'WSO / Club'}</span>
+                              <span className="truncate block" title={candAffiliation}>{candAffiliation}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3 pt-1 text-[11px] flex-wrap">
+                            <Link
+                              href={candOwlHref}
+                              target="_blank"
+                              className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                            >
+                              <span>OWLanalytics Profile</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </Link>
+                            {sport80Id && (
+                              <a
+                                href={`https://usaweightlifting.sport80.com/public/rankings/member/${sport80Id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                              >
+                                <span>Official Sport80 Profile (#{sport80Id})</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                          </div>
                         </div>
                       </div>
+
+                      {/* Inline Match Reason / Score Breakdown */}
+                      {(flaggedReason || breakdownList.length > 0) && (
+                        <div className="p-2.5 px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-1">
+                          {flaggedReason && (
+                            <div>
+                              <strong>Flagged Reason:</strong> {flaggedReason}
+                            </div>
+                          )}
+                          {breakdownList.length > 0 && (
+                            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                              {breakdownList.map((chip, idx) => (
+                                <span
+                                  key={idx}
+                                  className="px-2 py-0.5 rounded bg-black/25 border border-amber-500/30 text-[10px] font-mono text-amber-100"
+                                >
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Meet Results Comparison */}
+                      {(iwfResults.length > 0 || candResults.length > 0) && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div className="p-3 rounded-xl bg-app-tertiary/30 border border-app-primary space-y-2">
+                            <span className="text-[11px] font-semibold text-app-primary block">
+                              IWF Meet Results ({iwfResults.length} total)
+                            </span>
+                            {iwfResults.length === 0 ? (
+                              <p className="text-[11px] text-app-muted italic">No IWF meet results found.</p>
+                            ) : (
+                              <div className="max-h-44 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/5 bg-black/20">
+                                {iwfResults.map((r: any) => {
+                                  const meetTitle = r.iwf_meets?.meet || `Meet #${r.db_meet_id}`;
+                                  const meetDateStr = r.iwf_meets?.date_iso || r.iwf_meets?.date || r.date || '—';
+                                  return (
+                                    <div key={r.db_result_id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
+                                      <span className="flex items-center gap-2 min-w-0">
+                                        <span className="font-mono text-app-muted shrink-0">{meetDateStr}</span>
+                                        <span className="text-app-primary truncate" title={meetTitle}>{meetTitle}</span>
+                                      </span>
+                                      <span className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-app-secondary">
+                                        <span>{r.weight_class || '—'}</span>
+                                        <span>Total: {r.total ?? '—'}</span>
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="p-3 rounded-xl bg-emerald-950/15 border border-emerald-800/30 space-y-2">
+                            <span className="text-[11px] font-semibold text-emerald-300 block">
+                              {isOwlcmsCand ? 'OWLCMS' : 'USAW'} Meet Results ({candResults.length} total)
+                            </span>
+                            {candResults.length === 0 ? (
+                              <p className="text-[11px] text-app-muted italic">No {isOwlcmsCand ? 'OWLCMS' : 'USAW'} meet results found.</p>
+                            ) : (
+                              <div className="max-h-44 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/5 bg-black/20">
+                                {candResults.map((r: any) => {
+                                  const meetTitle = isOwlcmsCand
+                                    ? (r.owlcms_meets?.meet_name || `Meet #${r.meet_id}`)
+                                    : (r.meet_name || `Meet #${r.meet_id}`);
+                                  const meetDateStr = isOwlcmsCand ? (r.owlcms_meets?.start_date || '—') : (r.date || '—');
+                                  const weightCls = isOwlcmsCand ? (r.category || '—') : (r.weight_class || '—');
+                                  return (
+                                    <div key={r.result_id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
+                                      <span className="flex items-center gap-2 min-w-0">
+                                        <span className="font-mono text-app-muted shrink-0">{meetDateStr}</span>
+                                        <span className="text-app-primary truncate" title={meetTitle}>{meetTitle}</span>
+                                      </span>
+                                      <span className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-app-secondary">
+                                        <span>{weightCls}</span>
+                                        <span>Total: {r.total ?? '—'}</span>
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
 
                       {item.status === 'PENDING' && (
                         <div className="flex items-center gap-2.5 flex-wrap pt-1">
@@ -3842,7 +4861,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       )}
 
       {/* 8. Pagination Controls */}
-      {!loading && activeCategory !== 'cross_federation' && totalItems > limit && (
+      {!loading && totalItems > limit && (
         <div className="p-3 bg-app-secondary border border-app-primary rounded-xl flex items-center justify-between text-xs text-app-secondary shadow-sm">
           <div>
             Showing {(page - 1) * limit + 1}–{Math.min(page * limit, totalItems)} of {totalItems.toLocaleString()} items
@@ -3869,6 +4888,17 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
             </button>
           </div>
         </div>
+      )}
+
+      {/* Batch-Matched Uncertain Cross-Federation Candidates (60-79% from Run Matching Batch) */}
+      {activeCategory === 'cross_federation' && (
+        <AmbiguousReviewQueue
+          searchQuery={searchQuery}
+          selectedStatus={selectedStatus}
+          refreshTrigger={crossFedRefreshTick}
+          onActionComplete={() => fetchData()}
+          hideWhenEmpty
+        />
       )}
 
       {/* 9. Reviewer Notes Modal */}
@@ -4121,7 +5151,162 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
           </div>
         </div>
       )}
-      </>
+
+      {/* Inspect Approved Homonym Splits Modal */}
+      {isApprovedModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setIsApprovedModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[85vh] flex flex-col rounded-2xl card-primary border border-app-primary shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="p-4 border-b border-app-primary flex items-start justify-between gap-3 bg-white/[0.02]">
+              <div>
+                <h3 className="text-sm font-bold text-app-primary flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-purple-400" />
+                  <span>Approved Shared-Name Splits Waiting to Apply ({approvedModalItems.length})</span>
+                </h3>
+                <p className="text-[11px] text-app-secondary mt-0.5">
+                  These are the exact tickets that Step 3 (Apply to Database) will execute. Revert any ticket to Pending if you do not want it applied yet.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsApprovedModalOpen(false)}
+                className="p-1.5 rounded-lg text-app-muted hover:text-app-primary hover:bg-app-hover transition cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {approvedModalError && (
+                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{approvedModalError}</span>
+                </div>
+              )}
+
+              {approvedModalLoading ? (
+                <div className="py-12 text-center text-app-secondary text-xs space-y-2">
+                  <Loader2 className="w-5 h-5 animate-spin mx-auto text-purple-400" />
+                  <div>Loading approved shared-name tickets...</div>
+                </div>
+              ) : approvedModalItems.length === 0 ? (
+                <div className="py-12 text-center text-app-muted text-xs">
+                  No Approved shared-name tickets are currently waiting to apply.
+                </div>
+              ) : (
+                <div className="rounded-xl border border-app-primary overflow-hidden">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-white/[0.03] text-[10px] uppercase tracking-wider text-app-muted border-b border-app-primary">
+                      <tr>
+                        <th className="py-2.5 px-3">Athlete / Ticket</th>
+                        <th className="py-2.5 px-3">Sport80 Check</th>
+                        <th className="py-2.5 px-3">Approved By &amp; When (ET)</th>
+                        <th className="py-2.5 px-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-app-primary bg-app-secondary">
+                      {approvedModalItems.map((item) => {
+                        const s80 = item.sport80_status;
+                        let badgeClass = 'bg-white/5 text-app-muted border-app-primary';
+                        let badgeText = 'Not Sport80-Checked';
+                        if (s80 === 'VERIFIED_NO_CHANGES_NEEDED') {
+                          badgeClass = 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30';
+                          badgeText = 'Verified: No Changes';
+                        } else if (s80 === 'VERIFIED_COMPLETE') {
+                          badgeClass = 'bg-sky-500/10 text-sky-300 border-sky-500/30';
+                          badgeText = `Verified: Moves Ready${typeof item.reassignments_count === 'number' ? ` (${item.reassignments_count})` : ''}`;
+                        } else if (s80 === 'PARTIAL') {
+                          badgeClass = 'bg-amber-500/10 text-amber-300 border-amber-500/30';
+                          badgeText = 'Partial Match';
+                        } else if (s80) {
+                          badgeText = s80;
+                        }
+
+                        return (
+                          <tr key={item.id} className="hover:bg-app-hover transition">
+                            <td className="py-2.5 px-3">
+                              <div className="font-semibold text-app-primary">{item.title}</div>
+                              <div className="text-[10px] text-app-muted font-mono">
+                                ID: {String(item.id).slice(0, 8)}...
+                              </div>
+                              {item.admin_notes && (
+                                <div className="text-[11px] text-indigo-300 mt-1">
+                                  Note: {item.admin_notes}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold border ${badgeClass}`}>
+                                {badgeText}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-[11px] text-app-secondary">
+                              <div>{item.resolved_by || 'Admin (unspecified)'}</div>
+                              <div className="text-[10px] text-app-muted">
+                                {item.resolved_at ? formatEasternDateTime(item.resolved_at) : `Staged: ${formatEasternDateTime(item.created_at)}`}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleRevertApprovedFromModal(item.id)}
+                                disabled={revertingApprovedId === item.id}
+                                className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                              >
+                                {revertingApprovedId === item.id ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <RotateCcw className="w-3 h-3" />
+                                )}
+                                <span>Revert to Pending</span>
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-app-primary bg-white/[0.02] flex items-center justify-between gap-3">
+              <div className="text-xs text-app-muted">
+                Queued for Step 3: <strong className="text-app-primary">{approvedModalItems.length}</strong> ticket(s)
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsApprovedModalOpen(false)}
+                  className="px-3.5 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-xs text-app-secondary hover:text-app-primary transition cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsApprovedModalOpen(false);
+                    handleExecuteApprovedSplits();
+                  }}
+                  disabled={approvedModalItems.length === 0 || isExecutingApproved || isVerifyingSport80}
+                  className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Apply Approved Splits ({approvedModalItems.length})</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

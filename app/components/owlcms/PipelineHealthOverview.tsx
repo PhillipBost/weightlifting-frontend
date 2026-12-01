@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import {
   Play,
+  Square,
+  Repeat,
   RefreshCw,
-  Database,
   CheckCircle2,
   AlertTriangle,
   Loader2,
@@ -12,9 +14,62 @@ import {
   Copy,
   Check,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  History,
+  Trash2,
+  X
 } from 'lucide-react';
 import { HistoricalBackfillDialog } from './HistoricalBackfillDialog';
+
+interface DrainRunRecord {
+  id: number;
+  created_at: string;
+  completed_at?: string | null;
+  duration_ms?: number | null;
+  triggered_by?: string | null;
+  status: 'RUNNING' | 'SUCCESS' | 'FAILED';
+  exit_code?: number | null;
+  dry_run: boolean;
+  re_evaluate: boolean;
+  batch_limit: number;
+  source_federation?: string | null;
+  target_federation?: string | null;
+  evaluations_processed: number;
+  matched_count: number;
+  review_needed_count: number;
+  isolated_count: number;
+  error_message?: string | null;
+  console_logs?: string | null;
+}
+
+function formatEasternDateTime(iso?: string | null): string {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    if (!isNaN(d.getTime())) {
+      return new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      }).format(d);
+    }
+  } catch {
+    // ignore
+  }
+  return iso;
+}
+
+function formatDuration(ms?: number | null): string {
+  if (ms == null || isNaN(ms)) return '—';
+  const totalSeconds = Math.max(0, Math.round(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
+}
 
 interface TargetFederationSummary {
   federationId: string;
@@ -59,6 +114,16 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
   const [reEvaluate, setReEvaluate] = useState<boolean>(false);
 
   const [isDraining, setIsDraining] = useState<boolean>(false);
+  const [isAutoLooping, setIsAutoLooping] = useState<boolean>(false);
+  const [loopStopRequested, setLoopStopRequested] = useState<boolean>(false);
+  const [loopProgress, setLoopProgress] = useState<{
+    batchesCompleted: number;
+    processed: number;
+    matched: number;
+    reviewNeeded: number;
+    isolated: number;
+  } | null>(null);
+  const stopLoopRef = useRef<boolean>(false);
   const [drainResult, setDrainResult] = useState<{
     summary: DrainSummary;
     logs: string;
@@ -66,7 +131,75 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
   const [drainError, setDrainError] = useState<string | null>(null);
   const [showLogs, setShowLogs] = useState<boolean>(false);
   const [copiedLogs, setCopiedLogs] = useState<boolean>(false);
-  const [isBackfillOpen, setIsBackfillOpen] = useState<boolean>(false);
+  const [drainRuns, setDrainRuns] = useState<DrainRunRecord[]>([]);
+  const [loadingRuns, setLoadingRuns] = useState<boolean>(false);
+  const [selectedRunIds, setSelectedRunIds] = useState<Set<number>>(new Set());
+  const [deletingRuns, setDeletingRuns] = useState<boolean>(false);
+  const [activeLogRun, setActiveLogRun] = useState<DrainRunRecord | null>(null);
+  const [loadingLogDetail, setLoadingLogDetail] = useState<boolean>(false);
+  const [copiedModalLog, setCopiedModalLog] = useState<boolean>(false);
+
+  const fetchDrainRuns = useCallback(async () => {
+    setLoadingRuns(true);
+    try {
+      const res = await fetch('/api/admin/pipeline/drain');
+      const data = await res.json();
+      if (data.success) {
+        setDrainRuns(data.runs || []);
+      }
+    } catch {
+      // ignore background history errors
+    } finally {
+      setLoadingRuns(false);
+    }
+  }, []);
+
+  const handleOpenRunLog = async (run: DrainRunRecord) => {
+    setActiveLogRun(run);
+    setLoadingLogDetail(true);
+    setCopiedModalLog(false);
+    try {
+      const res = await fetch(`/api/admin/pipeline/drain?id=${run.id}`);
+      const data = await res.json();
+      if (data.success && data.run) {
+        setActiveLogRun(data.run);
+      }
+    } catch {
+      // keep summary row if detail fetch fails
+    } finally {
+      setLoadingLogDetail(false);
+    }
+  };
+
+  const handleDeleteSelectedRuns = async () => {
+    if (selectedRunIds.size === 0 || deletingRuns) return;
+    setDeletingRuns(true);
+    try {
+      const res = await fetch('/api/admin/pipeline/drain', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: Array.from(selectedRunIds) }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSelectedRunIds(new Set());
+        await fetchDrainRuns();
+      }
+    } finally {
+      setDeletingRuns(false);
+    }
+  };
+
+  const handleCopyModalLog = async () => {
+    if (!activeLogRun?.console_logs) return;
+    try {
+      await navigator.clipboard.writeText(activeLogRun.console_logs);
+      setCopiedModalLog(true);
+      setTimeout(() => setCopiedModalLog(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
 
   const fetchQueueStatus = useCallback(async () => {
     setLoadingStatus(true);
@@ -85,38 +218,85 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
 
   useEffect(() => {
     fetchQueueStatus();
-  }, [fetchQueueStatus]);
+    fetchDrainRuns();
+  }, [fetchQueueStatus, fetchDrainRuns]);
+
+  const executeSingleDrain = async () => {
+    const res = await fetch('/api/admin/pipeline/drain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        limit: batchLimit,
+        dryRun,
+        sourceFed: sourceFed === 'ALL' ? undefined : sourceFed,
+        targetFed: targetFed === 'ALL' ? undefined : targetFed,
+        reEvaluate
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Evaluator worker execution failed');
+    }
+    setDrainResult({
+      summary: data.summary,
+      logs: data.logs || ''
+    });
+    await Promise.all([fetchQueueStatus(), fetchDrainRuns()]);
+    if (onQueueChanged) onQueueChanged();
+    return data.summary as DrainSummary;
+  };
 
   const handleDrainBatch = async () => {
     setIsDraining(true);
     setDrainError(null);
+    setLoopProgress(null);
     try {
-      const res = await fetch('/api/admin/pipeline/drain', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          limit: batchLimit,
-          dryRun,
-          sourceFed: sourceFed === 'ALL' ? undefined : sourceFed,
-          targetFed: targetFed === 'ALL' ? undefined : targetFed,
-          reEvaluate
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Evaluator worker execution failed');
-      }
-      setDrainResult({
-        summary: data.summary,
-        logs: data.logs || ''
-      });
-      await fetchQueueStatus();
-      if (onQueueChanged) onQueueChanged();
+      await executeSingleDrain();
     } catch (err: any) {
       setDrainError(err?.message || 'Failed to drain queue');
+      fetchDrainRuns();
     } finally {
       setIsDraining(false);
     }
+  };
+
+  const handleDrainAllLoop = async () => {
+    if (dryRun || reEvaluate || isDraining) return;
+    stopLoopRef.current = false;
+    setLoopStopRequested(false);
+    setIsDraining(true);
+    setIsAutoLooping(true);
+    setDrainError(null);
+    const cumulative = { batchesCompleted: 0, processed: 0, matched: 0, reviewNeeded: 0, isolated: 0 };
+    setLoopProgress({ ...cumulative });
+
+    try {
+      while (!stopLoopRef.current) {
+        const summary = await executeSingleDrain();
+        cumulative.batchesCompleted += 1;
+        cumulative.processed += summary.evaluationsProcessed || 0;
+        cumulative.matched += summary.matchedCount || 0;
+        cumulative.reviewNeeded += summary.reviewNeededCount || 0;
+        cumulative.isolated += summary.isolatedCount || 0;
+        setLoopProgress({ ...cumulative });
+
+        if (!summary.evaluationsProcessed || summary.evaluationsProcessed < batchLimit) {
+          break;
+        }
+      }
+    } catch (err: any) {
+      setDrainError(err?.message || 'Auto-loop drain stopped due to an error');
+      fetchDrainRuns();
+    } finally {
+      setIsAutoLooping(false);
+      setIsDraining(false);
+      setLoopStopRequested(false);
+    }
+  };
+
+  const handleStopLoop = () => {
+    stopLoopRef.current = true;
+    setLoopStopRequested(true);
   };
 
   const handleCopyLogs = async () => {
@@ -131,42 +311,45 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
   };
 
   return (
-    <div className="card-primary p-5 space-y-4 border-l-2 border-l-indigo-500">
-      {/* Top Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h4 className="text-sm font-bold text-app-primary flex items-center gap-2 flex-wrap">
-            <span>Cross-Federation Athlete Matching Queue</span>
-          </h4>
-          <p className="text-xs text-app-secondary mt-1">
-            Compares athletes across USAW, IWF, and OWLCMS by name, gender, and birth year.
-          </p>
-          <div className="text-[11px] text-app-muted mt-1.5 space-y-0.5">
-            <div>
-              <strong>How athletes enter this list:</strong> Added automatically whenever new USAW, IWF, or OWLCMS meet results are imported, or manually via <strong>Queue Existing Athletes for Matching</strong>.
-            </div>
-            <div>
-              <strong>When matching runs:</strong> Nothing runs on a schedule. Click <strong>Run Matching Batch</strong> below to score waiting athletes: 80%+ is auto-linked, 60% to 79% is sent below for human review, and under 60% is marked as no match found.
-            </div>
+    <div className="space-y-5">
+      <HistoricalBackfillDialog
+        inline
+        isOpen
+        onClose={() => {}}
+        onEnqueued={() => {
+          fetchQueueStatus();
+          if (onQueueChanged) onQueueChanged();
+        }}
+      />
+
+      <div className="card-primary p-5 space-y-4 border-l-2 border-l-indigo-500">
+        {/* Top Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-bold text-app-primary flex items-center gap-2 flex-wrap">
+              <span>Step 2: Drain the Queue</span>
+              <code className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.03] border border-white/5 text-indigo-400">
+                v3.0-strict-physics-symmetrical
+              </code>
+            </h4>
+            <p className="text-xs text-app-secondary mt-1">
+              Evaluates queued athletes against the target federation using a 4-stage strict pipeline: (1) manual whitelists, (2) shared-meet 6-attempt scorecard physics for mapped IWF ↔ USAW meets (rescuing bad birth years and surname changes), (3) exact (gender, birth_year) cohort matching with name inversions, extra/missing middle names, 1–2 character typos, and all historical totals, and (4) a ±2 year and missing birth-year fallback for exact same-gender names.
+            </p>
+            <p className="text-[11px] text-app-muted mt-1">
+              Nothing runs on a schedule. Click <strong>Drain Batch</strong> below to process waiting athletes: auto-links only unambiguous exact matches or verified shared-meet scorecards, and routes middle-name differences, typos, bad/missing birth years, and multi-candidate ties to the{' '}
+              <Link href="/admin/review" className="text-sky-400 hover:text-sky-300 underline">
+                Data Quality &amp; Review Suite (Cross-Federation Athlete Linking)
+              </Link>
+              .
+            </p>
           </div>
-        </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button
             type="button"
-            onClick={() => setIsBackfillOpen(true)}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 transition flex items-center gap-1.5 cursor-pointer"
-            title="Manually scan older meets already in the database and add their athletes to the waiting queue"
-          >
-            <Database className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Queue Existing Athletes for Matching</span>
-          </button>
-
-          <button
-            type="button"
             onClick={fetchQueueStatus}
             disabled={loadingStatus}
-            className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary transition disabled:opacity-50"
+            className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary transition disabled:opacity-50 cursor-pointer"
             title="Refresh Queue Status"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingStatus ? 'animate-spin' : ''}`} />
@@ -262,7 +445,7 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
               onChange={(e) => setBatchLimit(Number(e.target.value))}
               className="px-2.5 py-1 rounded-lg bg-app-secondary border border-app-primary text-app-primary text-xs focus:outline-none focus:border-indigo-500"
             >
-              {[25, 50, 100, 250, 500].map((sz) => (
+              {[25, 50, 100, 250, 500, 1000].map((sz) => (
                 <option key={sz} value={sz}>
                   {sz} Tasks
                 </option>
@@ -322,30 +505,86 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
           </label>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDrainBatch}
-          disabled={isDraining}
-          className={`px-4 py-1.5 rounded-lg text-xs font-semibold text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 self-start lg:self-auto ${
-            dryRun
-              ? 'bg-amber-600 hover:bg-amber-500'
-              : 'bg-emerald-600 hover:bg-emerald-500'
-          }`}
-        >
-          {isDraining ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        <div className="flex items-center gap-2 flex-wrap self-start lg:self-auto">
+          <button
+            type="button"
+            onClick={handleDrainBatch}
+            disabled={isDraining}
+            className={`px-4 py-1.5 rounded-lg text-xs font-semibold text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 cursor-pointer ${
+              dryRun
+                ? 'bg-amber-600 hover:bg-amber-500'
+                : 'bg-emerald-600 hover:bg-emerald-500'
+            }`}
+          >
+            {isDraining && !isAutoLooping ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Play className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {isDraining && !isAutoLooping
+                ? 'Draining Batch...'
+                : dryRun
+                  ? `Simulate Drain (${batchLimit})`
+                  : `Drain Batch (${batchLimit})`}
+            </span>
+          </button>
+
+          {isAutoLooping ? (
+            <button
+              type="button"
+              onClick={handleStopLoop}
+              disabled={loopStopRequested}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 cursor-pointer"
+            >
+              <Square className="w-3.5 h-3.5" />
+              <span>{loopStopRequested ? 'Stopping After Current Batch...' : 'Stop Loop'}</span>
+            </button>
           ) : (
-            <Play className="w-3.5 h-3.5" />
+            <button
+              type="button"
+              onClick={handleDrainAllLoop}
+              disabled={isDraining || dryRun || reEvaluate}
+              title={
+                dryRun || reEvaluate
+                  ? 'Drain All (Auto-Loop) is only available for live PENDING drains (uncheck Dry-Run and Include Re-Evaluation)'
+                  : `Automatically run ${batchLimit}-task batches back-to-back until Waiting to Be Checked reaches 0`
+              }
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
+            >
+              <Repeat className="w-3.5 h-3.5" />
+              <span>Drain All (Auto-Loop)</span>
+            </button>
           )}
-          <span>
-            {isDraining
-              ? 'Running Matching Batch...'
-              : dryRun
-                ? `Simulate Matching Batch (${batchLimit})`
-                : `Run Matching Batch (${batchLimit})`}
-          </span>
-        </button>
+        </div>
       </div>
+
+      {/* Auto-Loop Cumulative Progress */}
+      {loopProgress && (
+        <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-indigo-200 font-semibold">
+            {isAutoLooping ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+            )}
+            <span>
+              {isAutoLooping
+                ? `Auto-Loop Running (Batch #${loopProgress.batchesCompleted + 1} in progress)...`
+                : `Auto-Loop Finished (${loopProgress.batchesCompleted} batch${loopProgress.batchesCompleted === 1 ? '' : 'es'})`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 font-mono text-[11px] flex-wrap">
+            <span className="text-app-primary">{loopProgress.processed.toLocaleString()} processed</span>
+            <span>•</span>
+            <span className="text-emerald-400">+{loopProgress.matched.toLocaleString()} linked</span>
+            <span>•</span>
+            <span className="text-amber-400">+{loopProgress.reviewNeeded.toLocaleString()} review</span>
+            <span>•</span>
+            <span className="text-app-muted">{loopProgress.isolated.toLocaleString()} isolated</span>
+          </div>
+        </div>
+      )}
 
       {/* Drain Error Notice */}
       {drainError && (
@@ -362,7 +601,7 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
             <div className="flex items-center gap-2 flex-wrap">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               <span className="font-bold text-app-primary">
-                Worker Batch Complete ({drainResult.summary.executionTimeMs} ms)
+                Batch Complete ({formatDuration(drainResult.summary.executionTimeMs)})
               </span>
               {drainResult.summary.isDryRun && (
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
@@ -414,14 +653,206 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
         </div>
       )}
 
-      <HistoricalBackfillDialog
-        isOpen={isBackfillOpen}
-        onClose={() => setIsBackfillOpen(false)}
-        onEnqueued={() => {
-          fetchQueueStatus();
-          if (onQueueChanged) onQueueChanged();
-        }}
-      />
+      {/* Drain Run History & Archived Console Logs */}
+      <div className="pt-3 border-t border-app-primary space-y-2.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 text-xs font-bold text-app-primary">
+            <History className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Drain Run History</span>
+            <span className="text-[11px] font-normal text-app-muted">({drainRuns.length} recent)</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {selectedRunIds.size > 0 && (
+              <button
+                type="button"
+                onClick={handleDeleteSelectedRuns}
+                disabled={deletingRuns}
+                className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-semibold transition flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+              >
+                {deletingRuns ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                <span>Delete ({selectedRunIds.size})</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={fetchDrainRuns}
+              disabled={loadingRuns}
+              className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary transition disabled:opacity-50 cursor-pointer"
+              title="Refresh Drain Run History"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingRuns ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        {drainRuns.length === 0 ? (
+          <p className="text-[11px] text-app-muted">No drain runs recorded yet.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-app-primary">
+            <table className="w-full text-left text-[11px]">
+              <thead className="bg-white/[0.03] text-app-muted border-b border-app-primary">
+                <tr>
+                  <th className="px-2.5 py-2 w-7">
+                    <input
+                      type="checkbox"
+                      checked={drainRuns.length > 0 && selectedRunIds.size === drainRuns.length}
+                      onChange={() => {
+                        if (selectedRunIds.size === drainRuns.length) setSelectedRunIds(new Set());
+                        else setSelectedRunIds(new Set(drainRuns.map((r) => r.id)));
+                      }}
+                      className="rounded border-app-primary bg-app-secondary text-indigo-500 focus:ring-0"
+                    />
+                  </th>
+                  <th className="px-2.5 py-2 font-semibold">Ran At (ET)</th>
+                  <th className="px-2.5 py-2 font-semibold">Scope / Mode</th>
+                  <th className="px-2.5 py-2 font-semibold">Status</th>
+                  <th className="px-2.5 py-2 font-semibold">Summary</th>
+                  <th className="px-2.5 py-2 font-semibold text-right">Duration</th>
+                  <th className="px-2.5 py-2 font-semibold text-right">Console</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {drainRuns.map((run) => (
+                  <tr key={run.id} className="hover:bg-white/[0.02]">
+                    <td className="px-2.5 py-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedRunIds.has(run.id)}
+                        onChange={() =>
+                          setSelectedRunIds((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(run.id)) next.delete(run.id);
+                            else next.add(run.id);
+                            return next;
+                          })
+                        }
+                        className="rounded border-app-primary bg-app-secondary text-indigo-500 focus:ring-0"
+                      />
+                    </td>
+                    <td className="px-2.5 py-2 text-app-secondary whitespace-nowrap">
+                      {formatEasternDateTime(run.created_at)}
+                    </td>
+                    <td className="px-2.5 py-2 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono text-app-primary">
+                          {run.source_federation || 'ALL'} → {run.target_federation || 'ALL'}
+                        </span>
+                        <span className="text-app-muted">({run.batch_limit})</span>
+                        {run.dry_run && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            DRY
+                          </span>
+                        )}
+                        {run.re_evaluate && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                            RE-EVAL
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-2.5 py-2 whitespace-nowrap">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                          run.status === 'SUCCESS'
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : run.status === 'FAILED'
+                              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                              : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                        }`}
+                      >
+                        {run.status}
+                      </span>
+                    </td>
+                    <td className="px-2.5 py-2 whitespace-nowrap font-mono text-[10px]">
+                      <span className="text-app-primary">{run.evaluations_processed} proc</span>
+                      {' • '}
+                      <span className="text-emerald-400">+{run.matched_count} link</span>
+                      {' • '}
+                      <span className="text-amber-400">+{run.review_needed_count} rev</span>
+                      {' • '}
+                      <span className="text-app-muted">{run.isolated_count} iso</span>
+                    </td>
+                    <td className="px-2.5 py-2 text-right font-mono text-app-muted whitespace-nowrap">
+                      {formatDuration(run.duration_ms)}
+                    </td>
+                    <td className="px-2.5 py-2 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenRunLog(run)}
+                        className="px-2 py-1 rounded-lg bg-app-secondary hover:bg-app-hover border border-app-primary text-[10px] font-semibold text-app-secondary hover:text-app-primary transition inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Terminal className="w-3 h-3 text-indigo-400" />
+                        <span>View Log</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Console Log Archive Modal */}
+      {activeLogRun && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="card-primary border border-app-primary rounded-2xl max-w-4xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="p-4 border-b border-app-primary flex items-center justify-between gap-3 bg-white/[0.02]">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Terminal className="w-4 h-4 text-indigo-400" />
+                  <h4 className="text-sm font-bold text-app-primary">
+                    Drain Run #{activeLogRun.id} Console Log
+                  </h4>
+                  <span className="text-[11px] font-mono text-app-secondary">
+                    {activeLogRun.source_federation || 'ALL'} → {activeLogRun.target_federation || 'ALL'} ({activeLogRun.batch_limit})
+                  </span>
+                  {activeLogRun.dry_run && (
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      DRY RUN
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-app-muted">
+                  {formatEasternDateTime(activeLogRun.created_at)}
+                  {activeLogRun.triggered_by ? ` • ${activeLogRun.triggered_by}` : ''}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyModalLog}
+                  disabled={!activeLogRun.console_logs}
+                  className="px-2.5 py-1.5 rounded-lg bg-app-secondary hover:bg-app-hover border border-app-primary text-xs text-app-secondary hover:text-app-primary transition flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                >
+                  {copiedModalLog ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedModalLog ? 'Copied!' : 'Copy Log'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveLogRun(null)}
+                  className="p-1.5 rounded-lg text-app-muted hover:text-app-primary hover:bg-app-hover transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 overflow-y-auto flex-1 bg-black/60">
+              {loadingLogDetail ? (
+                <div className="py-12 text-center text-xs text-app-secondary flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+                  <span>Loading console log...</span>
+                </div>
+              ) : (
+                <pre className="text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-words select-text">
+                  {activeLogRun.console_logs || activeLogRun.error_message || 'No console output recorded.'}
+                </pre>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      </div>
     </div>
   );
 }

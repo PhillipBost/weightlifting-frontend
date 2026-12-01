@@ -17,7 +17,8 @@ import {
   BookmarkPlus,
   UploadCloud,
   X,
-  Search
+  Search,
+  RotateCcw
 } from 'lucide-react';
 
 interface EnrichAuditReport {
@@ -68,7 +69,16 @@ interface PendingMeet {
     category: string | null;
     birthYear: string | number | null;
   }>;
+  status?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  resolution_action?: string;
+  resolved_at?: string | null;
+  resolved_by?: string | null;
+  resolved_meet_id?: number | null;
+  history_file_name?: string | null;
+  can_revert?: boolean;
 }
+
+type QuarantineStatusFilter = 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL';
 
 interface QuarantineReviewQueueProps {
   onCountChange?: (count: number) => void;
@@ -76,6 +86,13 @@ interface QuarantineReviewQueueProps {
 
 export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueueProps) {
   const [meets, setMeets] = useState<PendingMeet[]>([]);
+  const [statusFilter, setStatusFilter] = useState<QuarantineStatusFilter>('PENDING');
+  const [counts, setCounts] = useState<{ pending: number; approved: number; rejected: number; all: number }>({
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+    all: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedFileName, setExpandedFileName] = useState<string | null>(null);
@@ -84,17 +101,22 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
   const [enrichAudit, setEnrichAudit] = useState<EnrichAuditReport | null>(null);
   const [auditSearchTerm, setAuditSearchTerm] = useState('');
 
-  const fetchPendingMeets = async () => {
+  const fetchPendingMeets = async (targetStatus: QuarantineStatusFilter = statusFilter) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/owlcms/pending');
+      const res = await fetch(`/api/owlcms/pending?status=${targetStatus}`);
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to fetch quarantined meets');
       }
       setMeets(data.meets || []);
-      if (onCountChange) onCountChange(data.meets?.length || 0);
+      if (data.counts) {
+        setCounts(data.counts);
+        if (onCountChange) onCountChange(data.counts.pending ?? 0);
+      } else if (onCountChange && targetStatus === 'PENDING') {
+        onCountChange(data.meets?.length || 0);
+      }
     } catch (err: any) {
       setError(err.message || 'Error loading quarantined meets');
     } finally {
@@ -103,8 +125,8 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
   };
 
   useEffect(() => {
-    fetchPendingMeets();
-  }, []);
+    fetchPendingMeets(statusFilter);
+  }, [statusFilter]);
 
   const handleAction = async (
     fileName: string,
@@ -145,8 +167,48 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
       }
 
       setStatusNotice({ text: data.message, type: 'success' });
-      setMeets((prev) => prev.filter((m) => m.storage_file_name !== fileName));
-      if (onCountChange) onCountChange(meets.length - 1);
+      await fetchPendingMeets(statusFilter);
+    } catch (err: any) {
+      setStatusNotice({ text: err.message, type: 'error' });
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  const handleRevert = async (meet: PendingMeet) => {
+    if (meet.resolution_action === 'accept_upload') {
+      const confirmed = window.confirm(
+        `Revert "${meet.meet_name}" back to Pending? This will delete Meet #${meet.resolved_meet_id || '?'}, its results, any orphaned lifters, and any cross-federation meet/athlete links created for it.`
+      );
+      if (!confirmed) return;
+    } else if (meet.resolution_action === 'accept_enrich') {
+      const confirmed = window.confirm(
+        `Revert enrichment for "${meet.meet_name}" back to Pending and restore prior athlete/result fields?`
+      );
+      if (!confirmed) return;
+    }
+
+    const rowKey = meet.history_file_name || meet.storage_file_name;
+    setActionInProgress(rowKey);
+    setStatusNotice(null);
+
+    try {
+      const res = await fetch('/api/owlcms/pending/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'revert_to_pending',
+          fileName: meet.storage_file_name,
+          historyFileName: meet.history_file_name || undefined,
+          archivePath: meet.storage_path || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to revert meet back to pending');
+      }
+      setStatusNotice({ text: data.message, type: 'success' });
+      await fetchPendingMeets(statusFilter);
     } catch (err: any) {
       setStatusNotice({ text: err.message, type: 'error' });
     } finally {
@@ -157,32 +219,57 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
   return (
     <div className="w-full space-y-4">
       {/* Header Banner */}
-      <div className="p-4 sm:p-5 rounded-2xl card-primary shadow-sm flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400">
-            <ShieldAlert className="w-5 h-5" />
+      <div className="p-4 sm:p-5 rounded-2xl card-primary shadow-sm space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-app-primary flex items-center gap-2 flex-wrap">
+                <span>OWLCMS Meet Collision Quarantine</span>
+                <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  {counts.pending} Pending
+                </span>
+              </h3>
+              <p className="text-xs text-app-secondary mt-0.5">
+                Populated manually when you upload an OWLCMS file on the <strong>Admin → Data Pipelines &amp; Importers → Upload OWLCMS</strong> page (<code>/admin/importers</code>) and its meet name and date match a meet already in the database. Held safely in storage until you choose an action below.
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-base font-bold text-app-primary flex items-center gap-2 flex-wrap">
-              <span>OWLCMS Meet Collision Quarantine</span>
-              <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                {meets.length} {meets.length === 1 ? 'Meet' : 'Meets'} Held
-              </span>
-            </h3>
-            <p className="text-xs text-app-secondary mt-0.5">
-              Populated manually when you upload an OWLCMS file on the <strong>Admin → Competition Importers → Upload OWLCMS</strong> page (<code>/admin/importers</code>) and its meet name and date match a meet already in the database. Held safely in storage until you choose an action below.
-            </p>
-          </div>
+
+          <button
+            onClick={() => fetchPendingMeets(statusFilter)}
+            disabled={loading}
+            className="p-2 text-app-secondary hover:text-app-primary rounded-lg hover:bg-app-hover transition disabled:opacity-50"
+            title="Refresh Queue"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
 
-        <button
-          onClick={fetchPendingMeets}
-          disabled={loading}
-          className="p-2 text-app-secondary hover:text-app-primary rounded-lg hover:bg-app-hover transition disabled:opacity-50"
-          title="Refresh Queue"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
+        {/* Status Filter Tabs */}
+        <div className="pt-2.5 border-t border-app-primary flex items-center gap-1.5 flex-wrap">
+          {([
+            { id: 'PENDING', label: `Pending (${counts.pending})` },
+            { id: 'APPROVED', label: `Approved (${counts.approved})` },
+            { id: 'REJECTED', label: `Rejected (${counts.rejected})` },
+            { id: 'ALL', label: `All (${counts.all})` },
+          ] as Array<{ id: QuarantineStatusFilter; label: string }>).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id)}
+              className={`px-3 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                statusFilter === tab.id
+                  ? 'bg-app-secondary text-app-primary shadow-sm border border-app-primary'
+                  : 'text-app-secondary hover:text-app-primary hover:bg-app-hover'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Global Status Notice */}
@@ -342,12 +429,14 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
       {/* Meets List */}
       <div className="space-y-3">
         {meets.map((m) => {
-          const isExpanded = expandedFileName === m.storage_file_name;
-          const isActing = actionInProgress === m.storage_file_name;
+          const itemKey = m.history_file_name || m.storage_file_name;
+          const isExpanded = expandedFileName === itemKey;
+          const isActing = actionInProgress === itemKey || actionInProgress === m.storage_file_name;
+          const itemStatus = m.status || 'PENDING';
 
           return (
             <div
-              key={m.storage_file_name}
+              key={itemKey}
               className="rounded-2xl card-primary shadow-sm overflow-hidden transition-all"
             >
               {/* Card Summary Header */}
@@ -359,9 +448,21 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                       <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-app-secondary text-app-secondary border border-app-primary">
                         v{m.format_version}
                       </span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">
-                        Held for Review
-                      </span>
+                      {itemStatus === 'PENDING' ? (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                          Held for Review
+                        </span>
+                      ) : itemStatus === 'APPROVED' ? (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                          {m.resolution_action === 'accept_enrich'
+                            ? `Approved (Enriched Meet #${m.resolved_meet_id || '?'})`
+                            : `Approved (Created Meet #${m.resolved_meet_id || '?'})`}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                          Rejected (Blocklisted)
+                        </span>
+                      )}
                     </div>
 
                     {/* Metadata Row */}
@@ -390,7 +491,7 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
 
                   {/* Toggle Preview Button */}
                   <button
-                    onClick={() => setExpandedFileName(isExpanded ? null : m.storage_file_name)}
+                    onClick={() => setExpandedFileName(isExpanded ? null : itemKey)}
                     className="self-start sm:self-center px-3 py-1.5 text-xs font-medium rounded-xl bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary border border-app-primary transition flex items-center gap-1 flex-shrink-0 cursor-pointer"
                   >
                     <span>{isExpanded ? 'Hide Roster' : 'Preview Roster'}</span>
@@ -413,54 +514,74 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                     </div>
                   )}
 
-                {/* The 4 Decision Buttons */}
-                <div className="pt-2 border-t border-app-primary flex flex-wrap items-center justify-between gap-2">
-                  {/* Option 4 (Recommended): Update Existing Meet */}
-                  <button
-                    onClick={() => handleAction(m.storage_file_name, 'accept_enrich', m.parent_meet_id)}
-                    disabled={isActing || !m.parent_meet_id}
-                    className="px-3.5 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white shadow-lg shadow-sky-600/20 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                    title="Merge missing athlete data, birthdates, and clubs into existing meet without creating duplicates"
-                  >
-                    {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-sky-200" />}
-                    <span>Update Existing Meet #{m.parent_meet_id || '?'}</span>
-                  </button>
-
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {/* Option 3: Accept & Upload as New */}
+                {/* Decision Buttons */}
+                {itemStatus === 'PENDING' ? (
+                  <div className="pt-2 border-t border-app-primary flex flex-wrap items-center justify-between gap-2">
+                    {/* Option 4 (Recommended): Update Existing Meet */}
                     <button
-                      onClick={() => handleAction(m.storage_file_name, 'accept_upload')}
-                      disabled={isActing}
-                      className="px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                      title="Import as a completely new separate meet in the database"
+                      onClick={() => handleAction(m.storage_file_name, 'accept_enrich', m.parent_meet_id)}
+                      disabled={isActing || !m.parent_meet_id}
+                      className="px-3.5 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white shadow-lg shadow-sky-600/20 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      title="Merge missing athlete data, birthdates, and clubs into existing meet without creating duplicates"
                     >
-                      <UploadCloud className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Import as New Meet</span>
+                      {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-sky-200" />}
+                      <span>Update Existing Meet #{m.parent_meet_id || '?'}</span>
                     </button>
 
-                    {/* Option 2: Reject & Keep (Blocklist Hash) */}
-                    <button
-                      onClick={() => handleAction(m.storage_file_name, 'reject_keep')}
-                      disabled={isActing}
-                      className="px-3 py-2 text-xs font-medium rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                      title="Keep file in backup archive and block future uploads of this identical file"
-                    >
-                      <BookmarkPlus className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Ignore &amp; Block Future Uploads</span>
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {/* Option 3: Accept & Upload as New */}
+                      <button
+                        onClick={() => handleAction(m.storage_file_name, 'accept_upload')}
+                        disabled={isActing}
+                        className="px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        title="Import as a completely new separate meet in the database"
+                      >
+                        <UploadCloud className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Import as New Meet</span>
+                      </button>
 
-                    {/* Option 1: Reject & Delete */}
-                    <button
-                      onClick={() => handleAction(m.storage_file_name, 'reject_delete')}
-                      disabled={isActing}
-                      className="px-3 py-2 text-xs font-medium rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                      title="Permanently delete this backup file"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                      <span>Delete Upload</span>
-                    </button>
+                      {/* Option 2: Reject & Keep (Blocklist Hash) */}
+                      <button
+                        onClick={() => handleAction(m.storage_file_name, 'reject_keep')}
+                        disabled={isActing}
+                        className="px-3 py-2 text-xs font-medium rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        title="Keep file in backup archive and block future uploads of this identical file"
+                      >
+                        <BookmarkPlus className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Ignore &amp; Block Future Uploads</span>
+                      </button>
+
+                      {/* Option 1: Reject & Delete */}
+                      <button
+                        onClick={() => handleAction(m.storage_file_name, 'reject_delete')}
+                        disabled={isActing}
+                        className="px-3 py-2 text-xs font-medium rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        title="Permanently delete this backup file"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                        <span>Delete Upload</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="pt-2 border-t border-app-primary flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-app-muted">
+                      {m.resolved_by ? `Resolved by ${m.resolved_by}` : 'Resolved'}
+                    </span>
+                    {m.can_revert && (
+                      <button
+                        type="button"
+                        onClick={() => handleRevert(m)}
+                        disabled={isActing}
+                        className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        title="Undo this decision and move the upload back into Pending Quarantine"
+                      >
+                        {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                        <span>Revert to Pending</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Collapsible Athlete Roster Preview */}

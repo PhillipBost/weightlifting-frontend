@@ -46,6 +46,45 @@ async function fetchAllColumn<T = any>(
   return results;
 }
 
+export async function GET() {
+  try {
+    const serverSupabase = await createServerClient();
+    const { data: { user }, error: userError } = await serverSupabase.auth.getUser();
+    if (userError || !user) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .single();
+
+    if (profile?.role !== 'admin') {
+      return NextResponse.json({ success: false, error: 'Forbidden: Admin access required' }, { status: 403 });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('cross_federation_backfill_runs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(20);
+
+    if (error) {
+      // Table may not be migrated yet in backend repo
+      return NextResponse.json({ success: true, runs: [], tableReady: false });
+    }
+
+    return NextResponse.json({ success: true, runs: data || [], tableReady: true });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || 'Failed to load backfill run history' },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const serverSupabase = await createServerClient();
@@ -117,7 +156,15 @@ export async function POST(request: Request) {
 
     const year = scope.year ? parseInt(String(scope.year), 10) : null;
     const meetId = scope.meetId ? parseInt(String(scope.meetId), 10) : null;
+    const startDate = typeof scope.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(scope.startDate.trim())
+      ? scope.startDate.trim()
+      : null;
+    const endDate = typeof scope.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(scope.endDate.trim())
+      ? scope.endDate.trim()
+      : null;
+    const hasDateRange = Boolean(startDate || endDate);
     const unlinkedOnly = scope.unlinkedOnly !== undefined ? Boolean(scope.unlinkedOnly) : true;
+    const scopeMode: string = meetId ? 'meet' : hasDateRange ? 'date_range' : year ? 'year' : 'full';
 
     // 2. Discover distinct source athlete IDs matching scope
     const sourceAthleteIds = new Set<number>();
@@ -139,18 +186,32 @@ export async function POST(request: Request) {
           );
           resRows.forEach((r: any) => sourceAthleteIds.add(Number(r.db_lifter_id)));
         }
-      } else if (year) {
-        const resRows = await fetchAllColumn(
+      } else if (hasDateRange || year) {
+        const rangeStart = hasDateRange ? startDate : `${year}-01-01`;
+        const rangeEnd = hasDateRange ? endDate : `${year}-12-31`;
+        const meetRows = await fetchAllColumn(
           supabaseAdmin,
-          'iwf_meet_results',
-          'db_lifter_id',
-          (q) =>
-            q
-              .gte('date', `${year}-01-01`)
-              .lte('date', `${year}-12-31`)
-              .not('db_lifter_id', 'is', null)
+          'iwf_meets',
+          'db_meet_id',
+          (q) => {
+            let filtered = q.not('date_iso', 'is', null);
+            if (rangeStart) filtered = filtered.gte('date_iso', rangeStart);
+            if (rangeEnd) filtered = filtered.lte('date_iso', rangeEnd);
+            return filtered;
+          }
         );
-        resRows.forEach((r: any) => sourceAthleteIds.add(Number(r.db_lifter_id)));
+        const dbMeetIds = meetRows.map((m: any) => Number(m.db_meet_id)).filter(Boolean);
+        const MEET_CHUNK = 200;
+        for (let i = 0; i < dbMeetIds.length; i += MEET_CHUNK) {
+          const chunkIds = dbMeetIds.slice(i, i + MEET_CHUNK);
+          const resRows = await fetchAllColumn(
+            supabaseAdmin,
+            'iwf_meet_results',
+            'db_lifter_id',
+            (q) => q.in('db_meet_id', chunkIds).not('db_lifter_id', 'is', null)
+          );
+          resRows.forEach((r: any) => sourceAthleteIds.add(Number(r.db_lifter_id)));
+        }
       } else {
         const lifterRows = await fetchAllColumn(supabaseAdmin, 'iwf_lifters', 'db_lifter_id');
         lifterRows.forEach((l: any) => sourceAthleteIds.add(Number(l.db_lifter_id)));
@@ -162,6 +223,19 @@ export async function POST(request: Request) {
           'usaw_meet_results',
           'lifter_id',
           (q) => q.eq('meet_id', meetId).not('lifter_id', 'is', null)
+        );
+        resRows.forEach((r: any) => sourceAthleteIds.add(Number(r.lifter_id)));
+      } else if (hasDateRange) {
+        const resRows = await fetchAllColumn(
+          supabaseAdmin,
+          'usaw_meet_results',
+          'lifter_id',
+          (q) => {
+            let filtered = q.not('lifter_id', 'is', null);
+            if (startDate) filtered = filtered.gte('date', startDate);
+            if (endDate) filtered = filtered.lte('date', endDate);
+            return filtered;
+          }
         );
         resRows.forEach((r: any) => sourceAthleteIds.add(Number(r.lifter_id)));
       } else if (year) {
@@ -189,6 +263,21 @@ export async function POST(request: Request) {
           (q) => q.eq('meet_id', meetId).not('lifter_id', 'is', null)
         );
         resRows.forEach((r: any) => sourceAthleteIds.add(Number(r.lifter_id)));
+      } else if (hasDateRange) {
+        let meetQuery = supabaseAdmin.from('owlcms_meets').select('meet_id');
+        if (startDate) meetQuery = meetQuery.gte('start_date', startDate);
+        if (endDate) meetQuery = meetQuery.lte('start_date', endDate);
+        const { data: meetRows } = await meetQuery;
+        const meetIds = (meetRows || []).map((m: any) => Number(m.meet_id));
+        if (meetIds.length > 0) {
+          const resRows = await fetchAllColumn(
+            supabaseAdmin,
+            'owlcms_meet_results',
+            'lifter_id',
+            (q) => q.in('meet_id', meetIds).not('lifter_id', 'is', null)
+          );
+          resRows.forEach((r: any) => sourceAthleteIds.add(Number(r.lifter_id)));
+        }
       } else if (year) {
         const { data: meetRows } = await supabaseAdmin
           .from('owlcms_meets')
@@ -339,6 +428,30 @@ export async function POST(request: Request) {
         );
       }
       totalEnqueued += chunk.length;
+    }
+
+    // 5. Persist run audit log if cross_federation_backfill_runs exists
+    try {
+      const totalAlreadyLinked = breakdownByTarget.reduce((sum, b) => sum + (b.alreadyLinkedSkipped || 0), 0);
+      const totalAlreadyEval = breakdownByTarget.reduce((sum, b) => sum + (b.alreadyEvaluatedSkipped || 0), 0);
+      await supabaseAdmin.from('cross_federation_backfill_runs').insert({
+        triggered_by: user.email || user.id,
+        source_federation: sFed.code,
+        target_federations: tFeds.map((t) => t.code),
+        scope_mode: scopeMode,
+        start_date: startDate,
+        end_date: endDate,
+        year,
+        meet_id: meetId,
+        unlinked_only: unlinkedOnly,
+        source_athletes_found: allSourceIds.length,
+        enqueued_count: totalEnqueued,
+        already_linked_skipped: totalAlreadyLinked,
+        already_evaluated_skipped: totalAlreadyEval,
+        breakdown_by_target: breakdownByTarget,
+      });
+    } catch {
+      // Ignore if backend table hasn't been created yet
     }
 
     return NextResponse.json({

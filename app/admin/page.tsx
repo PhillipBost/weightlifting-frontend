@@ -211,7 +211,7 @@ export default function AdminPage() {
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-lg font-bold transition-colors text-app-primary group-hover:text-sky-400">
-                        Competition Importers
+                        Data Pipelines &amp; Importers
                       </h3>
                       {lastIwfImport && (
                         <span
@@ -223,13 +223,13 @@ export default function AdminPage() {
                       )}
                     </div>
                     <p className="text-xs text-app-secondary mt-0.5">
-                      Ingest OWLCMS competition JSON files, run IWF Results Pipeline scrapers, and backfill USAW WSO &amp; membership records
+                      Upload OWLCMS files, run IWF Results Pipeline, backfill USAW WSO &amp; membership records, and run Cross-Federation Athlete Matching
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center text-sm font-medium text-sky-400">
                   <span className="hidden sm:inline mr-1">
-                    Open Importers
+                    Open Pipelines
                   </span>
                   <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
                 </div>

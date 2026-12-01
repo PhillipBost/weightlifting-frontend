@@ -54,9 +54,10 @@ export interface LinkingEvaluationItem {
 
 interface AmbiguousReviewQueueProps {
   searchQuery?: string;
-  selectedStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL';
+  selectedStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'RESOLVED' | 'ALL';
   refreshTrigger?: number;
   onActionComplete?: () => void;
+  hideWhenEmpty?: boolean;
 }
 
 function formatEasternDateTime(dateStr?: string | null): string {
@@ -92,7 +93,8 @@ export function AmbiguousReviewQueue({
   searchQuery = '',
   selectedStatus = 'PENDING',
   refreshTrigger = 0,
-  onActionComplete
+  onActionComplete,
+  hideWhenEmpty = false
 }: AmbiguousReviewQueueProps) {
   const [items, setItems] = useState<LinkingEvaluationItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -112,7 +114,7 @@ export function AmbiguousReviewQueue({
   const mappedEvalStatus =
     selectedStatus === 'PENDING'
       ? 'REVIEW_NEEDED'
-      : selectedStatus === 'APPROVED'
+      : selectedStatus === 'APPROVED' || selectedStatus === 'RESOLVED'
         ? 'MATCHED'
         : selectedStatus === 'REJECTED'
           ? 'VETTED_ISOLATED'
@@ -181,6 +183,10 @@ export function AmbiguousReviewQueue({
       setActingId(null);
     }
   };
+
+  if (hideWhenEmpty && !loading && items.length === 0 && !notice) {
+    return null;
+  }
 
   return (
     <div className="space-y-4">

@@ -2,15 +2,16 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Shield, UploadCloud, Globe, RefreshCw, Database } from 'lucide-react';
+import { ArrowLeft, Shield, UploadCloud, Globe, RefreshCw, Database, GitMerge } from 'lucide-react';
 import { AuthGuard } from '../../components/AuthGuard';
 import { ROLES } from '../../../lib/roles';
 import { OwlcmsUploader } from '../../components/owlcms/OwlcmsUploader';
 import { IwfUploader } from '../../components/owlcms/IwfUploader';
 import { UsawWsoBackfill } from '../../components/owlcms/UsawWsoBackfill';
+import { PipelineHealthOverview } from '../../components/owlcms/PipelineHealthOverview';
 
 export default function CompetitionImportersPage() {
-  const [activeTab, setActiveTab] = useState<'owlcms' | 'iwf' | 'usaw'>('owlcms');
+  const [activeTab, setActiveTab] = useState<'owlcms' | 'iwf' | 'usaw' | 'matching'>('owlcms');
   const [isRevalidating, setIsRevalidating] = useState<boolean>(false);
   const [revalidateNotice, setRevalidateNotice] = useState<string | null>(null);
 
@@ -47,6 +48,8 @@ export default function CompetitionImportersPage() {
         setActiveTab('iwf');
       } else if (tab === 'usaw' || tab === 'usaw_wso') {
         setActiveTab('usaw');
+      } else if (tab === 'matching' || tab === 'cross_federation') {
+        setActiveTab('matching');
       } else if (tab === 'owlcms' || tab === 'importer') {
         setActiveTab('owlcms');
       }
@@ -122,6 +125,18 @@ export default function CompetitionImportersPage() {
                   <Database className="w-3.5 h-3.5" />
                   <span>USAW WSO &amp; Membership</span>
                 </button>
+
+                <button
+                  onClick={() => setActiveTab('matching')}
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    activeTab === 'matching'
+                      ? 'bg-violet-600 text-white shadow'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <GitMerge className="w-3.5 h-3.5" />
+                  <span>Cross-Federation Athlete Matching</span>
+                </button>
               </div>
 
               <button
@@ -157,6 +172,9 @@ export default function CompetitionImportersPage() {
             </div>
             <div className={activeTab === 'usaw' ? 'block' : 'hidden'}>
               <UsawWsoBackfill />
+            </div>
+            <div className={activeTab === 'matching' ? 'block' : 'hidden'}>
+              <PipelineHealthOverview />
             </div>
           </div>
         </div>
