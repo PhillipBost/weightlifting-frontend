@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import AthleteSkeleton from '../../[id]/components/AthleteSkeleton';
 import { AthleteProfileWrapper } from '../../[id]/components/AthleteProfileWrapper';
 
@@ -34,6 +35,7 @@ export default async function IWFAthletePage({ params }: { params: Promise<{ id:
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   
   let initialData = null;
+  let isNotFound = false;
   try {
     // Note: The API handler handles both IWF numeric IDs and USAW membership numbers
     // We use the iwf- prefix to explicitly route to the IWF Database resolution path
@@ -46,9 +48,15 @@ export default async function IWFAthletePage({ params }: { params: Promise<{ id:
     
     if (res.ok) {
       initialData = await res.json();
+    } else if (res.status === 404 || res.status === 400) {
+      isNotFound = true;
     }
   } catch (err) {
     console.error(`[IWF PRODUCTION SERVER FETCH ERROR for athlete ${id}]:`, err);
+  }
+
+  if (isNotFound) {
+    notFound();
   }
 
   return (

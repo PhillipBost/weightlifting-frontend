@@ -89,23 +89,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: `Failed to update lifter: ${lifterError.message}` }, { status: 500 });
       }
 
-      // 3. Trigger instant shard regeneration on backend (non-blocking)
-      const shardRefreshUrl = process.env.HETZNER_SHARD_REFRESH_URL;
-      if (shardRefreshUrl) {
-        fetch(shardRefreshUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            usaw_id: isUSAW ? Number(candidate_id) : null,
-            iwf_id: isIWF ? Number(candidate_id) : null,
-            secret: process.env.INTERNAL_WEBHOOK_SECRET || ''
-          }),
-          signal: AbortSignal.timeout(5000)
-        }).catch((err) => {
-          console.warn(`[Shard Refresh] Background shard regeneration notice failed: ${err?.message || err}`);
-        });
-      }
-
       return NextResponse.json({
         success: true,
         action: 'link',

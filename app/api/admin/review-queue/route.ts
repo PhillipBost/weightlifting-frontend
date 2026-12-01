@@ -102,6 +102,37 @@ export async function GET(request: Request) {
 
       return NextResponse.json({ success: true, count: cleanItems.length, items: cleanItems });
     }
+    if (mode === 'approved_homonyms') {
+      const { data: approvedRows, error: approvedErr } = await supabaseAdmin
+        .from('admin_review_queue')
+        .select('id, title, created_at, resolved_at, resolved_by, evidence')
+        .eq('category', 'homonym_split')
+        .eq('status', 'APPROVED')
+        .order('resolved_at', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .limit(500);
+
+      if (approvedErr) {
+        return NextResponse.json({ success: false, error: approvedErr.message }, { status: 500 });
+      }
+
+      const approvedItems = (approvedRows || []).map((r: any) => {
+        const s80 = r.evidence?.sport80_verification || null;
+        return {
+          id: r.id,
+          title: r.title,
+          created_at: r.created_at,
+          resolved_at: r.resolved_at || null,
+          resolved_by: r.resolved_by || null,
+          sport80_status: s80?.status || null,
+          sport80_verified_at: s80?.verified_at || null,
+          reassignments_count: Array.isArray(s80?.reassignments) ? s80.reassignments.length : null,
+          admin_notes: r.evidence?.admin_notes || null,
+        };
+      });
+
+      return NextResponse.json({ success: true, count: approvedItems.length, items: approvedItems });
+    }
     const category = searchParams.get('category') || 'all';
     const status = searchParams.get('status') || 'PENDING';
     const search = (searchParams.get('search') || '').trim();
@@ -109,6 +140,7 @@ export async function GET(request: Request) {
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '10', 10)));
     const offset = (page - 1) * limit;
+    const sport80Status = (searchParams.get('sport80Status') || 'all').trim();
     const needHomonymSubCounts = category === 'all' || category === 'homonym_split';
 
     // Fetch counts across all 6 categories and homonym subsegments
@@ -116,6 +148,11 @@ export async function GET(request: Request) {
       homonymCountRes,
       homonymCleanCountRes,
       homonymContestedCountRes,
+      homonymSport80ReadyCountRes,
+      homonymApprovedReadyCountRes,
+      homonymUnverifiedCountRes,
+      homonymPartialCountRes,
+      homonymErrorsCountRes,
       nameChangeCountRes,
       duplicateProfileCountRes,
       dataHygieneCountRes,
@@ -143,6 +180,45 @@ export async function GET(request: Request) {
           .eq('category', 'homonym_split')
           .eq('status', 'PENDING')
           .filter('evidence->split_plan->unidentifiedCompetitions', 'neq', '[]')
+        : Promise.resolve({ count: 0 }),
+      needHomonymSubCounts
+        ? supabaseAdmin
+          .from('admin_review_queue')
+          .select('id', { count: 'exact', head: true })
+          .eq('category', 'homonym_split')
+          .eq('status', 'PENDING')
+          .filter('evidence->sport80_verification->>batch_approvable', 'eq', 'true')
+        : Promise.resolve({ count: 0 }),
+      needHomonymSubCounts
+        ? supabaseAdmin
+          .from('admin_review_queue')
+          .select('id', { count: 'exact', head: true })
+          .eq('category', 'homonym_split')
+          .eq('status', 'APPROVED')
+        : Promise.resolve({ count: 0 }),
+      needHomonymSubCounts
+        ? supabaseAdmin
+          .from('admin_review_queue')
+          .select('id', { count: 'exact', head: true })
+          .eq('category', 'homonym_split')
+          .eq('status', 'PENDING')
+          .is('evidence->sport80_verification', null)
+        : Promise.resolve({ count: 0 }),
+      needHomonymSubCounts
+        ? supabaseAdmin
+          .from('admin_review_queue')
+          .select('id', { count: 'exact', head: true })
+          .eq('category', 'homonym_split')
+          .eq('status', 'PENDING')
+          .filter('evidence->sport80_verification->>status', 'eq', 'PARTIAL')
+        : Promise.resolve({ count: 0 }),
+      needHomonymSubCounts
+        ? supabaseAdmin
+          .from('admin_review_queue')
+          .select('id', { count: 'exact', head: true })
+          .eq('category', 'homonym_split')
+          .eq('status', 'PENDING')
+          .in('evidence->sport80_verification->>status', ['MISSING_INTERNAL_IDS', 'SCRAPE_ERROR'])
         : Promise.resolve({ count: 0 }),
       supabaseAdmin
         .from('admin_review_queue')
@@ -181,6 +257,11 @@ export async function GET(request: Request) {
       homonym_split: homonymCountRes.count ?? 0,
       homonym_clean: homonymCleanCountRes.count ?? 0,
       homonym_contested: homonymContestedCountRes.count ?? 0,
+      homonym_sport80_ready: homonymSport80ReadyCountRes.count ?? 0,
+      homonym_approved_ready: homonymApprovedReadyCountRes.count ?? 0,
+      homonym_unverified: homonymUnverifiedCountRes.count ?? 0,
+      homonym_partial: homonymPartialCountRes.count ?? 0,
+      homonym_errors: homonymErrorsCountRes.count ?? 0,
       name_change_merge: nameChangeCountRes.count ?? 0,
       duplicate_profile: duplicateProfileCountRes.count ?? 0,
       data_hygiene_typo: dataHygieneCountRes.count ?? 0,
@@ -208,6 +289,17 @@ export async function GET(request: Request) {
         query = query.filter('evidence->split_plan->unidentifiedCompetitions', 'eq', '[]');
       } else if (subsegment === 'contested') {
         query = query.filter('evidence->split_plan->unidentifiedCompetitions', 'neq', '[]');
+      }
+    }
+    if (category === 'homonym_split' && sport80Status && sport80Status !== 'all') {
+      if (sport80Status === 'unverified') {
+        query = query.is('evidence->sport80_verification', null);
+      } else if (sport80Status === 'batch_approvable') {
+        query = query.filter('evidence->sport80_verification->>batch_approvable', 'eq', 'true');
+      } else if (sport80Status === 'errors') {
+        query = query.in('evidence->sport80_verification->>status', ['MISSING_INTERNAL_IDS', 'SCRAPE_ERROR']);
+      } else {
+        query = query.filter('evidence->sport80_verification->>status', 'eq', sport80Status);
       }
     }
     if (status !== 'ALL') {
@@ -255,20 +347,12 @@ export async function GET(request: Request) {
         (ncLifters || []).forEach((l: any) => ncLifterMap.set(l.lifter_id, l));
       }
 
-      const dupLifterIds = new Set<number>();
-      consolidationItems.forEach((item: any) => {
-        if (item.category === 'duplicate_profile') {
-          if (item.primary_entity_id) dupLifterIds.add(Number(item.primary_entity_id));
-          if (item.candidate_entity_id) dupLifterIds.add(Number(item.candidate_entity_id));
-        }
-      });
-
       const usawResultsByLifterMap = new Map<number, any[]>();
-      if (dupLifterIds.size > 0) {
+      if (ncLifterIds.size > 0) {
         const { data: dupResults } = await supabaseAdmin
           .from('usaw_meet_results')
-          .select('result_id, lifter_id, meet_id, meet_name, date, weight_class, total, wso, club_name, age_category')
-          .in('lifter_id', Array.from(dupLifterIds))
+          .select('result_id, lifter_id, meet_id, meet_name, date, weight_class, total, gender, birth_year, wso, club_name, age_category')
+          .in('lifter_id', Array.from(ncLifterIds))
           .order('date', { ascending: false });
 
         for (const r of dupResults || []) {
@@ -286,6 +370,10 @@ export async function GET(request: Request) {
           || item.title?.match(/Duplicate Profile Records:\s*(.+?)\s*\(Member\s*#(\d+)\)/);
         const primaryLifter = item.primary_entity_id ? ncLifterMap.get(item.primary_entity_id) : null;
         const candidateLifter = item.candidate_entity_id ? ncLifterMap.get(item.candidate_entity_id) : null;
+        const secondaryResultsList = item.primary_entity_id ? (usawResultsByLifterMap.get(Number(item.primary_entity_id)) || []) : [];
+        const primaryResultsList = item.candidate_entity_id ? (usawResultsByLifterMap.get(Number(item.candidate_entity_id)) || []) : [];
+        const secMeta = secondaryResultsList.find((r: any) => r.gender || r.birth_year || r.wso || r.club_name) || secondaryResultsList[0];
+        const priMeta = primaryResultsList.find((r: any) => r.gender || r.birth_year || r.wso || r.club_name) || primaryResultsList[0];
 
         const healedPrimary = primaryLifter?.athlete_name || ev.primary_name || ev.former_name || titleMatch?.[1];
         const healedCandidate = candidateLifter?.athlete_name || ev.candidate_name || ev.canonical_name || (titleMatch?.length === 3 ? titleMatch?.[1] : titleMatch?.[2]);
@@ -312,10 +400,30 @@ export async function GET(request: Request) {
             internal_ids: healedInternalIds.length > 0 ? healedInternalIds : ev.internal_ids,
             former_name: ev.former_name || healedPrimary,
             canonical_name: ev.canonical_name || healedCandidate,
+            secondary_lifter: {
+              lifter_id: item.primary_entity_id || primaryLifter?.lifter_id || null,
+              athlete_name: healedPrimary || null,
+              membership_number: primaryLifter?.membership_number || null,
+              internal_id: primaryLifter?.internal_id || null,
+              gender: secMeta?.gender || null,
+              birth_year: secMeta?.birth_year || null,
+              wso: secMeta?.wso || null,
+              club_name: secMeta?.club_name || null,
+            },
+            primary_lifter: {
+              lifter_id: item.candidate_entity_id || candidateLifter?.lifter_id || null,
+              athlete_name: healedCandidate || null,
+              membership_number: candidateLifter?.membership_number || null,
+              internal_id: candidateLifter?.internal_id || null,
+              gender: priMeta?.gender || null,
+              birth_year: priMeta?.birth_year || null,
+              wso: priMeta?.wso || null,
+              club_name: priMeta?.club_name || null,
+            },
             ...(item.category === 'duplicate_profile'
               ? {
-                  secondary_results: item.primary_entity_id ? (usawResultsByLifterMap.get(Number(item.primary_entity_id)) || []) : [],
-                  primary_results: item.candidate_entity_id ? (usawResultsByLifterMap.get(Number(item.candidate_entity_id)) || []) : [],
+                  secondary_results: secondaryResultsList,
+                  primary_results: primaryResultsList,
                 }
               : {}),
           }
@@ -326,7 +434,7 @@ export async function GET(request: Request) {
     // Option A: Enrich homonym_split items with verified Sport80 internal IDs, IWF IDs, and official meet URLs
     const homonymItems = items.filter((item: any) => item.category === 'homonym_split');
     if (homonymItems.length > 0) {
-      const membershipNumbers = new Set<string>();
+      const splitLifterIds = new Set<number>();
       const meetIds = new Set<number>();
       const athleteNames = new Set<string>();
 
@@ -339,8 +447,9 @@ export async function GET(request: Request) {
         if (sp) {
           const splits = sp.splits || sp.athletes || [];
           splits.forEach((s: any) => {
-            const num = s.membershipNumber || s.membership_number;
-            if (num) membershipNumbers.add(String(num));
+            if (s.lifter_id && !isNaN(Number(s.lifter_id))) {
+              splitLifterIds.add(Number(s.lifter_id));
+            }
             const sMeets = s.meets || s.competitions || [];
             sMeets.forEach((m: any) => {
               const mId = typeof m === 'number' || typeof m === 'string'
@@ -357,27 +466,26 @@ export async function GET(request: Request) {
         }
       });
 
-      // 1. Batch query usaw_lifters for internal_id, lifter_id, club_name, and wso
-      const liftersMap = new Map<string, { internal_id: number | null; lifter_id: number; membership_number?: string; athlete_name?: string; club_name?: string | null; wso?: string | null }>();
-      const lifterByIdMap = new Map<number, { internal_id: number | null; lifter_id: number; membership_number?: string; athlete_name?: string; club_name?: string | null; wso?: string | null }>();
+      // 1. Batch query usaw_lifters strictly keyed by lifter_id (primary key)
+      const lifterByIdMap = new Map<number, { internal_id: number | null; lifter_id: number; membership_number?: string | null; athlete_name?: string; club_name?: string | null; wso?: string | null }>();
       const lifterIds: number[] = [];
 
-      if (membershipNumbers.size > 0) {
+      if (splitLifterIds.size > 0) {
         const { data: lifters } = await supabaseAdmin
           .from('usaw_lifters')
           .select('membership_number, internal_id, lifter_id, athlete_name, club_name, wso')
-          .in('membership_number', Array.from(membershipNumbers));
+          .in('lifter_id', Array.from(splitLifterIds));
 
         (lifters || []).forEach((l: any) => {
-          if (l.membership_number) {
-            liftersMap.set(String(l.membership_number), l);
-            lifterByIdMap.set(l.lifter_id, l);
-            if (l.lifter_id) lifterIds.push(l.lifter_id);
+          if (l.lifter_id && !lifterByIdMap.has(Number(l.lifter_id))) {
+            const lid = Number(l.lifter_id);
+            lifterByIdMap.set(lid, l);
+            lifterIds.push(lid);
           }
         });
       }
 
-      // Query all lifters sharing the athlete names to discover unlisted homonym profiles (e.g. 5th Matthew Smith)
+      // Query all lifters sharing the athlete names to discover unlisted homonym profiles
       if (athleteNames.size > 0) {
         for (const name of Array.from(athleteNames)) {
           const { data: nameLifters } = await supabaseAdmin
@@ -386,12 +494,10 @@ export async function GET(request: Request) {
             .ilike('athlete_name', name);
 
           (nameLifters || []).forEach((l: any) => {
-            if (l.lifter_id && !lifterByIdMap.has(l.lifter_id)) {
-              lifterByIdMap.set(l.lifter_id, l);
-              if (l.membership_number) {
-                liftersMap.set(String(l.membership_number), l);
-              }
-              lifterIds.push(l.lifter_id);
+            const lid = l.lifter_id ? Number(l.lifter_id) : null;
+            if (lid && !lifterByIdMap.has(lid)) {
+              lifterByIdMap.set(lid, l);
+              lifterIds.push(lid);
             }
           });
         }
@@ -453,11 +559,11 @@ export async function GET(request: Request) {
         const existingLifterIds = new Set<number>();
 
         const baseSplits = (sp.splits || sp.athletes || []).map((s: any) => {
-          const num = s.membershipNumber || s.membership_number;
-          const lifter = num ? liftersMap.get(String(num)) : null;
-          if (lifter?.lifter_id) existingLifterIds.add(lifter.lifter_id);
-          const iwfId = lifter ? aliasMap.get(lifter.lifter_id) : null;
-          const liveCount = lifter ? (liveCountsMap.get(lifter.lifter_id) ?? null) : null;
+          const resolvedLifterId = s.lifter_id ? Number(s.lifter_id) : null;
+          const lifter = resolvedLifterId ? lifterByIdMap.get(resolvedLifterId) : null;
+          if (resolvedLifterId) existingLifterIds.add(resolvedLifterId);
+          const iwfId = resolvedLifterId ? aliasMap.get(resolvedLifterId) : null;
+          const liveCount = resolvedLifterId && lifter ? (liveCountsMap.get(resolvedLifterId) ?? 0) : null;
           const sMeets = (s.meets || s.competitions || []).map((m: any) => {
             const mId = typeof m === 'number' || typeof m === 'string'
               ? Number(m)
@@ -473,7 +579,9 @@ export async function GET(request: Request) {
           });
           return {
             ...s,
-            lifter_id: s.lifter_id ?? (lifter?.lifter_id ?? null),
+            lifter_id: resolvedLifterId,
+            membershipNumber: s.membershipNumber ?? s.membership_number ?? lifter?.membership_number ?? null,
+            membership_number: s.membership_number ?? s.membershipNumber ?? lifter?.membership_number ?? null,
             internal_id: s.internal_id ?? (lifter?.internal_id ?? null),
             linked_iwf_id: s.linked_iwf_id ?? (iwfId ?? null),
             club_name: s.club_name ?? (lifter?.club_name ?? null),
@@ -483,7 +591,7 @@ export async function GET(request: Request) {
           };
         });
 
-        // Dynamically append ALL discovered sibling lifters sharing this athlete name (no hardcoded limits)
+        // Dynamically append ALL discovered live sibling lifters sharing this athlete name (strictly deduplicated by lifter_id)
         const unlistedSiblings: any[] = [];
         for (const [lId, lObj] of lifterByIdMap.entries()) {
           if (!existingLifterIds.has(lId) && lObj.athlete_name && lObj.athlete_name.trim().toLowerCase() === itemAthleteName.toLowerCase()) {
@@ -517,16 +625,14 @@ export async function GET(request: Request) {
 
           if (mId) {
             const foundIdx = splits.findIndex((s: any) => {
-              const num = s.membershipNumber || s.membership_number;
-              const lifter = num ? liftersMap.get(String(num)) : null;
-              return lifter && lifterMeetSet.has(`${lifter.lifter_id}_${mId}`);
+              const sLifterId = s.lifter_id ? Number(s.lifter_id) : null;
+              return sLifterId !== null && lifterMeetSet.has(`${sLifterId}_${mId}`);
             });
             if (foundIdx !== -1) {
               currentPersonIndex = foundIdx;
               const sObj = splits[foundIdx];
+              currentLifterId = sObj.lifter_id ? Number(sObj.lifter_id) : null;
               currentMembership = sObj.membershipNumber || sObj.membership_number || null;
-              const lifterObj = currentMembership ? liftersMap.get(String(currentMembership)) : null;
-              currentLifterId = lifterObj?.lifter_id ?? sObj.lifter_id ?? null;
             } else {
               // Check if any other lifter sharing the same name holds this meet
               for (const [lId, lObj] of lifterByIdMap.entries()) {
@@ -550,6 +656,7 @@ export async function GET(request: Request) {
             date: meet?.Date ?? u.date ?? null,
             meet_url: meet?.URL ?? (u.sport80Url || u.sport80_url || u.meet_url || null),
             current_lifter_id: currentLifterId ?? null,
+            from_lifter_id: currentLifterId ?? u.from_lifter_id ?? u.lifter_id ?? null,
             current_person_index: currentPersonIndex,
             current_membership_number: currentMembership,
             external_holder: externalHolder
@@ -977,6 +1084,152 @@ export async function GET(request: Request) {
       });
     }
 
+    // Enrich cross_federation items with live IWF & USAW/OWLCMS profiles and meet results
+    const crossFedItems = items.filter((item: any) => item.category === 'cross_federation');
+    if (crossFedItems.length > 0) {
+      const cfIwfIds = new Set<number>();
+      const cfUsawIds = new Set<number>();
+      const cfOwlcmsIds = new Set<number>();
+
+      crossFedItems.forEach((item: any) => {
+        const ev = item.evidence || {};
+        const iwfId = Number(ev.iwf_athlete?.db_lifter_id || item.primary_entity_id);
+        if (!isNaN(iwfId) && iwfId > 0) cfIwfIds.add(iwfId);
+
+        const candId = Number(ev.usaw_athlete?.lifter_id || ev.owlcms_athlete?.lifter_id || item.candidate_entity_id);
+        if (!isNaN(candId) && candId > 0) {
+          if (item.candidate_entity_type === 'owlcms_lifter' || ev.owlcms_athlete) {
+            cfOwlcmsIds.add(candId);
+          } else {
+            cfUsawIds.add(candId);
+          }
+        }
+      });
+
+      const [
+        iwfLiftersRes,
+        iwfResultsRes,
+        usawLiftersRes,
+        usawResultsRes,
+        owlcmsLiftersRes,
+        owlcmsResultsRes,
+      ] = await Promise.all([
+        cfIwfIds.size > 0
+          ? supabaseAdmin
+              .from('iwf_lifters')
+              .select('db_lifter_id, iwf_lifter_id, athlete_name, gender, birth_year, country_code, country_name, iwf_athlete_url')
+              .in('db_lifter_id', Array.from(cfIwfIds))
+          : Promise.resolve({ data: [] }),
+        cfIwfIds.size > 0
+          ? supabaseAdmin
+              .from('iwf_meet_results')
+              .select('db_result_id, db_meet_id, db_lifter_id, weight_class, total, best_snatch, best_cj, date, birth_year, iwf_meets(meet, date, date_iso, iwf_meet_id)')
+              .in('db_lifter_id', Array.from(cfIwfIds))
+              .order('db_result_id', { ascending: false })
+          : Promise.resolve({ data: [] }),
+        cfUsawIds.size > 0
+          ? supabaseAdmin
+              .from('usaw_lifters')
+              .select('lifter_id, athlete_name, membership_number, internal_id')
+              .in('lifter_id', Array.from(cfUsawIds))
+          : Promise.resolve({ data: [] }),
+        cfUsawIds.size > 0
+          ? supabaseAdmin
+              .from('usaw_meet_results')
+              .select('result_id, lifter_id, meet_id, meet_name, date, weight_class, total, best_snatch, best_cj, gender, birth_year, wso, club_name')
+              .in('lifter_id', Array.from(cfUsawIds))
+              .order('date', { ascending: false })
+          : Promise.resolve({ data: [] }),
+        cfOwlcmsIds.size > 0
+          ? supabaseAdmin
+              .from('owlcms_lifters')
+              .select('lifter_id, athlete_name, gender, birth_year, club_name, membership_number')
+              .in('lifter_id', Array.from(cfOwlcmsIds))
+          : Promise.resolve({ data: [] }),
+        cfOwlcmsIds.size > 0
+          ? supabaseAdmin
+              .from('owlcms_meet_results')
+              .select('result_id, lifter_id, meet_id, category, total, best_snatch, best_cj, birth_year, owlcms_meets(meet_name, start_date)')
+              .in('lifter_id', Array.from(cfOwlcmsIds))
+              .order('result_id', { ascending: false })
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const cfIwfMap = new Map<number, any>((iwfLiftersRes.data || []).map((l: any) => [Number(l.db_lifter_id), l]));
+      const cfUsawMap = new Map<number, any>((usawLiftersRes.data || []).map((l: any) => [Number(l.lifter_id), l]));
+      const cfOwlcmsMap = new Map<number, any>((owlcmsLiftersRes.data || []).map((l: any) => [Number(l.lifter_id), l]));
+
+      const cfIwfResultsMap = new Map<number, any[]>();
+      for (const r of iwfResultsRes.data || []) {
+        const lid = Number(r.db_lifter_id);
+        const arr = cfIwfResultsMap.get(lid) || [];
+        arr.push(r);
+        cfIwfResultsMap.set(lid, arr);
+      }
+
+      const cfUsawResultsMap = new Map<number, any[]>();
+      for (const r of usawResultsRes.data || []) {
+        const lid = Number(r.lifter_id);
+        const arr = cfUsawResultsMap.get(lid) || [];
+        arr.push(r);
+        cfUsawResultsMap.set(lid, arr);
+      }
+
+      const cfOwlcmsResultsMap = new Map<number, any[]>();
+      for (const r of owlcmsResultsRes.data || []) {
+        const lid = Number(r.lifter_id);
+        const arr = cfOwlcmsResultsMap.get(lid) || [];
+        arr.push(r);
+        cfOwlcmsResultsMap.set(lid, arr);
+      }
+
+      items = items.map((item: any) => {
+        if (item.category !== 'cross_federation') return item;
+        const ev = item.evidence || {};
+        const iwfId = Number(ev.iwf_athlete?.db_lifter_id || item.primary_entity_id);
+        const candId = Number(ev.usaw_athlete?.lifter_id || ev.owlcms_athlete?.lifter_id || item.candidate_entity_id);
+        const isOwlcms = item.candidate_entity_type === 'owlcms_lifter' || Boolean(ev.owlcms_athlete);
+
+        const liveIwf = cfIwfMap.get(iwfId);
+        const liveUsaw = !isOwlcms ? cfUsawMap.get(candId) : null;
+        const liveOwlcms = isOwlcms ? cfOwlcmsMap.get(candId) : null;
+        const iwfResults = cfIwfResultsMap.get(iwfId) || [];
+        const candResults = isOwlcms ? (cfOwlcmsResultsMap.get(candId) || []) : (cfUsawResultsMap.get(candId) || []);
+
+        const firstUsawWithMeta = candResults.find((r: any) => r.gender || r.birth_year || r.wso || r.club_name) || candResults[0];
+
+        return {
+          ...item,
+          evidence: {
+            ...ev,
+            iwf_athlete: {
+              ...(ev.iwf_athlete || {}),
+              ...(liveIwf || {}),
+            },
+            ...(isOwlcms
+              ? {
+                  owlcms_athlete: {
+                    ...(ev.owlcms_athlete || {}),
+                    ...(liveOwlcms || {}),
+                  },
+                }
+              : {
+                  usaw_athlete: {
+                    ...(ev.usaw_athlete || {}),
+                    ...(liveUsaw || {}),
+                    gender: ev.usaw_athlete?.gender || firstUsawWithMeta?.gender || null,
+                    birth_year: ev.usaw_athlete?.birth_year || firstUsawWithMeta?.birth_year || null,
+                    wso: ev.usaw_athlete?.wso || firstUsawWithMeta?.wso || null,
+                    club_name: ev.usaw_athlete?.club_name || firstUsawWithMeta?.club_name || null,
+                  },
+                }),
+            iwf_results: iwfResults,
+            candidate_results: candResults,
+          },
+        };
+      });
+    }
+
     return NextResponse.json({
       success: true,
       counts,
@@ -1012,8 +1265,65 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { reviewId, reviewIds, resolution, notes, updatedEvidence } = body;
 
-    if (!['APPROVED', 'REJECTED', 'RESOLVED', 'UPDATE_PLAN', 'PENDING', 'UPDATE_FORMER_NAME_DISPLAY', 'RESCRAPE_IWF_EVENT', 'CHECK_IWF_STATUS'].includes(resolution)) {
+    if (!['APPROVED', 'REJECTED', 'RESOLVED', 'UPDATE_PLAN', 'PENDING', 'UPDATE_FORMER_NAME_DISPLAY', 'RESCRAPE_IWF_EVENT', 'CHECK_IWF_STATUS', 'BATCH_APPROVE_SPORT80_VERIFIED'].includes(resolution)) {
       return NextResponse.json({ success: false, error: 'Invalid parameters: resolution required' }, { status: 400 });
+    }
+
+    if (resolution === 'BATCH_APPROVE_SPORT80_VERIFIED') {
+      const now = new Date().toISOString();
+      const idsToApprove: string[] = [];
+      const pageSize = 1000;
+      let offset = 0;
+
+      while (true) {
+        const { data: readyRows, error: fetchReadyErr } = await supabaseAdmin
+          .from('admin_review_queue')
+          .select('id')
+          .eq('category', 'homonym_split')
+          .eq('status', 'PENDING')
+          .filter('evidence->sport80_verification->>batch_approvable', 'eq', 'true')
+          .range(offset, offset + pageSize - 1);
+
+        if (fetchReadyErr) {
+          return NextResponse.json({ success: false, error: fetchReadyErr.message }, { status: 500 });
+        }
+
+        const batchIds = (readyRows || []).map((r: any) => r.id);
+        idsToApprove.push(...batchIds);
+        if (batchIds.length < pageSize) break;
+        offset += pageSize;
+      }
+
+      if (idsToApprove.length === 0) {
+        return NextResponse.json({
+          success: true,
+          count: 0,
+          message: 'No Sport80-verified homonym splits are currently pending approval.',
+        });
+      }
+
+      const updateChunkSize = 100;
+      for (let i = 0; i < idsToApprove.length; i += updateChunkSize) {
+        const chunk = idsToApprove.slice(i, i + updateChunkSize);
+        const { error: batchApproveErr } = await supabaseAdmin
+          .from('admin_review_queue')
+          .update({
+            status: 'APPROVED',
+            resolved_at: now,
+            resolved_by: user.email || user.id,
+          })
+          .in('id', chunk);
+
+        if (batchApproveErr) {
+          return NextResponse.json({ success: false, error: batchApproveErr.message }, { status: 500 });
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        count: idsToApprove.length,
+        message: `Approved ${idsToApprove.length} Sport80-verified homonym split ticket(s). Click "Apply Approved Splits" in Step 3 to apply database moves.`,
+      });
     }
 
     // Batch approval or batch rollback (Undo)
@@ -1026,13 +1336,17 @@ export async function POST(request: Request) {
         resolved_by: isRevert ? null : (user.email || user.id)
       };
 
-      const { error: batchErr } = await supabaseAdmin
-        .from('admin_review_queue')
-        .update(updatePayload)
-        .in('id', reviewIds);
+      const updateChunkSize = 100;
+      for (let i = 0; i < reviewIds.length; i += updateChunkSize) {
+        const chunk = reviewIds.slice(i, i + updateChunkSize);
+        const { error: batchErr } = await supabaseAdmin
+          .from('admin_review_queue')
+          .update(updatePayload)
+          .in('id', chunk);
 
-      if (batchErr) {
-        return NextResponse.json({ success: false, error: batchErr.message }, { status: 500 });
+        if (batchErr) {
+          return NextResponse.json({ success: false, error: batchErr.message }, { status: 500 });
+        }
       }
       const actionText = isRevert ? 'reverted back to pending' : 'marked as approved';
       return NextResponse.json({ success: true, count: reviewIds.length, message: `Batch ${actionText} (${reviewIds.length} items).` });
@@ -1104,25 +1418,6 @@ export async function POST(request: Request) {
 
     // 2c. Handle IWF duplicate targeted re-scrape, athlete provisioning, scorecard reassignment, purge, or official confirmation
     if (currentItem.category === 'iwf_duplicate') {
-      const triggerIwfShardRefresh = async (iwfIds: (number | string | null | undefined)[]) => {
-        const shardRefreshUrl = process.env.HETZNER_SHARD_REFRESH_URL;
-        const shardSecret = process.env.HETZNER_SHARD_REFRESH_SECRET || process.env.INTERNAL_WEBHOOK_SECRET || process.env.WEBHOOK_SECRET || '';
-        if (!shardRefreshUrl) return;
-        for (const id of iwfIds) {
-          if (!id) continue;
-          try {
-            await fetch(shardRefreshUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ iwf_id: Number(id) || id, secret: shardSecret }),
-              signal: AbortSignal.timeout(5000)
-            });
-          } catch (err: any) {
-            console.warn(`[IWF Shard Refresh] Warning for iwf_id=${id}: ${err?.message || err}`);
-          }
-        }
-      };
-
       // Real-time database verification for IWF duplicate category presence
       if (resolution === 'CHECK_IWF_STATUS') {
         const currentEv = currentItem.evidence || {};
@@ -1444,8 +1739,6 @@ export async function POST(request: Request) {
               }
             }
 
-            await triggerIwfShardRefresh([currentEv.db_iwf_id, scrapedIwfId]);
-
             const { error: sameUpdErr } = await supabaseAdmin
               .from('admin_review_queue')
               .update({
@@ -1579,8 +1872,6 @@ export async function POST(request: Request) {
               target_iwf_id: targetIwfId,
             };
 
-            await triggerIwfShardRefresh([currentEv.db_iwf_id, scrapedIwfId]);
-
             const { error: updErr } = await supabaseAdmin
               .from('admin_review_queue')
               .update({
@@ -1677,8 +1968,6 @@ export async function POST(request: Request) {
               );
             }
           }
-
-          await triggerIwfShardRefresh([currentEv.db_iwf_id, scrapedIwfId]);
 
           const { error: updErr } = await supabaseAdmin
             .from('admin_review_queue')
@@ -1799,7 +2088,6 @@ export async function POST(request: Request) {
             ]
           };
 
-          await triggerIwfShardRefresh([origResult.db_lifter_id, newDbLifterId]);
           responseMessage = `Provisioned new IWF athlete profile (${createdLifter.athlete_name}, DB #${newDbLifterId}) and reassigned Scorecard #${targetResultId} (${origResult.weight_class}).`;
         } else if (repairAction === 'SCORECARD_REASSIGNED') {
           const targetDbLifterId = updatedEvidence?.target_db_lifter_id ? Number(updatedEvidence.target_db_lifter_id) : null;
@@ -1863,7 +2151,6 @@ export async function POST(request: Request) {
             ]
           };
 
-          await triggerIwfShardRefresh([origResult.db_lifter_id, targetDbLifterId]);
           responseMessage = `Reassigned Scorecard #${targetResultId} (${origResult.weight_class}) to ${targetLifter.athlete_name} (DB #${targetDbLifterId}).`;
         } else if (repairAction === 'SCORECARD_PURGED') {
           if (!targetResultId) {
@@ -1887,7 +2174,6 @@ export async function POST(request: Request) {
               purged_results_backup: [resultToPurge]
             };
 
-            await triggerIwfShardRefresh([resultToPurge.db_lifter_id]);
             responseMessage = `Deleted erroneous IWF Scorecard #${targetResultId} (${resultToPurge.weight_class}) and backed up row snapshot.`;
           }
         }
@@ -1919,7 +2205,6 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: true, message: responseMessage });
       } else if (resolution === 'PENDING' && (currentItem.evidence?.repair_execution || currentItem.evidence?.merge_backup?.purged_result)) {
         const repairExec = currentItem.evidence?.repair_execution;
-        const refreshIds: (number | null | undefined)[] = [];
 
         if (repairExec?.reassigned_results?.length > 0) {
           for (const r of repairExec.reassigned_results) {
@@ -1927,7 +2212,6 @@ export async function POST(request: Request) {
               await supabaseAdmin
                 .from('iwf_meet_results')
                 .upsert(r.previous_row_snapshot);
-              refreshIds.push(r.previous_db_lifter_id, r.new_db_lifter_id);
             }
           }
         }
@@ -1944,17 +2228,13 @@ export async function POST(request: Request) {
             await supabaseAdmin
               .from('iwf_meet_results')
               .upsert(row);
-            refreshIds.push(row.db_lifter_id);
           }
         } else if (currentItem.evidence?.merge_backup?.purged_result) {
           const purgedRow = currentItem.evidence.merge_backup.purged_result;
           await supabaseAdmin
             .from('iwf_meet_results')
             .upsert(purgedRow);
-          refreshIds.push(purgedRow.db_lifter_id);
         }
-
-        await triggerIwfShardRefresh(refreshIds);
 
         const currentEv = { ...(currentItem.evidence || {}) };
         delete currentEv.repair_execution;
@@ -2010,8 +2290,6 @@ export async function POST(request: Request) {
               `and(iwf_db_lifter_id.eq.${primaryDbLifterId},iwf_db_lifter_id_2.eq.${secondDbLifterId}),and(iwf_db_lifter_id.eq.${secondDbLifterId},iwf_db_lifter_id_2.eq.${primaryDbLifterId})`
             );
         }
-
-        await triggerIwfShardRefresh([currentEv.db_iwf_id, currentEv.scraped_iwf_id]);
 
         delete currentEv.linked_second_db_lifter_id;
         delete currentEv.migrated_profile_backup;
@@ -2207,36 +2485,6 @@ export async function POST(request: Request) {
           executed_at: new Date().toISOString()
         };
 
-        // Resolve candidate lifter's official USAW membership number to avoid namespace collision on the Hetzner seeder
-        let canonicalUsawId: number | string | null = currentItem.evidence?.membership_number || null;
-        if (!canonicalUsawId) {
-          const { data: candRow } = await supabaseAdmin
-            .from('usaw_lifters')
-            .select('membership_number')
-            .eq('lifter_id', candidateLifterId)
-            .single();
-          canonicalUsawId = candRow?.membership_number || candidateLifterId;
-        }
-
-        // Trigger backend shard refresh webhook for canonical lifter using the official membership number
-        const shardRefreshUrl = process.env.HETZNER_SHARD_REFRESH_URL;
-        const shardSecret = process.env.HETZNER_SHARD_REFRESH_SECRET || process.env.INTERNAL_WEBHOOK_SECRET || process.env.WEBHOOK_SECRET || '';
-        if (shardRefreshUrl) {
-          try {
-            await fetch(shardRefreshUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                usaw_id: Number(canonicalUsawId) || canonicalUsawId,
-                secret: shardSecret
-              }),
-              signal: AbortSignal.timeout(5000)
-            });
-          } catch (err: any) {
-            console.warn(`[Shard Refresh] Warning: ${err?.message || err}`);
-          }
-        }
-
         const updatePayload: Record<string, any> = {
           evidence: finalEvidence,
           status: 'APPROVED',
@@ -2287,30 +2535,6 @@ export async function POST(request: Request) {
           ...(notes ? { admin_notes: notes } : {})
         };
         delete finalEvidence.merge_backup;
-
-        let canonicalUsawId: number | string | null = currentItem.evidence?.membership_number || null;
-        if (!canonicalUsawId) {
-          const { data: candRow } = await supabaseAdmin
-            .from('usaw_lifters')
-            .select('membership_number')
-            .eq('lifter_id', candidateLifterId)
-            .single();
-          canonicalUsawId = candRow?.membership_number || candidateLifterId;
-        }
-
-        const shardRefreshUrl = process.env.HETZNER_SHARD_REFRESH_URL;
-        const shardSecret = process.env.HETZNER_SHARD_REFRESH_SECRET || process.env.INTERNAL_WEBHOOK_SECRET || process.env.WEBHOOK_SECRET || '';
-        if (shardRefreshUrl) {
-          fetch(shardRefreshUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              usaw_id: Number(canonicalUsawId) || canonicalUsawId,
-              secret: shardSecret
-            }),
-            signal: AbortSignal.timeout(5000)
-          }).catch((err) => console.warn(`[Shard Refresh] Warning: ${err?.message || err}`));
-        }
 
         const updatePayload: Record<string, any> = {
           evidence: finalEvidence,

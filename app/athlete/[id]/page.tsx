@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import AthleteSkeleton from './components/AthleteSkeleton';
 import { AthleteProfileWrapper } from './components/AthleteProfileWrapper';
 
@@ -34,6 +35,7 @@ export default async function AthletePage({ params }: { params: Promise<{ id: st
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   
   let initialData = null;
+  let isNotFound = false;
   try {
     const res = await fetch(`${baseUrl}/api/athlete/${encodeURIComponent(id)}`, {
       next: { revalidate: 0 },
@@ -44,9 +46,15 @@ export default async function AthletePage({ params }: { params: Promise<{ id: st
     
     if (res.ok) {
       initialData = await res.json();
+    } else if (res.status === 404) {
+      isNotFound = true;
     }
   } catch (err) {
     console.error(`[PRODUCTION SERVER FETCH ERROR for athlete ${id}]:`, err);
+  }
+
+  if (isNotFound) {
+    notFound();
   }
 
   return (

@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import AthleteSkeleton from '../../[id]/components/AthleteSkeleton';
 import { AthleteProfileWrapper } from '../../[id]/components/AthleteProfileWrapper';
 
@@ -34,6 +35,7 @@ export default async function OwlcmsAthletePage({ params }: { params: Promise<{ 
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   
   let initialData = null;
+  let isNotFound = false;
   try {
     // We use the owlcms- prefix to explicitly route to the owlcms Database resolution path
     const res = await fetch(`${baseUrl}/api/athlete/owlcms-${id}`, {
@@ -45,9 +47,15 @@ export default async function OwlcmsAthletePage({ params }: { params: Promise<{ 
     
     if (res.ok) {
       initialData = await res.json();
+    } else if (res.status === 404) {
+      isNotFound = true;
     }
   } catch (err) {
     console.error(`[OWLCMS PRODUCTION SERVER FETCH ERROR for athlete ${id}]:`, err);
+  }
+
+  if (isNotFound) {
+    notFound();
   }
 
   return (
