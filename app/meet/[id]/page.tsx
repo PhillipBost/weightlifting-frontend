@@ -5,8 +5,10 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { createClient } from '../../../lib/supabase/client';
-import { ArrowLeft, Calendar, MapPin, Trophy, Users, ExternalLink, ChevronDown, ChevronRight, Mountain, Database, Medal } from 'lucide-react';
+import { ArrowLeft, Calendar, MapPin, Trophy, Users, ExternalLink, ChevronDown, ChevronRight, Mountain, Database, Medal, RefreshCw } from 'lucide-react';
 import { ThemeSwitcher } from '../../components/ThemeSwitcher';
+import { useAuth } from '../../components/AuthProvider';
+import { ROLES } from '../../../lib/roles';
 import { navigateBackOrHome } from '../../lib/navigation';
 import { GamxMeetColumnTooltip, GamxMeetHeading } from '../../components/GamxMeetTooltips';
 import { useMeetClubLocations } from '../../hooks/useMeetClubLocations';
@@ -92,6 +94,7 @@ const SortIcon = ({ column, sortConfig, division }: {
 
 export default function MeetPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
+  const { user } = useAuth();
   const supabase = createClient();
   const [meet, setMeet] = useState<Meet | null>(null);
   const [results, setResults] = useState<MeetResult[]>([]);
@@ -926,18 +929,30 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
               </div>
             </div>
 
-            {/* External Link */}
-            {meet.URL && (
-              <div className="flex flex-col gap-2">
-                <a
-                  href={meet.URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  <span>Official Results</span>
-                </a>
+            {/* External Link & Admin Re-Import Shortcut */}
+            {(meet.URL || (user?.role === ROLES.ADMIN && resolvedParams?.id)) && (
+              <div className="flex flex-col items-end gap-2">
+                {meet.URL && (
+                  <a
+                    href={meet.URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    <span>Official Results</span>
+                  </a>
+                )}
+                {user?.role === ROLES.ADMIN && resolvedParams?.id && (
+                  <Link
+                    href={`/admin/importers?tab=usaw&mode=reimport&meetIds=${encodeURIComponent(resolvedParams.id)}`}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 border border-indigo-500/30 transition-colors"
+                    title={`Open USAW Meet Re-Import pre-filled for database meet_id ${resolvedParams.id}`}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Re-Import Meet</span>
+                  </Link>
+                )}
               </div>
             )}
           </div>

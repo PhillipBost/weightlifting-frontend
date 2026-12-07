@@ -101,7 +101,11 @@ function runSpawnStream({
   });
 }
 
+const SUMMARY_JSON_PREFIX = '__USAW_SCRAPER_SUMMARY_JSON__:';
+
 interface WsoSessionSummary {
+  mode?: string;
+  dryRun?: boolean;
   processed?: number;
   completed?: number;
   completedWithoutMetadata?: number;
@@ -109,6 +113,24 @@ interface WsoSessionSummary {
   skipped?: number;
   durationMs?: number;
   dryRunActionsCount: number;
+  groupsFound?: number;
+  autoMerged?: number;
+  stagedForReview?: number;
+  resultsReassigned?: number;
+  duplicateResultsDeleted?: number;
+  liftersDeleted?: number;
+  meetIds?: number[];
+  resultsScraped?: number;
+  inserted?: number;
+  updated?: number;
+  errors?: number;
+}
+
+function stripSummaryMarkerLines(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith(SUMMARY_JSON_PREFIX))
+    .join('\n');
 }
 
 function parseWsoSessionSummary(logs: string): WsoSessionSummary {
@@ -127,7 +149,7 @@ function parseWsoSessionSummary(logs: string): WsoSessionSummary {
 
   const dryRunMatches = logs.match(/\[DRY RUN\]\s+Would\b/g);
 
-  return {
+  const regexFallback: WsoSessionSummary = {
     processed: matchMetric(/Processed:\s*(\d+)/i),
     completed: matchMetric(/Completed:\s*(\d+)/i),
     completedWithoutMetadata: matchMetric(/Completed\s*\(without metadata\)|completedWithoutMetadata:\s*(\d+)/i),
@@ -136,6 +158,49 @@ function parseWsoSessionSummary(logs: string): WsoSessionSummary {
     durationMs,
     dryRunActionsCount: dryRunMatches ? dryRunMatches.length : 0,
   };
+
+  const lines = logs.split(/\r?\n/);
+  const summaryLine = [...lines].reverse().find((line) => line.trimStart().startsWith(SUMMARY_JSON_PREFIX));
+  if (summaryLine) {
+    try {
+      const rawJson = summaryLine.trimStart().slice(SUMMARY_JSON_PREFIX.length).trim();
+      const parsed = JSON.parse(rawJson);
+      if (parsed && typeof parsed === 'object') {
+        const num = (val: unknown): number | undefined =>
+          typeof val === 'number' && Number.isFinite(val) ? val : undefined;
+
+        return {
+          ...regexFallback,
+          mode: typeof parsed.mode === 'string' ? parsed.mode : undefined,
+          dryRun: typeof parsed.dryRun === 'boolean' ? parsed.dryRun : undefined,
+          processed: num(parsed.processed) ?? regexFallback.processed,
+          completed: num(parsed.completed) ?? regexFallback.completed,
+          completedWithoutMetadata: num(parsed.completedWithoutMetadata) ?? regexFallback.completedWithoutMetadata,
+          failed: num(parsed.failed) ?? regexFallback.failed,
+          skipped: num(parsed.skipped) ?? regexFallback.skipped,
+          durationMs: num(parsed.durationMs) ?? regexFallback.durationMs,
+          dryRunActionsCount: num(parsed.dryRunActionsCount) ?? regexFallback.dryRunActionsCount,
+          groupsFound: num(parsed.groupsFound),
+          autoMerged: num(parsed.autoMerged),
+          stagedForReview: num(parsed.stagedForReview),
+          resultsReassigned: num(parsed.resultsReassigned),
+          duplicateResultsDeleted: num(parsed.duplicateResultsDeleted),
+          liftersDeleted: num(parsed.liftersDeleted),
+          meetIds: Array.isArray(parsed.meetIds)
+            ? parsed.meetIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
+            : undefined,
+          resultsScraped: num(parsed.resultsScraped),
+          inserted: num(parsed.inserted),
+          updated: num(parsed.updated),
+          errors: num(parsed.errors),
+        };
+      }
+    } catch {
+      // Fall back to regex summary parsing if marker JSON is malformed
+    }
+  }
+
+  return regexFallback;
 }
 
 export async function POST(req: NextRequest) {
@@ -181,10 +246,13 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const {
+      mode = 'wso',
       dryRun = true,
+      analyzeOnly = false,
       missingMembership = false,
       missingInternalId = false,
       membershipDuplicates = false,
+      internalIdDuplicates = false,
       missingWso = false,
       missingClub = false,
       missingAge = false,
@@ -197,6 +265,7 @@ export async function POST(req: NextRequest) {
       endDate = '',
       gender = '',
       maxResults = '25',
+      batchSize = '',
       force = false,
       logLevel = 'info',
       delay = '2000',
@@ -204,83 +273,122 @@ export async function POST(req: NextRequest) {
       stream = false,
     } = body || {};
 
-    const hasTargetFilter = Boolean(
-      missingMembership ||
-        missingInternalId ||
-        membershipDuplicates ||
-        missingWso ||
-        missingClub ||
-        missingAge ||
-        missingGender ||
-        missingRank
-    );
-    const hasScopeLimiter = Boolean(
-      String(athleteName).trim() ||
-        String(meetIds).trim() ||
-        String(startDate).trim() ||
-        String(endDate).trim()
-    );
+    const normalizedMode = mode === 'reimport' ? 'reimport' : 'wso';
 
-    if (!hasTargetFilter && !hasScopeLimiter) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Select at least one Target Filter or provide a Scope Limiter (athlete name, meet IDs, or date range).',
-        },
-        { status: 400 }
-      );
-    }
-
-    const cliArgs: string[] = ['--mode', 'wso'];
-
-    if (dryRun) cliArgs.push('--dry-run');
-    if (missingMembership) cliArgs.push('--missing-membership');
-    if (missingInternalId) cliArgs.push('--missing-internal-id');
-    if (membershipDuplicates) cliArgs.push('--membership-duplicates');
-    if (missingWso) cliArgs.push('--missing-wso');
-    if (missingClub) cliArgs.push('--missing-club');
-    if (missingAge) cliArgs.push('--missing-age');
-    if (missingGender) cliArgs.push('--missing-gender');
-    if (missingRank) cliArgs.push('--missing-rank');
-    if (excludeZeroTotal) cliArgs.push('--exclude-zero-total');
-
-    const cleanAthleteName = String(athleteName).trim();
-    if (cleanAthleteName) cliArgs.push('--athlete-name', cleanAthleteName);
-
-    const cleanMeetIds = String(meetIds)
+    const rawMeetIdTokens = String(meetIds)
       .split(',')
       .map((s) => s.trim())
-      .filter((s) => /^\d+$/.test(s))
-      .join(',');
-    if (cleanMeetIds) cliArgs.push('--meet-ids', cleanMeetIds);
+      .filter(Boolean);
+    const validMeetIdTokens = rawMeetIdTokens.filter((s) => /^\d+$/.test(s) && Number(s) > 0);
+    const cleanMeetIds = validMeetIdTokens.join(',');
+    const cleanAthleteName = String(athleteName).trim();
 
-    const cleanStartDate = String(startDate).trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanStartDate)) cliArgs.push('--start-date', cleanStartDate);
+    let cliArgs: string[];
 
-    const cleanEndDate = String(endDate).trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanEndDate)) cliArgs.push('--end-date', cleanEndDate);
+    if (normalizedMode === 'reimport') {
+      if (rawMeetIdTokens.length === 0 || validMeetIdTokens.length !== rawMeetIdTokens.length) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Provide one or more valid positive integer database meet IDs (public.usaw_meets.meet_id), comma-separated.',
+          },
+          { status: 400 }
+        );
+      }
 
-    if (gender === 'M' || gender === 'F') cliArgs.push('--gender', gender);
+      cliArgs = ['--mode=reimport', `--meet-ids=${cleanMeetIds}`];
+      if (dryRun) cliArgs.push('--dry-run');
+      if (analyzeOnly) cliArgs.push('--analyze-only');
+      if (force) cliArgs.push('--force');
+      if (cleanAthleteName) cliArgs.push('--athlete-name', cleanAthleteName);
 
-    const parsedMaxResults = Number(maxResults);
-    if (Number.isFinite(parsedMaxResults) && parsedMaxResults > 0) {
-      cliArgs.push('--max-results', String(Math.floor(parsedMaxResults)));
-    }
+      const parsedBatchSize = Number(batchSize);
+      if (String(batchSize).trim() !== '' && Number.isFinite(parsedBatchSize) && parsedBatchSize > 0) {
+        cliArgs.push('--batch-size', String(Math.floor(parsedBatchSize)));
+      }
 
-    if (force) cliArgs.push('--force');
+      const parsedDelay = Number(delay);
+      if (String(delay).trim() !== '' && Number.isFinite(parsedDelay) && parsedDelay >= 0) {
+        cliArgs.push('--delay', String(Math.floor(parsedDelay)));
+      }
 
-    if (['info', 'debug', 'warn', 'error'].includes(String(logLevel))) {
-      cliArgs.push('--log-level', String(logLevel));
-    }
+      if (['info', 'debug', 'warn', 'error'].includes(String(logLevel))) {
+        cliArgs.push('--log-level', String(logLevel));
+      }
+    } else {
+      const hasTargetFilter = Boolean(
+        missingMembership ||
+          missingInternalId ||
+          membershipDuplicates ||
+          internalIdDuplicates ||
+          missingWso ||
+          missingClub ||
+          missingAge ||
+          missingGender ||
+          missingRank
+      );
+      const hasScopeLimiter = Boolean(
+        cleanAthleteName ||
+          String(meetIds).trim() ||
+          String(startDate).trim() ||
+          String(endDate).trim()
+      );
 
-    const parsedDelay = Number(delay);
-    if (Number.isFinite(parsedDelay) && parsedDelay >= 0) {
-      cliArgs.push('--delay', String(Math.floor(parsedDelay)));
-    }
+      if (!hasTargetFilter && !hasScopeLimiter) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Select at least one Target Filter or provide a Scope Limiter (athlete name, meet IDs, or date range).',
+          },
+          { status: 400 }
+        );
+      }
 
-    const parsedTimeout = Number(timeout);
-    if (Number.isFinite(parsedTimeout) && parsedTimeout >= 1000) {
-      cliArgs.push('--timeout', String(Math.floor(parsedTimeout)));
+      cliArgs = ['--mode', 'wso'];
+
+      if (dryRun) cliArgs.push('--dry-run');
+      if (missingMembership) cliArgs.push('--missing-membership');
+      if (missingInternalId) cliArgs.push('--missing-internal-id');
+      if (membershipDuplicates) cliArgs.push('--membership-duplicates');
+      if (internalIdDuplicates) cliArgs.push('--internal-id-duplicates');
+      if (missingWso) cliArgs.push('--missing-wso');
+      if (missingClub) cliArgs.push('--missing-club');
+      if (missingAge) cliArgs.push('--missing-age');
+      if (missingGender) cliArgs.push('--missing-gender');
+      if (missingRank) cliArgs.push('--missing-rank');
+      if (excludeZeroTotal) cliArgs.push('--exclude-zero-total');
+
+      if (cleanAthleteName) cliArgs.push('--athlete-name', cleanAthleteName);
+      if (cleanMeetIds) cliArgs.push('--meet-ids', cleanMeetIds);
+
+      const cleanStartDate = String(startDate).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(cleanStartDate)) cliArgs.push('--start-date', cleanStartDate);
+
+      const cleanEndDate = String(endDate).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(cleanEndDate)) cliArgs.push('--end-date', cleanEndDate);
+
+      if (gender === 'M' || gender === 'F') cliArgs.push('--gender', gender);
+
+      const parsedMaxResults = Number(maxResults);
+      if (Number.isFinite(parsedMaxResults) && parsedMaxResults > 0) {
+        cliArgs.push('--max-results', String(Math.floor(parsedMaxResults)));
+      }
+
+      if (force) cliArgs.push('--force');
+
+      if (['info', 'debug', 'warn', 'error'].includes(String(logLevel))) {
+        cliArgs.push('--log-level', String(logLevel));
+      }
+
+      const parsedDelay = Number(delay);
+      if (Number.isFinite(parsedDelay) && parsedDelay >= 0) {
+        cliArgs.push('--delay', String(Math.floor(parsedDelay)));
+      }
+
+      const parsedTimeout = Number(timeout);
+      if (Number.isFinite(parsedTimeout) && parsedTimeout >= 1000) {
+        cliArgs.push('--timeout', String(Math.floor(parsedTimeout)));
+      }
     }
 
     const repoRoot =
@@ -326,18 +434,24 @@ export async function POST(req: NextRequest) {
               args: cliArgs,
               cwd: repoRoot,
               env: childEnv,
-              onChunk: (text) => sendEvent('log', { chunk: text }),
+              onChunk: (text) => {
+                const cleaned = stripSummaryMarkerLines(text);
+                if (cleaned) sendEvent('log', { chunk: cleaned });
+              },
               signal: req.signal,
             });
 
             const combinedLogs = `${stdout}\n${stderr}`.trim();
             const summary = parseWsoSessionSummary(combinedLogs);
+            const hasPartialErrors = (summary.failed ?? 0) > 0 || (summary.errors ?? 0) > 0;
 
             if (aborted) {
               sendEvent('done', {
                 success: false,
                 cancelled: true,
+                mode: normalizedMode,
                 dryRun: Boolean(dryRun),
+                analyzeOnly: Boolean(analyzeOnly),
                 summary,
                 error: 'Run cancelled by administrator.',
               });
@@ -345,15 +459,20 @@ export async function POST(req: NextRequest) {
               sendEvent('done', {
                 success: false,
                 exitCode: code,
+                mode: normalizedMode,
                 dryRun: Boolean(dryRun),
+                analyzeOnly: Boolean(analyzeOnly),
                 summary,
                 error: `unified-scraper.js exited with code ${code}.`,
               });
             } else {
               sendEvent('done', {
                 success: true,
+                hasPartialErrors,
                 exitCode: 0,
+                mode: normalizedMode,
                 dryRun: Boolean(dryRun),
+                analyzeOnly: Boolean(analyzeOnly),
                 summary,
               });
             }
@@ -396,14 +515,18 @@ export async function POST(req: NextRequest) {
 
     const combinedLogs = `${stdout}\n${stderr}`.trim();
     const summary = parseWsoSessionSummary(combinedLogs);
+    const hasPartialErrors = (summary.failed ?? 0) > 0 || (summary.errors ?? 0) > 0;
 
     return NextResponse.json({
       success: !aborted && code === 0,
+      hasPartialErrors,
       cancelled: aborted,
       exitCode: code,
+      mode: normalizedMode,
       dryRun: Boolean(dryRun),
+      analyzeOnly: Boolean(analyzeOnly),
       summary,
-      logs: combinedLogs,
+      logs: stripSummaryMarkerLines(combinedLogs).trim(),
     });
   } catch (err: any) {
     if (lockAcquired) {

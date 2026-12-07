@@ -46,7 +46,7 @@ export default function CompetitionImportersPage() {
       const tab = params.get('tab');
       if (tab === 'iwf' || tab === 'iwf_importer') {
         setActiveTab('iwf');
-      } else if (tab === 'usaw' || tab === 'usaw_wso') {
+      } else if (tab === 'usaw' || tab === 'usaw_wso' || tab === 'usaw_reimport') {
         setActiveTab('usaw');
       } else if (tab === 'matching' || tab === 'cross_federation') {
         setActiveTab('matching');
@@ -123,7 +123,7 @@ export default function CompetitionImportersPage() {
                   }`}
                 >
                   <Database className="w-3.5 h-3.5" />
-                  <span>USAW WSO &amp; Membership</span>
+                  <span>USAW Re-Import &amp; Backfill</span>
                 </button>
 
                 <button

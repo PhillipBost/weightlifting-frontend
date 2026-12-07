@@ -180,6 +180,8 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
   const [iwfReassignTargetMap, setIwfReassignTargetMap] = useState<Record<string, string>>({});
   const [bioSplitSelections, setBioSplitSelections] = useState<Record<string, number[]>>({});
   const [usawDupSelections, setUsawDupSelections] = useState<Record<string, number[]>>({});
+  const [usawSwapMap, setUsawSwapMap] = useState<Record<string, boolean>>({});
+  const [collisionAckMap, setCollisionAckMap] = useState<Record<string, boolean>>({});
   const [bioOtherSplitSelections, setBioOtherSplitSelections] = useState<Record<string, number[]>>({});
   const [bioSplitLinkMap, setBioSplitLinkMap] = useState<Record<string, boolean>>({});
 
@@ -259,6 +261,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
   });
 
   // Sport80 Homonym Split Verifier & Executor state
+  const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
   const [sport80Filter, setSport80Filter] = useState<string>('all');
   const [verifyBatchLimit, setVerifyBatchLimit] = useState<number>(15);
   const [verifyDryRun, setVerifyDryRun] = useState<boolean>(false);
@@ -817,7 +820,9 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         prev.map((i) => (i.id === item.id ? { ...i, evidence: updatedEv } : i))
       );
     } catch (err: any) {
-      setStatusNotice({ text: err.message, type: 'error' });
+      const msg = err?.message || 'Failed to save plan';
+      setCardErrors((prev) => ({ ...prev, [item.id]: msg }));
+      setStatusNotice({ text: msg, type: 'error' });
     } finally {
       setActionInProgress(null);
     }
@@ -914,6 +919,12 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
   ) => {
     setActionInProgress(reviewId);
     setStatusNotice(null);
+    setCardErrors((prev) => {
+      if (!prev[reviewId]) return prev;
+      const next = { ...prev };
+      delete next[reviewId];
+      return next;
+    });
 
     try {
       const res = await fetch('/api/admin/review-queue', {
@@ -927,7 +938,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
 
       const isRevert = resolution === 'PENDING';
       setStatusNotice({
-        text: isRevert ? 'Review item reverted to pending.' : `Review item marked as ${resolution.toLowerCase()}.`,
+        text: data.message || (isRevert ? 'Review item reverted to pending.' : `Review item marked as ${resolution.toLowerCase()}.`),
         type: 'success'
       });
 
@@ -966,7 +977,9 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         };
       });
     } catch (err: any) {
-      setStatusNotice({ text: err.message, type: 'error' });
+      const msg = err?.message || 'Resolution failed';
+      setCardErrors((prev) => ({ ...prev, [reviewId]: msg }));
+      setStatusNotice({ text: msg, type: 'error' });
     } finally {
       setActionInProgress(null);
       setNoteModalItem(null);
@@ -1003,7 +1016,9 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         } : i));
       }
     } catch (err: any) {
-      setStatusNotice({ text: err.message, type: 'error' });
+      const msg = err?.message || 'Failed to check IWF status';
+      setCardErrors((prev) => ({ ...prev, [item.id]: msg }));
+      setStatusNotice({ text: msg, type: 'error' });
     } finally {
       setActionInProgress(null);
     }
@@ -1041,7 +1056,9 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       await handleCheckIwfStatus(item);
       fetchData();
     } catch (err: any) {
-      setStatusNotice({ text: err.message, type: 'error' });
+      const msg = err?.message || 'Failed to execute targeted re-scrape';
+      setCardErrors((prev) => ({ ...prev, [item.id]: msg }));
+      setStatusNotice({ text: msg, type: 'error' });
     } finally {
       setActionInProgress(null);
     }
@@ -1941,6 +1958,46 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
             const isActing = actionInProgress === item.id;
             const isExpanded = expandedCards[item.id] ?? false;
             const ev = item.evidence || {};
+            const isDistinctSport80Collision = Boolean(
+              ['duplicate_profile', 'name_change_merge', 'data_hygiene_typo'].includes(item.category) &&
+              (ev.distinct_internal_id_collision ||
+                ev.issue_type === 'membership_number_collision' ||
+                (ev.secondary_lifter?.internal_id &&
+                  ev.primary_lifter?.internal_id &&
+                  String(ev.secondary_lifter.internal_id) !== String(ev.primary_lifter.internal_id)))
+            );
+            const isCollisionAcked = Boolean(collisionAckMap[item.id]);
+
+            // Bi-directional USAW consolidation: smart default for duplicate_profile (has Sport80 ID -> more results -> lower lifter_id)
+            const rawSecLifter = ev.secondary_lifter || {};
+            const rawPriLifter = ev.primary_lifter || {};
+            const rawSecId = Number(rawSecLifter.lifter_id || item.primary_entity_id || 0);
+            const rawPriId = Number(rawPriLifter.lifter_id || item.candidate_entity_id || 0);
+            const rawSecResults: any[] = Array.isArray(ev.secondary_results) ? ev.secondary_results : [];
+            const rawPriResults: any[] = Array.isArray(ev.primary_results) ? ev.primary_results : [];
+            const defaultUsawSwapped = (() => {
+              if (item.status !== 'PENDING' && ev.merge_backup?.direction_reversed !== undefined) {
+                return Boolean(ev.merge_backup.direction_reversed);
+              }
+              if (item.category !== 'duplicate_profile') return false;
+              const secHasS80 = Boolean(rawSecLifter.internal_id);
+              const priHasS80 = Boolean(rawPriLifter.internal_id);
+              if (secHasS80 !== priHasS80) return secHasS80;
+              if (rawSecResults.length !== rawPriResults.length) {
+                return rawSecResults.length > rawPriResults.length;
+              }
+              if (rawSecId && rawPriId && rawSecId !== rawPriId) {
+                return rawSecId < rawPriId;
+              }
+              return false;
+            })();
+            const isUsawSwapped = usawSwapMap[item.id] !== undefined ? usawSwapMap[item.id] : defaultUsawSwapped;
+            const effSecLifter = isUsawSwapped ? rawPriLifter : rawSecLifter;
+            const effPriLifter = isUsawSwapped ? rawSecLifter : rawPriLifter;
+            const effSecId = isUsawSwapped ? rawPriId : rawSecId;
+            const effPriId = isUsawSwapped ? rawSecId : rawPriId;
+            const effSecResults = isUsawSwapped ? rawPriResults : rawSecResults;
+            const effPriResults = isUsawSwapped ? rawSecResults : rawPriResults;
 
             return (
               <div
@@ -1960,7 +2017,17 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                               : `${ev.athlete_name || item.title.replace(/^IWF Same-Meet Duplicate:\s*/i, '').split('(')[0].trim()}${ev.db_lifter_id ? ` (Database Lifter #${ev.db_lifter_id})` : ''} • ${ev.iwf_meet_id ? `Official IWF Event #${ev.iwf_meet_id}` : `Database Meet #${ev.db_meet_id || 'Unknown'}`}`
                             : item.title}
                       </span>
-                      {item.category === 'duplicate_profile' ? (
+                      {isDistinctSport80Collision ? (
+                        <>
+                          {item.confidence_score != null && getConfidenceBadge(item.confidence_score)}
+                          <span
+                            className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/40"
+                            title="Two distinct Sport80 member IDs share this USAW membership number. Verify both Sport80 profiles carefully before consolidating."
+                          >
+                            Issue: Membership Number Collision
+                          </span>
+                        </>
+                      ) : item.category === 'duplicate_profile' ? (
                         <span
                           className="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/30"
                           title="Two separate lifter records exist in the database for this member number with the same name. Approving will merge all scorecards onto a single canonical profile."
@@ -2153,19 +2220,30 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                         {(item.category === 'homonym_split' || item.category === 'iwf_duplicate' || item.category === 'cross_federation') ? null : (
                           <button
                             onClick={() => {
-                              const extraEv = item.category === 'name_change_merge'
-                                ? { display_former_name: getFormerNameDisplay(item) }
-                                : undefined;
-                              handleResolve(item.id, 'APPROVED', undefined, extraEv);
+                              const extraEv: Record<string, any> = {};
+                              if (['duplicate_profile', 'name_change_merge', 'data_hygiene_typo'].includes(item.category) && effSecId && effPriId) {
+                                extraEv.source_lifter_id = effSecId;
+                                extraEv.target_lifter_id = effPriId;
+                              }
+                              if (item.category === 'name_change_merge') {
+                                extraEv.display_former_name = getFormerNameDisplay(item);
+                              }
+                              handleResolve(item.id, 'APPROVED', undefined, Object.keys(extraEv).length > 0 ? extraEv : undefined);
                             }}
-                            disabled={isActing}
-                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
+                            disabled={isActing || (isDistinctSport80Collision && !isCollisionAcked)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 ${
+                              isDistinctSport80Collision
+                                ? 'bg-amber-600 hover:bg-amber-500'
+                                : 'bg-emerald-600 hover:bg-emerald-500'
+                            }`}
                             title={
-                              item.category === 'name_change_merge'
-                                ? `Consolidates all historical competition results under ${ev.candidate_name || 'canonical profile'}, archives the duplicate record, and rebuilds athlete profile`
-                                : item.category === 'duplicate_profile'
-                                  ? 'Consolidates split competition results onto the primary member profile and deletes the duplicate row'
-                                  : 'Sanitizes corrupt scraper artifacts and consolidates competition results onto the verified member profile'
+                              isDistinctSport80Collision && !isCollisionAcked
+                                ? 'Distinct Sport80 IDs detected. Confirm the collision acknowledgment checkbox below before approving consolidation.'
+                                : item.category === 'name_change_merge'
+                                  ? `Consolidates Lifter ID ${effSecId} → Lifter ID ${effPriId} (${effPriLifter.athlete_name || ev.candidate_name || 'canonical profile'}), archives the source row, and rebuilds athlete profile`
+                                  : item.category === 'duplicate_profile'
+                                    ? `Consolidates Lifter ID ${effSecId} → Lifter ID ${effPriId} and deletes the obsolete secondary row`
+                                    : `Sanitizes corrupt scraper artifacts and consolidates Lifter ID ${effSecId} → Lifter ID ${effPriId}`
                             }
                           >
                             {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
@@ -2177,22 +2255,33 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                             })()}</span>
                           </button>
                         )}
-                        {item.category === 'duplicate_profile' && Array.isArray(ev.secondary_results) && ev.secondary_results.length > 0 && (() => {
+                        {item.category === 'duplicate_profile' && effSecResults.length > 0 && (() => {
                           const selectedUsawIds = usawDupSelections[item.id] || [];
+                          const priTargetName =
+                            effPriLifter?.athlete_name ||
+                            ev.canonical_name ||
+                            ev.candidate_name ||
+                            'Primary Profile';
+                          const priTargetMember = effPriLifter?.membership_number || ev.membership_number || null;
+                          const priTargetIdLabel = priTargetMember
+                            ? `Lifter #${effPriId} • Member #${priTargetMember}`
+                            : `Lifter ID ${effPriId}`;
                           return (
                             <button
                               onClick={() =>
                                 handleResolve(item.id, 'APPROVED', undefined, {
                                   repair_action: 'SELECTIVE_USAW_MOVE',
                                   selected_result_ids: selectedUsawIds,
+                                  source_lifter_id: effSecId,
+                                  target_lifter_id: effPriId,
                                 })
                               }
                               disabled={isActing || selectedUsawIds.length === 0}
                               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
-                              title="Move only the selected meet results onto the primary profile and keep the secondary lifter row intact with its remaining results"
+                              title={`Move only the selected meet results from Lifter ID ${effSecId} onto Lifter ID ${effPriId} and keep Lifter ID ${effSecId} intact with its remaining results`}
                             >
                               <GitFork className="w-3.5 h-3.5" />
-                              <span>Move {selectedUsawIds.length} Selected → Primary (#{item.candidate_entity_id})</span>
+                              <span>Move {selectedUsawIds.length} Selected → {priTargetName} ({priTargetIdLabel})</span>
                             </button>
                           );
                         })()}
@@ -2223,6 +2312,29 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                     )}
                   </div>
                 </div>
+
+                {/* Inline Card Action Error */}
+                {cardErrors[item.id] && (
+                  <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span className="break-words">{cardErrors[item.id]}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCardErrors((prev) => {
+                          const next = { ...prev };
+                          delete next[item.id];
+                          return next;
+                        })
+                      }
+                      className="text-rose-400 hover:text-rose-200 text-xs font-semibold shrink-0 cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
 
                 {/* Stream-Specific Content Body */}
 
@@ -2790,10 +2902,44 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                   const isTypo = item.category === 'data_hygiene_typo';
                   const isNameChange = item.category === 'name_change_merge';
 
-                  const primaryName = ev.primary_name || ev.former_name || titleMatch?.[1];
-                  const candidateName = ev.candidate_name || ev.canonical_name || (titleMatch?.[2] ?? titleMatch?.[1]);
+                  const rawPrimaryName = ev.primary_name || ev.former_name || titleMatch?.[1];
+                  const rawCandidateName = ev.candidate_name || ev.canonical_name || (titleMatch?.[2] ?? titleMatch?.[1]);
+                  const primaryName = effSecLifter.athlete_name || (isUsawSwapped ? rawCandidateName : rawPrimaryName);
+                  const candidateName = effPriLifter.athlete_name || (isUsawSwapped ? rawPrimaryName : rawCandidateName);
                   const membershipNum = ev.membership_number || (titleMatch?.[3] ?? titleMatch?.[2]);
-                  const sport80Id = ev.internal_ids?.[0] || ev.internal_ids?.[1];
+                  const sport80Id = effPriLifter.internal_id || effSecLifter.internal_id || ev.internal_ids?.[0] || ev.internal_ids?.[1];
+
+                  const secLifter = effSecLifter;
+                  const priLifter = effPriLifter;
+                  const secId = effSecId;
+                  const priId = effPriId;
+                  const secMember = secLifter.membership_number || null;
+                  const priMember = priLifter.membership_number || null;
+                  const secSport80 = secLifter.internal_id || null;
+                  const priSport80 = priLifter.internal_id || null;
+                  const hasSharedMembership = Boolean(secMember && priMember && String(secMember) === String(priMember));
+                  const secHref = hasSharedMembership
+                    ? `/athlete/u-${secId}`
+                    : (secMember ? `/athlete/${secMember}` : `/athlete/u-${secId}`);
+                  const priHref = hasSharedMembership
+                    ? `/athlete/u-${priId}`
+                    : (priMember ? `/athlete/${priMember}` : `/athlete/u-${priId}`);
+                  const secAffil = [secLifter.wso, secLifter.club_name].filter(Boolean).join(' • ') || '—';
+                  const priAffil = [priLifter.wso, priLifter.club_name].filter(Boolean).join(' • ') || '—';
+
+                  const demoComp = ev.demographic_comparison || {};
+                  const hasBirthYearConflict = Boolean(
+                    demoComp.birth_year_conflict ??
+                    (secLifter.birth_year && priLifter.birth_year && String(secLifter.birth_year) !== String(priLifter.birth_year))
+                  );
+                  const hasGenderConflict = Boolean(
+                    demoComp.gender_conflict ??
+                    (secLifter.gender && priLifter.gender && String(secLifter.gender).toLowerCase() !== String(priLifter.gender).toLowerCase())
+                  );
+                  const hasWsoConflict = Boolean(
+                    demoComp.wso_conflict ??
+                    (secLifter.wso && priLifter.wso && String(secLifter.wso).trim().toLowerCase() !== String(priLifter.wso).trim().toLowerCase())
+                  );
 
                   const athleteHref = membershipNum
                     ? `/athlete/${membershipNum}`
@@ -2801,6 +2947,127 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
 
                   return (
                     <div className="space-y-3">
+                      {/* Distinct Sport80 ID Collision Warning Banner */}
+                      {isDistinctSport80Collision && (
+                        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs space-y-2.5">
+                          <div className="flex items-start gap-2.5">
+                            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                            <div className="space-y-1.5 min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold text-rose-700 dark:text-rose-200">
+                                  Distinct Sport80 IDs Detected — Potential Membership Number Collision
+                                </span>
+                                {hasBirthYearConflict && (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-500/20 text-rose-700 dark:text-rose-200 border border-rose-500/40">
+                                    Birth Year Conflict
+                                  </span>
+                                )}
+                                {hasGenderConflict && (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-500/20 text-rose-700 dark:text-rose-200 border border-rose-500/40">
+                                    Gender Conflict
+                                  </span>
+                                )}
+                                {hasWsoConflict && (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40">
+                                    WSO Conflict
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-rose-800/90 dark:text-rose-200/90 leading-relaxed">
+                                {ev.collision_warning ||
+                                  `These rows have distinct Sport80 member IDs (${secSport80 ?? 'Unknown'} vs ${priSport80 ?? 'Unknown'}). They may represent two different athletes sharing USAW Member #${membershipNum ?? 'Unknown'}. Inspect both Sport80 profiles before consolidating.`}
+                              </p>
+                            </div>
+                          </div>
+                          {item.status === 'PENDING' && (
+                            <label className="flex items-start gap-2 pt-2 border-t border-rose-500/25 text-[11px] text-rose-900 dark:text-rose-100 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={isCollisionAcked}
+                                onChange={(e) =>
+                                  setCollisionAckMap((prev) => ({
+                                    ...prev,
+                                    [item.id]: e.target.checked,
+                                  }))
+                                }
+                                className="mt-0.5 rounded border-rose-400 bg-slate-900 text-amber-500 focus:ring-0"
+                              />
+                              <span>
+                                I have verified both Sport80 profiles and confirm these rows represent the same athlete (unlock Approve Consolidation).
+                              </span>
+                            </label>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Sport80 Verification Panel (for Bucket B verified/held duplicate_profile tickets) */}
+                      {isDuplicate && ev.sport80_verification && (() => {
+                        const s80v = ev.sport80_verification;
+                        const s80Status = String(s80v.status || 'UNKNOWN');
+                        const unmatchedSurvivor: any[] = Array.isArray(s80v.unmatched_survivor_results) ? s80v.unmatched_survivor_results : [];
+                        const unmatchedDonor: any[] = Array.isArray(s80v.unmatched_donor_results) ? s80v.unmatched_donor_results : [];
+                        const isHeld = s80v.eligibleToMerge === false || ['UNMATCHED_SCORECARDS', 'MISSING_INTERNAL_ID', 'SCRAPE_ERROR'].includes(s80Status);
+                        const formatResultItem = (r: any) => {
+                          if (typeof r === 'string' || typeof r === 'number') return String(r);
+                          return [r.date, r.meet_name || (r.meet_id ? `Meet #${r.meet_id}` : null), r.weight_class, r.total != null ? `Total: ${r.total}` : null]
+                            .filter(Boolean)
+                            .join(' • ') || JSON.stringify(r);
+                        };
+                        return (
+                          <div className={`p-3 rounded-xl border text-xs space-y-2 ${isHeld ? 'bg-amber-500/10 border-amber-500/40' : 'bg-emerald-500/10 border-emerald-500/30'}`}>
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${isHeld ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-500/40' : 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border-emerald-500/40'}`}>
+                                  Sport80 Verification: {s80Status}
+                                </span>
+                                {(s80v.survivor_checked != null || s80v.donor_checked != null) && (
+                                  <span className="text-[11px] font-mono text-app-secondary">
+                                    Survivor: {s80v.survivor_matched ?? 0}/{s80v.survivor_checked ?? 0} • Donor: {s80v.donor_matched_direct ?? 0}/{s80v.donor_checked ?? 0}
+                                  </span>
+                                )}
+                              </div>
+                              {s80v.member_url && (
+                                <a href={s80v.member_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-sky-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1">
+                                  <span>Verified Sport80 Page</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              )}
+                            </div>
+                            {s80v.reason && (
+                              <p className="text-[11px] text-app-secondary">{s80v.reason}</p>
+                            )}
+                            {(unmatchedSurvivor.length > 0 || unmatchedDonor.length > 0) && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                                {unmatchedSurvivor.length > 0 && (
+                                  <div className="p-2 rounded-lg bg-black/20 border border-white/10 space-y-1">
+                                    <div className="text-[10px] font-semibold uppercase text-amber-300">
+                                      Unmatched on Primary ({unmatchedSurvivor.length})
+                                    </div>
+                                    {unmatchedSurvivor.map((r, i) => (
+                                      <div key={i} className="text-[11px] font-mono text-app-secondary truncate" title={formatResultItem(r)}>
+                                        • {formatResultItem(r)}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                                {unmatchedDonor.length > 0 && (
+                                  <div className="p-2 rounded-lg bg-black/20 border border-white/10 space-y-1">
+                                    <div className="text-[10px] font-semibold uppercase text-amber-300">
+                                      Unmatched on Secondary ({unmatchedDonor.length})
+                                    </div>
+                                    {unmatchedDonor.map((r, i) => (
+                                      <div key={i} className="text-[11px] font-mono text-app-secondary truncate" title={formatResultItem(r)}>
+                                        • {formatResultItem(r)}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
                       {/* Unified Athlete Identity Bar */}
                       <div className="p-2.5 px-3 bg-white/[0.02] border border-white/5 rounded-xl flex items-center gap-2.5 flex-wrap">
                         <span className="text-[11px] font-medium text-app-muted mr-0.5">Verification:</span>
@@ -2808,11 +3075,23 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                           href={athleteHref}
                           target="_blank"
                           className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 border border-indigo-200 text-indigo-700 hover:text-indigo-900 hover:border-indigo-400 dark:bg-indigo-950/80 dark:border-indigo-700/60 dark:text-indigo-300 dark:hover:text-indigo-200 dark:hover:border-indigo-600 transition flex items-center gap-1.5"
-                          title="View athlete profile on OWLanalytics"
+                          title={
+                            hasSharedMembership
+                              ? `Shared membership URL (/athlete/${membershipNum}) is currently contested between Lifter ID ${secId} and Lifter ID ${priId}. Use each row's Lifter ID profile link below to inspect them separately.`
+                              : 'View athlete profile on OWLanalytics'
+                          }
                         >
                           <span>OWLanalytics Athlete Profile</span>
                           <ExternalLink className="w-3 h-3 text-indigo-400" />
                         </Link>
+                        {hasSharedMembership && membershipNum && (
+                          <span
+                            className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                            title={`Both Lifter ID ${secId} and Lifter ID ${priId} currently carry Member #${membershipNum}, so /athlete/${membershipNum} reflects only one row. Use the per-row Lifter ID links below to view each profile unambiguously.`}
+                          >
+                            /athlete/{membershipNum} is contested — inspect per-row Lifter ID links below
+                          </span>
+                        )}
                         {sport80Id && (
                           <a
                             href={`https://usaweightlifting.sport80.com/public/rankings/member/${sport80Id}`}
@@ -2821,7 +3100,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                             className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 border border-sky-200 text-sky-700 hover:text-sky-900 hover:border-sky-400 dark:bg-sky-950/80 dark:border-sky-800/60 dark:text-sky-300 dark:hover:text-sky-200 dark:hover:border-sky-700 transition flex items-center gap-1.5"
                             title="Official USAW / Sport80 Member Ranking Profile"
                           >
-                            <span>Official Sport80 Member Profile (#{sport80Id})</span>
+                            <span>Official Sport80 Member Profile (Sport80 ID {sport80Id})</span>
                             <ExternalLink className="w-3 h-3 text-sky-400" />
                           </a>
                         )}
@@ -2849,22 +3128,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                       )}
 
                       {/* Name Transition / Profile Comparison */}
-                      {(() => {
-                        const secLifter = ev.secondary_lifter || {};
-                        const priLifter = ev.primary_lifter || {};
-                        const secId = secLifter.lifter_id || item.primary_entity_id;
-                        const priId = priLifter.lifter_id || item.candidate_entity_id;
-                        const secMember = secLifter.membership_number || null;
-                        const priMember = priLifter.membership_number || null;
-                        const secSport80 = secLifter.internal_id || null;
-                        const priSport80 = priLifter.internal_id || null;
-                        const secHref = secMember ? `/athlete/${secMember}` : `/athlete/u-${secId}`;
-                        const priHref = priMember ? `/athlete/${priMember}` : `/athlete/u-${priId}`;
-                        const secAffil = [secLifter.wso, secLifter.club_name].filter(Boolean).join(' • ') || '—';
-                        const priAffil = [priLifter.wso, priLifter.club_name].filter(Boolean).join(' • ') || '—';
-
-                        return (
-                          <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-stretch gap-3">
+                      <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-stretch gap-3">
                             <div className={`p-3 rounded-lg border space-y-2 text-left ${isTypo ? 'bg-rose-50 border-rose-200 dark:bg-rose-950/20 dark:border-rose-800/40' : 'bg-white/[0.03] border-white/5'
                               }`}>
                               <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -2873,7 +3137,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                                   {isDuplicate ? 'Secondary Row (usaw_lifters)' : isTypo ? 'Corrupted Name (usaw_lifters)' : 'Historical Name (usaw_lifters)'}
                                 </span>
                                 <span className="text-[10px] font-mono text-app-muted">
-                                  DB #{secId}{secMember ? ` • Member #${secMember}` : ' • No Member #'}
+                                  Lifter ID {secId}{secMember ? ` • USAW Member #${secMember}` : ' • No USAW Member #'}
                                 </span>
                               </div>
                               <div className={`text-sm font-bold ${isTypo ? 'text-rose-700 dark:text-rose-200 font-mono text-xs' : 'text-app-primary'}`}>
@@ -2898,8 +3162,9 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                                   href={secHref}
                                   target="_blank"
                                   className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                  title={hasSharedMembership ? `Opens unambiguous internal profile for Lifter ID ${secId} (/athlete/u-${secId})` : 'View athlete profile on OWLanalytics'}
                                 >
-                                  <span>OWLanalytics Profile</span>
+                                  <span>{hasSharedMembership ? `OWLanalytics Profile (Lifter #${secId})` : 'OWLanalytics Profile'}</span>
                                   <ExternalLink className="w-3 h-3" />
                                 </Link>
                                 {secSport80 && (
@@ -2909,20 +3174,34 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                                     rel="noopener noreferrer"
                                     className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
                                   >
-                                    <span>Sport80 (#{secSport80})</span>
+                                    <span>Sport80 Profile (Sport80 ID {secSport80})</span>
                                     <ExternalLink className="w-3 h-3" />
                                   </a>
                                 )}
                               </div>
                             </div>
 
-                            <div className="flex flex-col items-center justify-center text-center px-1">
+                            <div className="flex flex-col items-center justify-center text-center px-1 gap-1.5">
                               <ArrowRight className={`w-4 h-4 ${isDuplicate ? 'text-sky-600 dark:text-sky-400' : isTypo ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
                                 } hidden sm:block`} />
                               <span className={`text-[10px] ${isDuplicate ? 'text-sky-600/80 dark:text-sky-400/80' : isTypo ? 'text-rose-600/80 dark:text-rose-400/80' : 'text-emerald-600/80 dark:text-emerald-400/80'
-                                } font-medium sm:mt-1`}>
+                                } font-medium`}>
                                 {isDuplicate ? 'Consolidate to' : isTypo ? 'Sanitize to' : 'Updated to'}
                               </span>
+                              {item.status === 'PENDING' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setUsawSwapMap((prev) => ({ ...prev, [item.id]: !isUsawSwapped }));
+                                    setUsawDupSelections((prev) => ({ ...prev, [item.id]: [] }));
+                                  }}
+                                  className="px-2 py-1 rounded-md text-[10px] font-semibold bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary border border-app-primary transition inline-flex items-center gap-1 cursor-pointer"
+                                  title="Reverse consolidation direction (choose which Lifter ID survives as Primary)"
+                                >
+                                  <Repeat className="w-3 h-3" />
+                                  <span>Swap</span>
+                                </button>
+                              )}
                             </div>
 
                             <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-800/40 space-y-2 text-left">
@@ -2931,7 +3210,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                                   {isDuplicate ? 'Primary Profile (usaw_lifters)' : isTypo ? 'Verified Name (usaw_lifters)' : 'Updated Name (usaw_lifters)'}
                                 </span>
                                 <span className="text-[10px] font-mono text-app-muted">
-                                  DB #{priId}{priMember ? ` • Member #${priMember}` : ' • No Member #'}
+                                  Lifter ID {priId}{priMember ? ` • USAW Member #${priMember}` : ' • No USAW Member #'}
                                 </span>
                               </div>
                               <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
@@ -2956,8 +3235,9 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                                   href={priHref}
                                   target="_blank"
                                   className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                  title={hasSharedMembership ? `Opens unambiguous internal profile for Lifter ID ${priId} (/athlete/u-${priId})` : 'View athlete profile on OWLanalytics'}
                                 >
-                                  <span>OWLanalytics Profile</span>
+                                  <span>{hasSharedMembership ? `OWLanalytics Profile (Lifter #${priId})` : 'OWLanalytics Profile'}</span>
                                   <ExternalLink className="w-3 h-3" />
                                 </Link>
                                 {priSport80 && (
@@ -2967,21 +3247,32 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                                     rel="noopener noreferrer"
                                     className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
                                   >
-                                    <span>Sport80 (#{priSport80})</span>
+                                    <span>Sport80 Profile (Sport80 ID {priSport80})</span>
                                     <ExternalLink className="w-3 h-3" />
                                   </a>
                                 )}
                               </div>
                             </div>
                           </div>
-                        );
-                      })()}
 
                       {/* Granular Meet Results Comparison & Selective Move (Duplicate Profile Records) */}
                       {isDuplicate && item.status === 'PENDING' && (() => {
-                        const secondaryResults: any[] = Array.isArray(ev.secondary_results) ? ev.secondary_results : [];
-                        const primaryResults: any[] = Array.isArray(ev.primary_results) ? ev.primary_results : [];
+                        const secondaryResults: any[] = effSecResults;
+                        const primaryResults: any[] = effPriResults;
                         const selectedUsawIds = usawDupSelections[item.id] || [];
+                        const secLifterInfo = effSecLifter;
+                        const priLifterInfo = effPriLifter;
+                        const secResName = secLifterInfo.athlete_name || primaryName || 'Secondary Profile';
+                        const priResName = priLifterInfo.athlete_name || candidateName || 'Primary Profile';
+                        const secResId = effSecId;
+                        const priResId = effPriId;
+                        const secResMember = secLifterInfo.membership_number || null;
+                        const priResMember = priLifterInfo.membership_number || ev.membership_number || null;
+                        const secIdDetails = `Lifter ID ${secResId}${secResMember ? ` • USAW Member #${secResMember}` : ''}`;
+                        const priIdDetails = `Lifter ID ${priResId}${priResMember ? ` • USAW Member #${priResMember}` : ''}`;
+                        const priTargetShort = priResMember
+                          ? `${priResName} (Lifter #${priResId} • USAW Member #${priResMember})`
+                          : `${priResName} (Lifter ID ${priResId})`;
                         const toggleUsawResult = (resultId: number) => {
                           setUsawDupSelections((prev) => {
                             const current = prev[item.id] || [];
@@ -2998,7 +3289,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                               <div className="p-3 rounded-xl bg-app-tertiary/30 border border-app-primary space-y-2">
                                 <div className="flex items-center justify-between gap-2 flex-wrap">
                                   <span className="text-[11px] font-semibold text-app-primary">
-                                    Meet Results on Secondary Row (lifter_id: {item.primary_entity_id}) ({secondaryResults.length} total) — select results belonging to Primary #{item.candidate_entity_id} to move:
+                                    Meet Results on Secondary Profile — {secResName} ({secIdDetails}) ({secondaryResults.length} total) — select results to move to {priTargetShort}:
                                   </span>
                                   <div className="flex items-center gap-2 text-[10px]">
                                     <button
@@ -3029,6 +3320,11 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                                   {secondaryResults.map((r: any) => {
                                     const rid = Number(r.result_id);
                                     const checked = selectedUsawIds.includes(rid);
+                                    const isDuplicateOfPrimary = primaryResults.some(
+                                      (pr: any) =>
+                                        pr.meet_id === r.meet_id &&
+                                        String(pr.weight_class || '') === String(r.weight_class || '')
+                                    );
                                     return (
                                       <label
                                         key={rid}
@@ -3047,6 +3343,14 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                                           <span className="text-app-primary truncate" title={r.meet_name || `Meet #${r.meet_id}`}>
                                             {r.meet_name || `Meet #${r.meet_id}`}
                                           </span>
+                                          {isDuplicateOfPrimary && (
+                                            <span
+                                              className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0"
+                                              title="This meet result already exists on the primary profile and will be deduplicated (removed) when moved or consolidated."
+                                            >
+                                              Duplicate of Primary
+                                            </span>
+                                          )}
                                         </span>
                                         <span className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-app-secondary">
                                           <span>{r.weight_class || '—'}</span>
@@ -3064,7 +3368,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                             {primaryResults.length > 0 && (
                               <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-800/40 space-y-2">
                                 <span className="text-[11px] font-semibold text-emerald-300 block">
-                                  Existing Meet Results on Primary Profile (lifter_id: {item.candidate_entity_id}) ({primaryResults.length} total):
+                                  Existing Meet Results on Primary Profile — {priResName} ({priIdDetails}) ({primaryResults.length} total):
                                 </span>
                                 <div className="max-h-44 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/5 bg-black/20">
                                   {primaryResults.map((r: any) => (

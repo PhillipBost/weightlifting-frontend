@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Play,
   Square,
@@ -14,9 +15,18 @@ import {
   Loader2,
   Copy,
   Check,
+  ArrowRight,
+  RefreshCw,
+  Database,
+  ExternalLink,
+  Info,
+  Search,
 } from 'lucide-react';
+import { UsawMeetAudit } from './UsawMeetAudit';
 
 interface WsoSessionSummary {
+  mode?: string;
+  dryRun?: boolean;
   processed?: number;
   completed?: number;
   completedWithoutMetadata?: number;
@@ -24,16 +34,32 @@ interface WsoSessionSummary {
   skipped?: number;
   durationMs?: number;
   dryRunActionsCount: number;
+  groupsFound?: number;
+  autoMerged?: number;
+  stagedForReview?: number;
+  resultsReassigned?: number;
+  duplicateResultsDeleted?: number;
+  liftersDeleted?: number;
+  meetIds?: number[];
+  resultsScraped?: number;
+  inserted?: number;
+  updated?: number;
+  errors?: number;
 }
 
 export function UsawWsoBackfill() {
-  // Default Dry Run to true so admins preview intended changes before live mutations
+  const [scraperMode, setScraperMode] = useState<'wso' | 'reimport' | 'audit'>('reimport');
+  // 3-way mutually exclusive execution mode for --mode=reimport (default: Dry Run)
+  const [reimportExecMode, setReimportExecMode] = useState<'analyze' | 'dry-run' | 'live'>('dry-run');
+  // Default Dry Run to true for --mode wso so admins preview intended changes before live mutations
   const [dryRun, setDryRun] = useState<boolean>(true);
+  const [batchSize, setBatchSize] = useState<string>('');
 
   // Target Filters
   const [missingMembership, setMissingMembership] = useState<boolean>(true);
   const [missingInternalId, setMissingInternalId] = useState<boolean>(false);
   const [membershipDuplicates, setMembershipDuplicates] = useState<boolean>(false);
+  const [internalIdDuplicates, setInternalIdDuplicates] = useState<boolean>(false);
 
   // Optional Metadata Filters
   const [showMetadataFilters, setShowMetadataFilters] = useState<boolean>(false);
@@ -64,8 +90,11 @@ export function UsawWsoBackfill() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [runResult, setRunResult] = useState<{
     success: boolean;
+    hasPartialErrors?: boolean;
     cancelled?: boolean;
+    mode?: 'wso' | 'reimport';
     dryRun: boolean;
+    analyzeOnly?: boolean;
     summary?: WsoSessionSummary;
   } | null>(null);
   const [copiedLogs, setCopiedLogs] = useState<boolean>(false);
@@ -73,6 +102,24 @@ export function UsawWsoBackfill() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const logContainerRef = useRef<HTMLPreElement | null>(null);
   const stickToBottomRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const modeParam = params.get('mode');
+    const meetIdsParam = params.get('meetIds') || params.get('meetId');
+    if (modeParam === 'reimport') {
+      setScraperMode('reimport');
+    } else if (modeParam === 'wso') {
+      setScraperMode('wso');
+    } else if (modeParam === 'audit') {
+      setScraperMode('audit');
+    }
+    if (meetIdsParam) {
+      setMeetIds(meetIdsParam);
+      if (!modeParam) setScraperMode('reimport');
+    }
+  }, []);
 
   useEffect(() => {
     const el = logContainerRef.current;
@@ -126,29 +173,46 @@ export function UsawWsoBackfill() {
           Accept: 'text/event-stream',
         },
         signal: controller.signal,
-        body: JSON.stringify({
-          dryRun,
-          missingMembership,
-          missingInternalId,
-          membershipDuplicates,
-          missingWso,
-          missingClub,
-          missingAge,
-          missingGender,
-          missingRank,
-          excludeZeroTotal,
-          athleteName,
-          meetIds,
-          startDate,
-          endDate,
-          gender,
-          maxResults,
-          force,
-          logLevel,
-          delay,
-          timeout,
-          stream: true,
-        }),
+        body: JSON.stringify(
+          scraperMode === 'reimport'
+            ? {
+                mode: 'reimport',
+                meetIds,
+                dryRun: reimportExecMode === 'dry-run',
+                analyzeOnly: reimportExecMode === 'analyze',
+                force,
+                athleteName,
+                batchSize,
+                delay,
+                logLevel,
+                stream: true,
+              }
+            : {
+                mode: 'wso',
+                dryRun,
+                missingMembership,
+                missingInternalId,
+                membershipDuplicates,
+                internalIdDuplicates,
+                missingWso,
+                missingClub,
+                missingAge,
+                missingGender,
+                missingRank,
+                excludeZeroTotal,
+                athleteName,
+                meetIds,
+                startDate,
+                endDate,
+                gender,
+                maxResults,
+                force,
+                logLevel,
+                delay,
+                timeout,
+                stream: true,
+              }
+        ),
       });
 
       if (!res.ok) {
@@ -193,15 +257,18 @@ export function UsawWsoBackfill() {
           } else if (eventName === 'done') {
             setRunResult({
               success: Boolean(payload.success),
+              hasPartialErrors: Boolean(payload.hasPartialErrors),
               cancelled: Boolean(payload.cancelled),
+              mode: payload.mode === 'reimport' ? 'reimport' : 'wso',
               dryRun: Boolean(payload.dryRun),
+              analyzeOnly: Boolean(payload.analyzeOnly),
               summary: payload.summary,
             });
             if (!payload.success && payload.error) {
               setErrorMsg(payload.error);
             }
           } else if (eventName === 'error') {
-            setErrorMsg(payload.error || 'Unknown error during WSO backfill.');
+            setErrorMsg(payload.error || 'Unknown error during scraper execution.');
           }
         }
       }
@@ -222,29 +289,155 @@ export function UsawWsoBackfill() {
     <div className="space-y-6">
       <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-bold text-white">
-              USAW Membership &amp; WSO Backfill (<code className="text-indigo-300 text-sm">--mode wso</code>)
-            </h2>
-            <p className="text-xs text-slate-400 mt-1">
-              Runs <code className="text-slate-300">scripts/unified-scraper.js --mode wso</code> against Sport80 to discover
-              USAW membership numbers, internal IDs, and Weightlifting State Organization (WSO) metadata. Single-run locked.
-            </p>
+          <div className="space-y-3">
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+              <button
+                type="button"
+                disabled={isRunning}
+                onClick={() => setScraperMode('reimport')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
+                  scraperMode === 'reimport'
+                    ? 'bg-indigo-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Re-Import Meets (--mode=reimport)</span>
+              </button>
+              <button
+                type="button"
+                disabled={isRunning}
+                onClick={() => setScraperMode('wso')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
+                  scraperMode === 'wso'
+                    ? 'bg-indigo-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>WSO &amp; Membership Backfill (--mode wso)</span>
+              </button>
+              <button
+                type="button"
+                disabled={isRunning}
+                onClick={() => setScraperMode('audit')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
+                  scraperMode === 'audit'
+                    ? 'bg-indigo-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Meet Differential Audit</span>
+              </button>
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-white">
+                {scraperMode === 'audit' ? (
+                  <>
+                    USAW Meet Differential Auditor (<code className="text-sky-300 text-sm">audit-meet-differentials.js</code>)
+                  </>
+                ) : scraperMode === 'reimport' ? (
+                  <>
+                    USAW Meet Re-Import (<code className="text-indigo-300 text-sm">--mode=reimport</code>)
+                  </>
+                ) : (
+                  <>
+                    USAW Membership &amp; WSO Backfill (<code className="text-indigo-300 text-sm">--mode wso</code>)
+                  </>
+                )}
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                {scraperMode === 'audit' ? (
+                  <>
+                    Read-only comparison of <code className="text-slate-300">public.usaw_meet_results</code> against live Sport80 meet pages
+                    to surface missing or extra scorecards.
+                  </>
+                ) : scraperMode === 'reimport' ? (
+                  <>
+                    Runs <code className="text-slate-300">scripts/unified-scraper.js --mode=reimport</code> to re-scrape Sport80 meet results,
+                    run <code className="text-slate-300">WsoBackfillEngine</code>, and automatically enqueue meet and athlete shard rebuilds. Single-run locked.
+                  </>
+                ) : (
+                  <>
+                    Runs <code className="text-slate-300">scripts/unified-scraper.js --mode wso</code> against Sport80 to discover
+                    USAW membership numbers, internal IDs, and Weightlifting State Organization (WSO) metadata. Single-run locked.
+                  </>
+                )}
+              </p>
+            </div>
           </div>
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold shrink-0 border ${
-              dryRun
-                ? 'bg-sky-500/15 border-sky-400/30 text-sky-300'
-                : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
-            }`}
-          >
-            {dryRun ? <ShieldCheck className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
-            <span>{dryRun ? 'Dry Run Preview' : 'Live Mutations Enabled'}</span>
-          </span>
+          {scraperMode !== 'audit' && (
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold shrink-0 border ${
+                (scraperMode === 'reimport' ? reimportExecMode !== 'live' : dryRun)
+                  ? 'bg-sky-500/15 border-sky-400/30 text-sky-300'
+                  : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+              }`}
+            >
+              {(scraperMode === 'reimport' ? reimportExecMode !== 'live' : dryRun) ? (
+                <ShieldCheck className="w-3.5 h-3.5" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {scraperMode === 'reimport'
+                  ? reimportExecMode === 'analyze'
+                    ? 'Analyze Only (Read-Only)'
+                    : reimportExecMode === 'dry-run'
+                      ? 'Dry Run Preview (Read-Only)'
+                      : 'Live Re-Import Enabled'
+                  : dryRun
+                    ? 'Dry Run Preview'
+                    : 'Live Mutations Enabled'}
+              </span>
+            </span>
+          )}
         </div>
 
-        {/* Mode / Safety Banner */}
-        {dryRun ? (
+        {scraperMode === 'audit' ? (
+          <UsawMeetAudit />
+        ) : (
+          <>
+            {/* Mode / Safety Banner */}
+        {scraperMode === 'reimport' ? (
+          reimportExecMode === 'analyze' ? (
+            <div className="p-3.5 rounded-xl bg-sky-950/40 border border-sky-700/50 text-xs text-sky-200 flex items-start gap-3">
+              <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-semibold text-sky-100">Analyze Only — Count Check (--analyze-only)</div>
+                <p className="text-sky-200/85">
+                  Read-only: compares live Sport80 row counts against <code className="text-sky-100">public.usaw_meet_results</code> and logs a
+                  one-line discrepancy summary per meet without listing individual athletes or writing to the database.
+                </p>
+              </div>
+            </div>
+          ) : reimportExecMode === 'dry-run' ? (
+            <div className="p-3.5 rounded-xl bg-sky-950/40 border border-sky-700/50 text-xs text-sky-200 flex items-start gap-3">
+              <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-semibold text-sky-100">Dry Run — Full Diff Preview (--dry-run)</div>
+                <p className="text-sky-200/85">
+                  Read-only: scrapes Sport80 and lists every missing athlete row (or all rows under <code className="text-sky-100">--force</code>)
+                  that would be imported, including division, bodyweight, lifts, total, and club, with zero database or shard-queue writes.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-700/60 text-xs text-amber-200 flex items-start gap-3">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-semibold text-amber-100">Live Meet Re-Import &amp; Automatic Shard Rebuild</div>
+                <p className="text-amber-200/85">
+                  Scrapes Sport80 for the specified <code className="text-amber-100">usaw_meets.meet_id</code> record(s), inserts missing{' '}
+                  <code className="text-amber-100">usaw_meet_results</code> (or re-processes all rows with <code className="text-amber-100">--force</code>),
+                  runs <code className="text-amber-100">WsoBackfillEngine</code>, and automatically enqueues{' '}
+                  <code className="text-amber-100">meet_shard_queue</code> &amp; <code className="text-amber-100">athlete_shard_queue</code>.
+                </p>
+              </div>
+            </div>
+          )
+        ) : dryRun ? (
           <div className="p-3.5 rounded-xl bg-sky-950/40 border border-sky-700/50 text-xs text-sky-200 flex items-start gap-3">
             <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
@@ -273,12 +466,198 @@ export function UsawWsoBackfill() {
         )}
 
         <form onSubmit={handleRun} className="space-y-6">
-          {/* Target Filters */}
+          {scraperMode === 'reimport' ? (
+            <>
+              {/* Re-Import Target Meets */}
+              <div className="space-y-3">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  Target Meets &amp; Scope
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1">
+                      Database Meet IDs <code className="text-slate-500">--meet-ids</code> <span className="text-rose-400">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={meetIds}
+                      onChange={(e) => setMeetIds(e.target.value)}
+                      placeholder="e.g. 7483 or 7483, 7484"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Enter <code className="text-slate-300">public.usaw_meets.meet_id</code> (matches OWLanalytics{' '}
+                      <code className="text-slate-300">/meet/&lt;id&gt;</code>), not Sport80 <code className="text-slate-300">meet_internal_id</code>.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1">
+                      Athlete Name (optional) <code className="text-slate-500">--athlete-name</code>
+                    </label>
+                    <input
+                      type="text"
+                      value={athleteName}
+                      onChange={(e) => setAthleteName(e.target.value)}
+                      placeholder="Filter to a single lifter"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Re-Import Execution Mode (3-way mutually exclusive) */}
+              <div className="space-y-3">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  Execution Mode
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch">
+                  <button
+                    type="button"
+                    onClick={() => setReimportExecMode('analyze')}
+                    title="Read-only count check: compares live Sport80 row count against public.usaw_meet_results without listing individual missing athletes or writing changes."
+                    className={`flex flex-col justify-between text-left p-3 rounded-xl border transition cursor-pointer ${
+                      reimportExecMode === 'analyze'
+                        ? 'bg-sky-950/50 border-sky-500/70 ring-1 ring-sky-500/40'
+                        : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-white">Analyze Only</span>
+                      <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
+                        <code>--analyze-only</code>
+                        <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Read-only count check (Sport80 vs. DB) without athlete-level diffing.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setReimportExecMode('dry-run')}
+                    title="Read-only full diff preview: scrapes Sport80 and lists every missing athlete row (or all rows under Force) that would be imported, with zero database writes."
+                    className={`flex flex-col justify-between text-left p-3 rounded-xl border transition cursor-pointer ${
+                      reimportExecMode === 'dry-run'
+                        ? 'bg-sky-950/50 border-sky-500/70 ring-1 ring-sky-500/40'
+                        : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-white">Dry Run Preview</span>
+                      <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
+                        <code>--dry-run</code>
+                        <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Read-only scrape &amp; numbered list of every missing athlete row to import.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setReimportExecMode('live')}
+                    title="Live write mode: scrapes Sport80, imports missing rows (or re-processes all rows under Force), runs WSO backfill, and enqueues meet and athlete shard rebuilds."
+                    className={`flex flex-col justify-between text-left p-3 rounded-xl border transition cursor-pointer ${
+                      reimportExecMode === 'live'
+                        ? 'bg-amber-950/50 border-amber-500/70 ring-1 ring-amber-500/40'
+                        : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-white">Live Re-Import</span>
+                      <span className="inline-flex items-center gap-1 text-[10px] text-amber-300/90">
+                        <span>Writes DB</span>
+                        <Info className="w-3.5 h-3.5 text-amber-400/90 shrink-0" />
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Imports missing results, runs WSO backfill, and enqueues shard rebuilds.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              {/* Re-Import Options */}
+              <div className="space-y-3">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  Options
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                  <label
+                    className="flex items-center justify-between gap-2 h-[38px] px-3 rounded-lg bg-slate-950/60 border border-slate-800 hover:border-slate-700 text-xs text-white cursor-pointer"
+                    title="Include meets whose result counts already match Sport80 and re-process all scraped rows instead of only missing rows. Remains read-only under Dry Run or Analyze Only."
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={force}
+                        onChange={(e) => setForce(e.target.checked)}
+                        className="rounded border-slate-600 bg-slate-900 text-indigo-500 focus:ring-indigo-500"
+                      />
+                      <span className="truncate">
+                        Force <code className="text-[10px] text-slate-400">--force</code>
+                      </span>
+                    </span>
+                    <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  </label>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1">
+                      Batch Size <code className="text-slate-500">--batch-size</code>
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={batchSize}
+                      onChange={(e) => setBatchSize(e.target.value)}
+                      placeholder="Default"
+                      className="w-full h-[38px] px-3 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1">
+                      Delay (ms) <code className="text-slate-500">--delay</code>
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={delay}
+                      onChange={(e) => setDelay(e.target.value)}
+                      className="w-full h-[38px] px-3 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1">
+                      Log Level <code className="text-slate-500">--log-level</code>
+                    </label>
+                    <select
+                      value={logLevel}
+                      onChange={(e) => setLogLevel(e.target.value as 'info' | 'debug' | 'warn' | 'error')}
+                      className="w-full h-[38px] px-3 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    >
+                      <option value="info">info</option>
+                      <option value="debug">debug</option>
+                      <option value="warn">warn</option>
+                      <option value="error">error</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Target Filters */}
           <div className="space-y-3">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
               Target Filters
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/60 border border-slate-800 hover:border-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -320,6 +699,24 @@ export function UsawWsoBackfill() {
                   <div className="text-xs font-semibold text-white">Membership Duplicates</div>
                   <div className="text-[11px] text-slate-400">
                     <code>--membership-duplicates</code>
+                  </div>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/60 border border-slate-800 hover:border-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={internalIdDuplicates}
+                  onChange={(e) => setInternalIdDuplicates(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-600 bg-slate-900 text-indigo-500 focus:ring-indigo-500"
+                />
+                <div>
+                  <div className="text-xs font-semibold text-white">Sport80 Internal ID Duplicates</div>
+                  <div className="text-[11px] text-slate-400">
+                    <code>--internal-id-duplicates</code>
+                  </div>
+                  <div className="text-[10px] text-slate-500 mt-0.5 leading-snug">
+                    Auto-merges whitespace/case duplicates; stages divergent-name or membership conflicts to Review Queue.
                   </div>
                 </div>
               </label>
@@ -508,7 +905,7 @@ export function UsawWsoBackfill() {
                 />
               </div>
 
-              <div>
+                <div>
                 <label className="block text-[11px] font-medium text-slate-300 mb-1">
                   Timeout (ms) <code className="text-slate-500">--timeout</code>
                 </label>
@@ -522,17 +919,35 @@ export function UsawWsoBackfill() {
               </div>
             </div>
           </div>
+            </>
+          )}
 
           <div className="flex items-center gap-3 pt-2">
             <button
               type="submit"
               disabled={isRunning}
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white transition cursor-pointer disabled:opacity-50 ${
-                dryRun ? 'bg-sky-600 hover:bg-sky-500' : 'bg-indigo-600 hover:bg-indigo-500'
+                (scraperMode === 'reimport' ? reimportExecMode !== 'live' : dryRun)
+                  ? 'bg-sky-600 hover:bg-sky-500'
+                  : 'bg-indigo-600 hover:bg-indigo-500'
               }`}
             >
               {isRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-              <span>{isRunning ? 'Running WSO Backfill...' : dryRun ? 'Run Dry-Run Preview' : 'Run Live WSO Backfill'}</span>
+              <span>
+                {scraperMode === 'reimport'
+                  ? isRunning
+                    ? 'Re-Importing Meet(s)...'
+                    : reimportExecMode === 'analyze'
+                      ? 'Run Count Analysis'
+                      : reimportExecMode === 'dry-run'
+                        ? 'Run Dry-Run Diff Preview'
+                        : 'Run Live Meet Re-Import'
+                  : isRunning
+                    ? 'Running WSO Backfill...'
+                    : dryRun
+                      ? 'Run Dry-Run Preview'
+                      : 'Run Live WSO Backfill'}
+              </span>
             </button>
 
             {isRunning && (
@@ -547,10 +962,12 @@ export function UsawWsoBackfill() {
             )}
           </div>
         </form>
+          </>
+        )}
       </div>
 
       {/* Error Banner */}
-      {errorMsg && (
+      {scraperMode !== 'audit' && errorMsg && (
         <div className="p-4 rounded-xl bg-rose-950/50 border border-rose-700/60 text-xs text-rose-200 flex items-center gap-2.5">
           <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
           <span>{errorMsg}</span>
@@ -558,12 +975,14 @@ export function UsawWsoBackfill() {
       )}
 
       {/* End-of-Run Summary Metrics */}
-      {runResult && (
+      {scraperMode !== 'audit' && runResult && (
         <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-bold text-white">
-              {runResult.success ? (
+              {runResult.success && !runResult.hasPartialErrors ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              ) : runResult.success && runResult.hasPartialErrors ? (
+                <AlertTriangle className="w-4 h-4 text-amber-400" />
               ) : (
                 <XCircle className="w-4 h-4 text-rose-400" />
               )}
@@ -571,9 +990,17 @@ export function UsawWsoBackfill() {
                 {runResult.cancelled
                   ? 'Run Cancelled'
                   : runResult.success
-                    ? runResult.dryRun
-                      ? 'Dry-Run Preview Complete'
-                      : 'Live WSO Backfill Complete'
+                    ? runResult.mode === 'reimport'
+                      ? runResult.hasPartialErrors
+                        ? 'Meet Re-Import Completed with Errors'
+                        : runResult.analyzeOnly
+                          ? 'Count Analysis Complete'
+                          : runResult.dryRun
+                            ? 'Meet Re-Import Dry-Run Complete'
+                            : 'Live Meet Re-Import Complete'
+                      : runResult.dryRun
+                        ? 'Dry-Run Preview Complete'
+                        : 'Live WSO Backfill Complete'
                     : 'Run Failed'}
               </span>
             </div>
@@ -584,7 +1011,123 @@ export function UsawWsoBackfill() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {runResult.mode === 'reimport' ? (
+            <div className="space-y-3">
+              {runResult.success && !runResult.cancelled && (
+                <div
+                  className={`p-3 rounded-xl border text-xs ${
+                    runResult.analyzeOnly || runResult.dryRun
+                      ? 'bg-sky-950/35 border-sky-700/50 text-sky-200'
+                      : 'bg-emerald-950/35 border-emerald-700/50 text-emerald-200'
+                  }`}
+                >
+                  {runResult.analyzeOnly ? (
+                    <span>
+                      Count analysis complete (no changes saved): Sport80 reported{' '}
+                      <strong>{runResult.summary?.resultsScraped ?? 0}</strong> result(s);{' '}
+                      <strong>{runResult.summary?.dryRunActionsCount ?? 0}</strong> incomplete meet(s) detected.
+                    </span>
+                  ) : runResult.dryRun ? (
+                    <span>
+                      Preview complete (no changes saved): scraped{' '}
+                      <strong>{runResult.summary?.resultsScraped ?? 0}</strong> Sport80 result(s); would import{' '}
+                      <strong>{runResult.summary?.dryRunActionsCount ?? 0}</strong> row(s).
+                    </span>
+                  ) : (
+                    <span>
+                      Re-import complete: scraped <strong>{runResult.summary?.resultsScraped ?? 0}</strong> result(s) —{' '}
+                      <strong>{runResult.summary?.inserted ?? 0}</strong> inserted,{' '}
+                      <strong>{runResult.summary?.updated ?? 0}</strong> updated,{' '}
+                      <strong>{runResult.summary?.errors ?? 0}</strong> error(s). Missing WSO metadata was backfilled and
+                      static meet/athlete shards were enqueued automatically.
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                  <div className="text-[10px] uppercase text-slate-400 font-semibold">
+                    {runResult.analyzeOnly ? 'Sport80 Count' : 'Results Scraped'}
+                  </div>
+                  <div className="text-lg font-bold text-white mt-0.5">{runResult.summary?.resultsScraped ?? '—'}</div>
+                </div>
+                {runResult.analyzeOnly || runResult.dryRun ? (
+                  <div className="p-3 rounded-xl bg-sky-950/30 border border-sky-800/50">
+                    <div className="text-[10px] uppercase text-sky-300 font-semibold">
+                      {runResult.analyzeOnly ? 'Incomplete Meets' : 'Would Import'}
+                    </div>
+                    <div className="text-lg font-bold text-sky-200 mt-0.5">
+                      {runResult.summary?.dryRunActionsCount ?? 0}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-800/50">
+                    <div className="text-[10px] uppercase text-emerald-300 font-semibold">Inserted</div>
+                    <div className="text-lg font-bold text-emerald-200 mt-0.5">{runResult.summary?.inserted ?? '—'}</div>
+                  </div>
+                )}
+                <div className="p-3 rounded-xl bg-sky-950/30 border border-sky-800/50">
+                  <div className="text-[10px] uppercase text-sky-300 font-semibold">Updated</div>
+                  <div className="text-lg font-bold text-sky-200 mt-0.5">{runResult.summary?.updated ?? '—'}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-800/50">
+                  <div className="text-[10px] uppercase text-amber-300 font-semibold">Staged for Review</div>
+                  <div className="text-lg font-bold text-amber-200 mt-0.5">{runResult.summary?.stagedForReview ?? 0}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-800/50">
+                  <div className="text-[10px] uppercase text-rose-300 font-semibold">Row Errors</div>
+                  <div className="text-lg font-bold text-rose-200 mt-0.5">{runResult.summary?.errors ?? 0}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-800/50">
+                  <div className="text-[10px] uppercase text-rose-300 font-semibold">Meets Failed</div>
+                  <div className="text-lg font-bold text-rose-200 mt-0.5">{runResult.summary?.failed ?? 0}</div>
+                </div>
+              </div>
+
+              {Array.isArray(runResult.summary?.meetIds) && runResult.summary.meetIds.length > 0 && (
+                <div className="flex items-center justify-between gap-3 flex-wrap p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-300">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-slate-400">Re-imported meet(s):</span>
+                    {runResult.summary.meetIds.map((mId) => (
+                      <Link
+                        key={mId}
+                        href={`/meet/${mId}`}
+                        target="_blank"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-950/70 hover:bg-indigo-900/70 border border-indigo-700/50 text-indigo-300 font-mono text-[11px] transition"
+                      >
+                        <span>/meet/{mId}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    ))}
+                  </div>
+                  {!runResult.dryRun && (
+                    <span className="text-[11px] text-emerald-300/90">
+                      Meet &amp; athlete shard rebuilds enqueued automatically.
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {(runResult.summary?.stagedForReview ?? 0) > 0 && (
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-950/30 border border-amber-700/50 text-xs text-amber-200">
+                  <span>
+                    {runResult.summary?.stagedForReview} identity or membership conflict
+                    {runResult.summary?.stagedForReview === 1 ? ' was' : 's were'} staged for manual review.
+                  </span>
+                  <Link
+                    href="/admin/review"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-500 text-white font-semibold shrink-0 transition"
+                  >
+                    <span>Open Review Queue</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
               <div className="text-[10px] uppercase text-slate-400 font-semibold">Processed</div>
               <div className="text-lg font-bold text-white mt-0.5">{runResult.summary?.processed ?? '—'}</div>
@@ -614,11 +1157,70 @@ export function UsawWsoBackfill() {
               </div>
             )}
           </div>
+
+          {(runResult.summary?.groupsFound !== undefined ||
+            runResult.summary?.autoMerged !== undefined ||
+            runResult.summary?.stagedForReview !== undefined ||
+            runResult.summary?.resultsReassigned !== undefined ||
+            runResult.summary?.liftersDeleted !== undefined) && (
+            <div className="space-y-3 pt-2 border-t border-slate-800/80">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {runResult.summary?.groupsFound !== undefined && (
+                  <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                    <div className="text-[10px] uppercase text-slate-400 font-semibold">Groups Found</div>
+                    <div className="text-lg font-bold text-white mt-0.5">{runResult.summary.groupsFound}</div>
+                  </div>
+                )}
+                {runResult.summary?.autoMerged !== undefined && (
+                  <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-800/50">
+                    <div className="text-[10px] uppercase text-emerald-300 font-semibold">Auto-Merged</div>
+                    <div className="text-lg font-bold text-emerald-200 mt-0.5">{runResult.summary.autoMerged}</div>
+                  </div>
+                )}
+                {runResult.summary?.stagedForReview !== undefined && (
+                  <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-800/50">
+                    <div className="text-[10px] uppercase text-amber-300 font-semibold">Staged for Review</div>
+                    <div className="text-lg font-bold text-amber-200 mt-0.5">{runResult.summary.stagedForReview}</div>
+                  </div>
+                )}
+                {runResult.summary?.resultsReassigned !== undefined && (
+                  <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                    <div className="text-[10px] uppercase text-slate-400 font-semibold">Results Reassigned</div>
+                    <div className="text-lg font-bold text-slate-200 mt-0.5">{runResult.summary.resultsReassigned}</div>
+                  </div>
+                )}
+                {runResult.summary?.liftersDeleted !== undefined && (
+                  <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                    <div className="text-[10px] uppercase text-slate-400 font-semibold">Lifters Deleted</div>
+                    <div className="text-lg font-bold text-slate-200 mt-0.5">{runResult.summary.liftersDeleted}</div>
+                  </div>
+                )}
+              </div>
+
+              {(runResult.summary?.stagedForReview ?? 0) > 0 && (
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-950/30 border border-amber-700/50 text-xs text-amber-200">
+                  <span>
+                    {runResult.summary?.stagedForReview} divergent-name or membership-conflict collision
+                    {runResult.summary?.stagedForReview === 1 ? ' was' : 's were'} staged for manual review.
+                  </span>
+                  <Link
+                    href="/admin/review"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-500 text-white font-semibold shrink-0 transition"
+                  >
+                    <span>Open Review Queue</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+            </>
+          )}
         </div>
       )}
 
       {/* Live Terminal Output */}
-      {(logs || isRunning) && (
+      {scraperMode !== 'audit' && (logs || isRunning) && (
         <div className="rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden shadow-xl">
           <div className="flex items-center justify-between px-4 py-2.5 bg-slate-900/90 border-b border-slate-800">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
@@ -640,7 +1242,7 @@ export function UsawWsoBackfill() {
             onScroll={handleLogScroll}
             className="p-4 text-[11px] leading-relaxed text-slate-200 font-mono max-h-[420px] overflow-y-auto whitespace-pre-wrap break-words"
           >
-            {logs || 'Starting unified-scraper.js --mode wso...\n'}
+            {logs || `Starting unified-scraper.js ${scraperMode === 'reimport' ? '--mode=reimport' : '--mode wso'}...\n`}
           </pre>
         </div>
       )}

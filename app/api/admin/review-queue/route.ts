@@ -306,7 +306,42 @@ export async function GET(request: Request) {
       query = query.eq('status', status);
     }
     if (search) {
-      query = query.ilike('title', `%${search}%`);
+      const safeSearch = search.replace(/[(),]/g, ' ').trim();
+      const pattern = `%${safeSearch}%`;
+      const orClauses: string[] = [
+        `title.ilike.${pattern}`,
+        `evidence->>primary_name.ilike.${pattern}`,
+        `evidence->>former_name.ilike.${pattern}`,
+        `evidence->>candidate_name.ilike.${pattern}`,
+        `evidence->>canonical_name.ilike.${pattern}`,
+        `evidence->>membership_number.ilike.${pattern}`,
+        `evidence->>athlete_name.ilike.${pattern}`,
+        `evidence->>usaw_name.ilike.${pattern}`,
+        `evidence->>iwf_name.ilike.${pattern}`,
+      ];
+
+      // Also match linked usaw_lifters by athlete_name / membership_number / IDs
+      // so both secondary and primary athletes are searchable even if omitted from title
+      const isNumericSearch = /^\d+$/.test(safeSearch);
+      const lifterOr = isNumericSearch
+        ? `athlete_name.ilike.${pattern},membership_number.eq.${safeSearch},lifter_id.eq.${safeSearch},internal_id.eq.${safeSearch}`
+        : `athlete_name.ilike.${pattern}`;
+      const { data: matchedLifters } = await supabaseAdmin
+        .from('usaw_lifters')
+        .select('lifter_id')
+        .or(lifterOr)
+        .limit(200);
+
+      if (matchedLifters && matchedLifters.length > 0) {
+        const matchedIds = matchedLifters.map((l: any) => l.lifter_id).filter(Boolean);
+        if (matchedIds.length > 0) {
+          const idList = matchedIds.join(',');
+          orClauses.push(`primary_entity_id.in.(${idList})`);
+          orClauses.push(`candidate_entity_id.in.(${idList})`);
+        }
+      }
+
+      query = query.or(orClauses.join(','));
     }
 
     if (status === 'APPROVED' || status === 'REJECTED' || status === 'RESOLVED') {
@@ -387,6 +422,16 @@ export async function GET(request: Request) {
           cleanTitle = `Data Hygiene Correction: "${healedPrimary}" → "${healedCandidate}"${healedMember ? ` (Member #${healedMember})` : ''}`;
         } else if (item.category === 'name_change_merge' && healedPrimary && healedCandidate) {
           cleanTitle = `Name Change: "${healedPrimary}" → "${healedCandidate}"${healedMember ? ` (Member #${healedMember})` : ''}`;
+        }
+        const hasDistinctSport80Collision = Boolean(
+          ev.distinct_internal_id_collision ||
+          ev.issue_type === 'membership_number_collision' ||
+          (primaryLifter?.internal_id &&
+            candidateLifter?.internal_id &&
+            String(primaryLifter.internal_id) !== String(candidateLifter.internal_id))
+        );
+        if (hasDistinctSport80Collision && cleanTitle && !cleanTitle.includes('Distinct Sport80 IDs')) {
+          cleanTitle = `${cleanTitle} — Distinct Sport80 IDs`;
         }
 
         return {
@@ -2323,6 +2368,21 @@ export async function POST(request: Request) {
       const candidateLifterId = Number(currentItem.candidate_entity_id);
 
       if (resolution === 'APPROVED' && primaryLifterId && candidateLifterId) {
+        const requestedSourceId = updatedEvidence?.source_lifter_id ? Number(updatedEvidence.source_lifter_id) : primaryLifterId;
+        const requestedTargetId = updatedEvidence?.target_lifter_id ? Number(updatedEvidence.target_lifter_id) : candidateLifterId;
+        const validPair =
+          (requestedSourceId === primaryLifterId && requestedTargetId === candidateLifterId) ||
+          (requestedSourceId === candidateLifterId && requestedTargetId === primaryLifterId);
+        if (!validPair) {
+          return NextResponse.json(
+            { success: false, error: 'Invalid source/target lifter direction for this review item.' },
+            { status: 400 }
+          );
+        }
+        const sourceLifterId = requestedSourceId;
+        const targetLifterId = requestedTargetId;
+        const isDirectionReversed = sourceLifterId === candidateLifterId;
+
         const isSelectiveUsawMove = updatedEvidence?.repair_action === 'SELECTIVE_USAW_MOVE';
         const selectedUsawResultIds: number[] = isSelectiveUsawMove && Array.isArray(updatedEvidence?.selected_result_ids)
           ? updatedEvidence.selected_result_ids.map(Number).filter((n: number) => !isNaN(n) && n > 0)
@@ -2335,36 +2395,68 @@ export async function POST(request: Request) {
           );
         }
 
-        // Archive primary lifter row in evidence before removing obsolete row
+        // Archive source lifter row in evidence before removing obsolete row, and inspect target row for internal_id preservation
         const { data: primaryLifterRow } = await supabaseAdmin
           .from('usaw_lifters')
           .select('*')
-          .eq('lifter_id', primaryLifterId)
+          .eq('lifter_id', sourceLifterId)
           .single();
+        const { data: targetLifterRow } = await supabaseAdmin
+          .from('usaw_lifters')
+          .select('lifter_id, internal_id')
+          .eq('lifter_id', targetLifterId)
+          .maybeSingle();
 
-        // 3a. Reassign selected (or all) meet results from secondary lifter to canonical candidate lifter
+        // 3a. Reassign selected (or all) meet results from source lifter to target lifter
+        // Deduplicate rows that collide on meet_results_unique_performance_key (23505) because the target lifter already holds them
         let resultsQuery = supabaseAdmin
           .from('usaw_meet_results')
-          .select('result_id')
-          .eq('lifter_id', primaryLifterId);
+          .select('*')
+          .eq('lifter_id', sourceLifterId);
         if (isSelectiveUsawMove) {
           resultsQuery = resultsQuery.in('result_id', selectedUsawResultIds);
         }
         const { data: resultsToMove } = await resultsQuery;
 
-        if (resultsToMove && resultsToMove.length > 0) {
-          const movedIds = resultsToMove.map((r: any) => r.result_id);
-          const { error: moveResErr } = await supabaseAdmin
-            .from('usaw_meet_results')
-            .update({ lifter_id: candidateLifterId })
-            .eq('lifter_id', primaryLifterId)
-            .in('result_id', movedIds);
+        const movedResultIds: number[] = [];
+        const deletedDuplicateResults: any[] = [];
 
-          if (moveResErr) {
-            return NextResponse.json(
-              { success: false, error: `Failed to reassign usaw_meet_results: ${moveResErr.message}` },
-              { status: 500 }
-            );
+        if (resultsToMove && resultsToMove.length > 0) {
+          for (const row of resultsToMove) {
+            const { error: moveResErr } = await supabaseAdmin
+              .from('usaw_meet_results')
+              .update({ lifter_id: targetLifterId })
+              .eq('lifter_id', sourceLifterId)
+              .eq('result_id', row.result_id);
+
+            if (moveResErr) {
+              const isUniqueCollision =
+                moveResErr.code === '23505' ||
+                /duplicate key|unique constraint/i.test(moveResErr.message || '');
+
+              if (isUniqueCollision) {
+                const { error: delDupErr } = await supabaseAdmin
+                  .from('usaw_meet_results')
+                  .delete()
+                  .eq('lifter_id', sourceLifterId)
+                  .eq('result_id', row.result_id);
+
+                if (delDupErr) {
+                  return NextResponse.json(
+                    { success: false, error: `Failed to deduplicate colliding usaw_meet_results #${row.result_id}: ${delDupErr.message}` },
+                    { status: 500 }
+                  );
+                }
+                deletedDuplicateResults.push(row);
+              } else {
+                return NextResponse.json(
+                  { success: false, error: `Failed to reassign usaw_meet_results #${row.result_id}: ${moveResErr.message}` },
+                  { status: 500 }
+                );
+              }
+            } else {
+              movedResultIds.push(row.result_id);
+            }
           }
         }
 
@@ -2373,17 +2465,17 @@ export async function POST(request: Request) {
           const { count: remainingCount } = await supabaseAdmin
             .from('usaw_meet_results')
             .select('result_id', { count: 'exact', head: true })
-            .eq('lifter_id', primaryLifterId);
+            .eq('lifter_id', sourceLifterId);
           shouldDeletePrimaryLifter = (remainingCount ?? 0) === 0;
         }
 
-        // 3b. Migrate athlete_aliases from primaryLifterId to candidateLifterId (avoiding duplicate links)
+        // 3b. Migrate athlete_aliases from sourceLifterId to targetLifterId (avoiding duplicate links)
         const movedAliasIds: number[] = [];
         const { data: primaryAliases, error: aliasFetchErr } = shouldDeletePrimaryLifter
           ? await supabaseAdmin
               .from('athlete_aliases')
               .select('id, iwf_db_lifter_id, owlcms_lifter_id')
-              .eq('usaw_lifter_id', primaryLifterId)
+              .eq('usaw_lifter_id', sourceLifterId)
           : { data: [], error: null };
 
         if (aliasFetchErr) {
@@ -2397,7 +2489,7 @@ export async function POST(request: Request) {
           const { data: candidateAliases } = await supabaseAdmin
             .from('athlete_aliases')
             .select('id, iwf_db_lifter_id, owlcms_lifter_id')
-            .eq('usaw_lifter_id', candidateLifterId);
+            .eq('usaw_lifter_id', targetLifterId);
 
           for (const alias of primaryAliases) {
             const isDuplicateOnCandidate = (candidateAliases || []).some(
@@ -2420,7 +2512,7 @@ export async function POST(request: Request) {
             } else {
               const { error: updAliasErr } = await supabaseAdmin
                 .from('athlete_aliases')
-                .update({ usaw_lifter_id: candidateLifterId, updated_at: new Date().toISOString() })
+                .update({ usaw_lifter_id: targetLifterId, updated_at: new Date().toISOString() })
                 .eq('id', alias.id);
               if (updAliasErr) {
                 return NextResponse.json(
@@ -2433,18 +2525,30 @@ export async function POST(request: Request) {
           }
         }
 
-        // 3c. Delete obsolete secondary lifter row only when no results remain on it
+        // 3c. Delete obsolete source lifter row only when no results remain on it
         if (shouldDeletePrimaryLifter) {
           const { error: deleteLifterErr } = await supabaseAdmin
             .from('usaw_lifters')
             .delete()
-            .eq('lifter_id', primaryLifterId);
+            .eq('lifter_id', sourceLifterId);
 
           if (deleteLifterErr) {
             return NextResponse.json(
-              { success: false, error: `Failed to delete obsolete usaw_lifters #${primaryLifterId}: ${deleteLifterErr.message}` },
+              { success: false, error: `Failed to delete obsolete usaw_lifters #${sourceLifterId}: ${deleteLifterErr.message}` },
               { status: 500 }
             );
+          }
+        }
+
+        // 3d. Preserve verified Sport80 internal_id if deleted source row had one and surviving target row lacked it
+        let transferredInternalId: number | null = null;
+        if (shouldDeletePrimaryLifter && primaryLifterRow?.internal_id && !targetLifterRow?.internal_id) {
+          const { error: transferIdErr } = await supabaseAdmin
+            .from('usaw_lifters')
+            .update({ internal_id: primaryLifterRow.internal_id })
+            .eq('lifter_id', targetLifterId);
+          if (!transferIdErr) {
+            transferredInternalId = primaryLifterRow.internal_id;
           }
         }
 
@@ -2479,7 +2583,12 @@ export async function POST(request: Request) {
 
         finalEvidence.merge_backup = {
           primary_lifter: shouldDeletePrimaryLifter ? primaryLifterRow : null,
-          moved_result_ids: (resultsToMove || []).map((r: any) => r.result_id),
+          source_lifter_id: sourceLifterId,
+          target_lifter_id: targetLifterId,
+          direction_reversed: isDirectionReversed,
+          transferred_internal_id: transferredInternalId,
+          moved_result_ids: movedResultIds,
+          deleted_duplicate_results: deletedDuplicateResults,
           moved_alias_ids: movedAliasIds,
           kept_secondary_lifter: !shouldDeletePrimaryLifter,
           executed_at: new Date().toISOString()
@@ -2501,16 +2610,28 @@ export async function POST(request: Request) {
           return NextResponse.json({ success: false, error: updateError.message }, { status: 500 });
         }
 
+        const dedupSuffix = deletedDuplicateResults.length > 0
+          ? ` (${deletedDuplicateResults.length} duplicate result${deletedDuplicateResults.length === 1 ? '' : 's'} deduplicated${shouldDeletePrimaryLifter ? '; empty secondary lifter deleted' : ''})`
+          : '';
         const successMessage = currentItem.category === 'duplicate_profile'
-          ? 'Duplicate profile consolidated and athlete shard refreshed.'
+          ? `Duplicate profile consolidated in database${dedupSuffix}.`
           : currentItem.category === 'data_hygiene_typo'
-            ? 'Data hygiene typo sanitized and athlete shard refreshed.'
-            : 'Name change merged and athlete shard refreshed.';
+            ? `Data hygiene typo sanitized in database${dedupSuffix}.`
+            : `Name change merged in database${dedupSuffix}.`;
 
         return NextResponse.json({ success: true, message: successMessage });
       } else if (resolution === 'PENDING' && currentItem.evidence?.merge_backup) {
-        // Rollback: restore original primary lifter and reassign meet results back
+        // Rollback: restore original source lifter, reassign moved meet results back, and restore deduplicated results
         const backup = currentItem.evidence.merge_backup;
+        const rollbackSourceId = Number(backup.source_lifter_id || primaryLifterId);
+        const rollbackTargetId = Number(backup.target_lifter_id || candidateLifterId);
+        if (backup.transferred_internal_id && rollbackTargetId) {
+          await supabaseAdmin
+            .from('usaw_lifters')
+            .update({ internal_id: null })
+            .eq('lifter_id', rollbackTargetId)
+            .eq('internal_id', backup.transferred_internal_id);
+        }
         if (backup.primary_lifter) {
           await supabaseAdmin
             .from('usaw_lifters')
@@ -2519,13 +2640,18 @@ export async function POST(request: Request) {
         if (backup.moved_result_ids && backup.moved_result_ids.length > 0) {
           await supabaseAdmin
             .from('usaw_meet_results')
-            .update({ lifter_id: primaryLifterId })
+            .update({ lifter_id: rollbackSourceId })
             .in('result_id', backup.moved_result_ids);
+        }
+        if (Array.isArray(backup.deleted_duplicate_results) && backup.deleted_duplicate_results.length > 0) {
+          await supabaseAdmin
+            .from('usaw_meet_results')
+            .upsert(backup.deleted_duplicate_results);
         }
         if (backup.moved_alias_ids && backup.moved_alias_ids.length > 0) {
           await supabaseAdmin
             .from('athlete_aliases')
-            .update({ usaw_lifter_id: primaryLifterId, updated_at: new Date().toISOString() })
+            .update({ usaw_lifter_id: rollbackSourceId, updated_at: new Date().toISOString() })
             .in('id', backup.moved_alias_ids);
         }
 
