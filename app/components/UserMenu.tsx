@@ -1,9 +1,12 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
+import Link from 'next/link'
 import { useAuth } from './AuthProvider'
 import { queryWithTimeout } from '@/lib/supabase-utils'
 import { checkSupabaseHealth } from '@/lib/supabase-health'
+import { canViewMyReports } from '@/lib/reporting/access'
+import { ROLES } from '@/lib/roles'
 
 interface UserMenuProps {
   onLoginClick?: () => void
@@ -133,7 +136,25 @@ export function UserMenu({ onLoginClick, showOnlyWhenLoggedIn = false }: UserMen
             )}
           </div>
 
-          <div className="p-2">
+          <div className="p-2 space-y-1">
+            {canViewMyReports(user) && (
+              <Link
+                href="/tickets"
+                onClick={() => setIsOpen(false)}
+                className="block w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded transition-colors"
+              >
+                My Reports &amp; Tickets
+              </Link>
+            )}
+            {user.role === ROLES.ADMIN && (
+              <Link
+                href="/admin/review?tab=issue_tickets"
+                onClick={() => setIsOpen(false)}
+                className="block w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded transition-colors"
+              >
+                Admin Issue Tickets
+              </Link>
+            )}
             {logoutError && (
               <div className="mb-2 p-2 bg-red-50 border border-red-200 rounded text-xs text-red-700">
                 {logoutError}

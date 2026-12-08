@@ -124,21 +124,21 @@ export function getSourceColor(source: DataSource): {
 } {
   if (source === 'OWLCMS') {
     return {
-      bg: 'bg-amber-100 dark:bg-amber-950',
-      text: 'text-amber-800 dark:text-amber-200',
-      border: 'border-amber-300 dark:border-amber-700'
+      bg: 'bg-amber-100',
+      text: 'text-amber-800',
+      border: 'border-amber-300'
     }
   }
   return source === 'USAW'
     ? {
-        bg: 'bg-blue-100 dark:bg-blue-950',
-        text: 'text-blue-800 dark:text-blue-200',
-        border: 'border-blue-300 dark:border-blue-700'
+        bg: 'bg-blue-100',
+        text: 'text-blue-800',
+        border: 'border-blue-300'
       }
     : {
-        bg: 'bg-green-100 dark:bg-green-950',
-        text: 'text-green-800 dark:text-green-200',
-        border: 'border-green-300 dark:border-green-700'
+        bg: 'bg-green-100',
+        text: 'text-green-800',
+        border: 'border-green-300'
       }
 }
 

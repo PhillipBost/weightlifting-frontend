@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { User, MapPin, Dumbbell, ExternalLink, Globe, History } from 'lucide-react';
 import { CANONICAL_COUNTRY_NAMES } from '@/types/federation';
+import { FlaggableTarget } from '@/app/components/reporting/FlaggableTarget';
 
 interface AthleteHeaderProps {
   athlete: any;
@@ -23,6 +24,8 @@ interface AthleteHeaderProps {
   setShowOwlcmsResults?: (show: boolean) => void;
   showUsawResults?: boolean;
   setShowUsawResults?: (show: boolean) => void;
+  pageDataSource?: string;
+  pageEntityId?: string;
 }
 
 export function AthleteHeader({
@@ -42,7 +45,9 @@ export function AthleteHeader({
   showOwlcmsResults = false,
   setShowOwlcmsResults,
   showUsawResults = false,
-  setShowUsawResults
+  setShowUsawResults,
+  pageDataSource = 'usaw',
+  pageEntityId = '',
 }: AthleteHeaderProps) {
   const representedCountries = React.useMemo(() => {
     const codes = new Set<string>();
@@ -127,8 +132,26 @@ export function AthleteHeader({
           <div className="bg-app-tertiary rounded-full p-4 flex-shrink-0">
             <User className="h-12 w-12 text-app-secondary" />
           </div>
-          <div className="flex flex-col">
-            <h1 className="text-3xl font-bold text-app-primary mb-2">{athlete.displayName}</h1>
+          <div className="flex flex-col flex-1 min-w-0">
+            <FlaggableTarget
+              target={{
+                key: `athlete_name:${pageDataSource}:${pageEntityId}`,
+                target_data_source: pageDataSource,
+                target_entity_type: 'athlete_name',
+                target_entity_id: pageEntityId || null,
+                label: `Athlete Name: ${athlete.displayName}`,
+                sub_label: 'Name spelling, formatting, or identity',
+                target_snapshot: {
+                  athlete_name: athlete.displayName,
+                  membership_number: athlete.membership_number ?? null,
+                  birth_year: birthYear ?? null,
+                  gender: athlete.gender ?? null,
+                },
+                issue_category: 'name_spelling',
+              }}
+            >
+              <h1 className="text-3xl font-bold text-app-primary mb-2">{athlete.displayName}</h1>
+            </FlaggableTarget>
             {athlete.historical_names && athlete.historical_names.length > 0 ? (
               <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium mb-2">
                 <History className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
@@ -170,7 +193,27 @@ export function AthleteHeader({
                 </span>
               </div>
             ) : null}
-            <div className="flex flex-col gap-1 text-sm text-app-secondary">
+            <FlaggableTarget
+              target={{
+                key: `athlete_metadata:${pageDataSource}:${pageEntityId}`,
+                target_data_source: pageDataSource,
+                target_entity_type: 'athlete_metadata',
+                target_entity_id: pageEntityId || null,
+                label: `Profile Metadata: ${athlete.displayName}`,
+                sub_label: 'Birth year, gender, affiliation, or membership details',
+                target_snapshot: {
+                  athlete_name: athlete.displayName,
+                  membership_number: athlete.membership_number ?? null,
+                  birth_year: birthYear ?? null,
+                  gender: athlete.gender ?? null,
+                  club: recentInfo.club || athlete.club_name || null,
+                  wso: recentInfo.wso || null,
+                  country: athlete.nation || representedCountries.join(', ') || null,
+                },
+                issue_category: 'other',
+              }}
+            >
+              <div className="flex flex-col gap-1 text-sm text-app-secondary">
               {(forceOwlcmsMode || forceIwfMode || athlete.membership_number || athlete.gender) && (
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   {forceOwlcmsMode ? (
@@ -288,7 +331,8 @@ export function AthleteHeader({
                   <span>Total Participations: {results.length}</span>
                 </div>
               </div>
-            </div>
+              </div>
+            </FlaggableTarget>
           </div>
         </div>
 

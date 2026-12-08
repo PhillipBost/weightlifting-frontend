@@ -726,10 +726,10 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                                     <td className="px-2 py-1 whitespace-nowrap">
                                                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border uppercase tracking-wider ${
                                                             meet.federation === 'OWLCMS'
-                                                                ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800'
+                                                                ? 'bg-amber-100 text-amber-800 border-amber-200'
                                                                 : meet.federation === 'IWF'
-                                                                    ? 'bg-green-100 dark:bg-green-950 text-green-800 dark:text-green-200 border-green-200 dark:border-green-800'
-                                                                    : 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-800'
+                                                                    ? 'bg-green-100 text-green-800 border-green-200'
+                                                                    : 'bg-blue-100 text-blue-800 border-blue-200'
                                                             }`}>
                                                             {meet.federation}
                                                         </span>

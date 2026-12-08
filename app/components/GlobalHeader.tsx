@@ -9,6 +9,7 @@ import { ThemeSwitcher } from "./ThemeSwitcher";
 import { UserMenu } from "./UserMenu";
 import { UnifiedSearch } from "./UnifiedSearch";
 import { LoginModal } from "./LoginModal";
+import { ReportingToggleButton } from "./reporting/ReportingToggleButton";
 import { recordInAppRoute, navigateBackOrHome } from "../lib/navigation";
 
 interface GlobalHeaderProps {
@@ -103,8 +104,9 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
             )}
           </div>
 
-          {/* Right: Search + Theme + User Menu */}
+          {/* Right: Issue Reporting + Search + Theme + User Menu */}
           <div className="flex items-center gap-2">
+            <ReportingToggleButton className="shrink-0" />
             <div className="w-40 sm:w-64">
               <UnifiedSearch variant="header" placeholder="Search..." />
             </div>

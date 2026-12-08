@@ -5,6 +5,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { AuthProvider } from "./components/AuthProvider";
 import { GlobalHeader } from "./components/GlobalHeader";
+import { ReportingModeProvider } from "./components/reporting/ReportingModeProvider";
 
 export const metadata: Metadata = {
   title: {
@@ -42,10 +43,12 @@ export default function RootLayout({
       <body className="min-h-screen bg-app-primary text-app-secondary">
         <AuthProvider>
           <ThemeProvider>
-            {/* Global header for all non-Home pages, matching /meet */}
-            <GlobalHeader />
-            {children}
-            <Analytics />
+            <ReportingModeProvider>
+              {/* Global header for all non-Home pages, matching /meet */}
+              <GlobalHeader />
+              {children}
+              <Analytics />
+            </ReportingModeProvider>
           </ThemeProvider>
         </AuthProvider>
       </body>

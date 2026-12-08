@@ -12,6 +12,15 @@ import { ROLES } from '../../../lib/roles';
 import { navigateBackOrHome } from '../../lib/navigation';
 import { GamxMeetColumnTooltip, GamxMeetHeading } from '../../components/GamxMeetTooltips';
 import { useMeetClubLocations } from '../../hooks/useMeetClubLocations';
+import { useRegisterReportingPage } from '../../components/reporting/ReportingModeProvider';
+import {
+  FlaggableTarget,
+  FlaggableRowPill,
+  useFlaggableRowProps,
+} from '../../components/reporting/FlaggableTarget';
+import { useMeetAnnotations } from '../../hooks/usePublicAnnotations';
+import { PublicAnnotationBanner } from '../../components/reporting/PublicAnnotationBanner';
+import { PublicAnnotationBadge } from '../../components/reporting/PublicAnnotationBadge';
 import dynamic from 'next/dynamic';
 
 const MeetHubSpokeMap = dynamic(() => import('../../components/MeetHubSpokeMap'), { ssr: false });
@@ -98,6 +107,7 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
   const supabase = createClient();
   const [meet, setMeet] = useState<Meet | null>(null);
   const [results, setResults] = useState<MeetResult[]>([]);
+  const { isReportingMode, getRowProps } = useFlaggableRowProps();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resolvedParams, setResolvedParams] = useState<{ id: string } | null>(null);
@@ -112,6 +122,21 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
       document.title = `${meet.meet_name} | USAW | OWLanalytics`;
     }
   }, [meet]);
+
+  const { pageBanners, resultBadges } = useMeetAnnotations('usaw', resolvedParams?.id ?? null);
+
+  useRegisterReportingPage(
+    meet && resolvedParams?.id
+      ? {
+          page_data_source: 'usaw',
+          page_entity_type: 'meet',
+          page_entity_id: resolvedParams.id,
+          page_url: `/meet/${resolvedParams.id}`,
+          page_title: meet.meet_name,
+          official_url: meet.URL ?? null,
+        }
+      : null
+  );
   /* Updated to match new section titles */
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set(["Men's Results by Division", "Women's Results by Division"]));
   // Weight class cards, All Ages rows, and subcategory rows are collapsed by default.
@@ -894,40 +919,59 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Meet Header */}
         <div className="card-primary mb-8">
-          <div className="flex items-start justify-between mb-6">
-            <div>
-              <h1 className="text-3xl font-bold text-app-primary mb-2">
-                {meet.meet_name}
-              </h1>
-              <div className="flex flex-wrap gap-4 text-sm text-app-secondary">
-                <div className="flex items-center space-x-2">
-                  <Calendar className="h-4 w-4" />
-                  <span>{new Date(meet.date).toLocaleDateString('en-US', {
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric'
-                  })}</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <MapPin className="h-4 w-4" />
-                  <span>{meet.location}</span>
-                </div>
-                {meet.elevation && (
+          <div className="flex items-start justify-between mb-6 gap-4 flex-wrap">
+            <FlaggableTarget
+              target={{
+                key: `meet_metadata:usaw:${resolvedParams?.id || ''}`,
+                target_data_source: 'usaw',
+                target_entity_type: 'meet_metadata',
+                target_entity_id: resolvedParams?.id || null,
+                label: `Meet Details: ${meet.meet_name}`,
+                sub_label: `${meet.date} • ${meet.location}`,
+                target_snapshot: {
+                  meet_id: resolvedParams?.id || null,
+                  meet_name: meet.meet_name,
+                  date: meet.date,
+                  location: meet.location,
+                  level: meet.level,
+                },
+                issue_category: 'incorrect_result_data',
+              }}
+            >
+              <div>
+                <h1 className="text-3xl font-bold text-app-primary mb-2">
+                  {meet.meet_name}
+                </h1>
+                <div className="flex flex-wrap gap-4 text-sm text-app-secondary">
                   <div className="flex items-center space-x-2">
-                    <Mountain className="h-4 w-4" />
-                    <span>{meet.elevation.toLocaleString()}m elevation</span>
+                    <Calendar className="h-4 w-4" />
+                    <span>{new Date(meet.date).toLocaleDateString('en-US', {
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric'
+                    })}</span>
                   </div>
-                )}
-                <div className="flex items-center space-x-2">
-                  <Trophy className="h-4 w-4" />
-                  <span>{meet.level}</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Users className="h-4 w-4" />
-                  <span>{results.length} Athletes</span>
+                  <div className="flex items-center space-x-2">
+                    <MapPin className="h-4 w-4" />
+                    <span>{meet.location}</span>
+                  </div>
+                  {meet.elevation && (
+                    <div className="flex items-center space-x-2">
+                      <Mountain className="h-4 w-4" />
+                      <span>{meet.elevation.toLocaleString()}m elevation</span>
+                    </div>
+                  )}
+                  <div className="flex items-center space-x-2">
+                    <Trophy className="h-4 w-4" />
+                    <span>{meet.level}</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <Users className="h-4 w-4" />
+                    <span>{results.length} Athletes</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            </FlaggableTarget>
 
             {/* External Link & Admin Re-Import Shortcut */}
             {(meet.URL || (user?.role === ROLES.ADMIN && resolvedParams?.id)) && (
@@ -957,6 +1001,7 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
             )}
           </div>
         </div>
+        <PublicAnnotationBanner banners={pageBanners} className="mb-8" />
         {/* Hub and Spoke Map */}
         {meet.latitude && meet.longitude && (
           <div className="card-primary mb-8">
@@ -1170,14 +1215,55 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                             const membershipNumber = Array.isArray(r.lifters)
                               ? r.lifters[0]?.membership_number
                               : r.lifters?.membership_number;
+                            const rowBadges = resultBadges[`usaw:${r.result_id}`];
+                            const flagProps = getRowProps({
+                              key: `result:usaw:${r.result_id}`,
+                              target_data_source: 'usaw',
+                              target_entity_type: 'competition_result',
+                              target_entity_id: String(r.result_id),
+                              label: `${r.lifter_name} — ${r.weight_class || r.age_category || 'Overall'}`,
+                              sub_label: [
+                                r.best_snatch ? `Sn ${r.best_snatch}kg` : null,
+                                r.best_cj ? `CJ ${r.best_cj}kg` : null,
+                                r.total ? `Total ${r.total}kg` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' • '),
+                              target_snapshot: {
+                                meet_id: resolvedParams?.id || null,
+                                meet_name: meet.meet_name,
+                                date: meet.date,
+                                lifter_id: r.lifter_id,
+                                lifter_name: r.lifter_name,
+                                membership_number: membershipNumber ?? null,
+                                weight_class: r.weight_class,
+                                age_category: r.age_category,
+                                body_weight_kg: r.body_weight_kg,
+                                best_snatch: r.best_snatch,
+                                best_cj: r.best_cj,
+                                total: r.total,
+                              },
+                              issue_category: 'incorrect_result_data',
+                            });
                             return (
-                              <tr key={r.result_id} className="border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group" style={{ borderTopColor: 'var(--border-secondary)' }}>
+                              <tr
+                                key={r.result_id}
+                                onClickCapture={flagProps.onClickCapture}
+                                className={`border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group ${flagProps.rowClassName}`}
+                                style={{ borderTopColor: 'var(--border-secondary)' }}
+                              >
                                 <td className="px-2 py-2 text-sm font-semibold">{r.displayRank}</td>
-                                <td className="px-2 py-2 text-sm max-w-[200px] truncate" title={r.lifter_name}>
-                                  <Link href={getAthleteUrl(r)} className="text-accent-primary hover:text-accent-primary-hover hover:underline flex items-center space-x-1">
-                                    <span>{r.lifter_name}</span>
-                                    <ExternalLink className="h-3 w-3" />
-                                  </Link>
+                                <td className="px-2 py-2 text-sm max-w-[240px]" title={r.lifter_name}>
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <Link href={getAthleteUrl(r)} className="text-accent-primary hover:text-accent-primary-hover hover:underline flex items-center space-x-1 min-w-0">
+                                      <span className="truncate">{r.lifter_name}</span>
+                                      <ExternalLink className="h-3 w-3 shrink-0" />
+                                    </Link>
+                                    <PublicAnnotationBadge annotations={rowBadges} />
+                                    {isReportingMode && (
+                                      <FlaggableRowPill selected={flagProps.isSelected} />
+                                    )}
+                                  </div>
                                   <div className="text-xs text-app-muted">
                                     {r.competition_age && `Age ${r.competition_age}`}
                                     {membershipNumber && r.competition_age && ' • '}
@@ -1314,8 +1400,43 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                         <tbody>
                           {sortedData.map((r, idx) => {
                             const membershipNumber = Array.isArray(r.lifters) ? r.lifters[0]?.membership_number : r.lifters?.membership_number;
+                            const rowBadges = resultBadges[`usaw:${r.result_id}`];
+                            const flagProps = getRowProps({
+                              key: `result:usaw:${r.result_id}`,
+                              target_data_source: 'usaw',
+                              target_entity_type: 'competition_result',
+                              target_entity_id: String(r.result_id),
+                              label: `${r.lifter_name} — ${r.weight_class || r.age_category || 'Overall'}`,
+                              sub_label: [
+                                r.best_snatch ? `Sn ${r.best_snatch}kg` : null,
+                                r.best_cj ? `CJ ${r.best_cj}kg` : null,
+                                r.total ? `Total ${r.total}kg` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' • '),
+                              target_snapshot: {
+                                meet_id: resolvedParams?.id || null,
+                                meet_name: meet.meet_name,
+                                date: meet.date,
+                                lifter_id: r.lifter_id,
+                                lifter_name: r.lifter_name,
+                                membership_number: membershipNumber ?? null,
+                                weight_class: r.weight_class,
+                                age_category: r.age_category,
+                                body_weight_kg: r.body_weight_kg,
+                                best_snatch: r.best_snatch,
+                                best_cj: r.best_cj,
+                                total: r.total,
+                              },
+                              issue_category: 'incorrect_result_data',
+                            });
                             return (
-                              <tr key={`gamx-${idx}`} className="border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group" style={{ borderTopColor: 'var(--border-secondary)' }}>
+                              <tr
+                                key={`gamx-${r.result_id}-${idx}`}
+                                onClickCapture={flagProps.onClickCapture}
+                                className={`border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group ${flagProps.rowClassName}`}
+                                style={{ borderTopColor: 'var(--border-secondary)' }}
+                              >
                                 <td className="px-1 py-1.5 whitespace-nowrap text-sm font-medium text-app-primary">
                                   <div className="flex items-center gap-1">
                                     <span>{((r as any)[gamxSortConfig.key] || 0) > 0 ? (idx + 1) : '-'}</span>
@@ -1324,11 +1445,17 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                                     {idx === 2 && ((r as any)[gamxSortConfig.key] || 0) > 0 && <Medal className="h-4 w-4" style={{ color: '#CD7F32' }} />}
                                   </div>
                                 </td>
-                                <td className="px-1 py-1.5 max-w-[160px] truncate" title={r.lifter_name}>
-                                  <Link href={getAthleteUrl(r)} className="text-accent-primary hover:text-accent-primary-hover hover:underline flex items-center space-x-1">
-                                    <span className="font-medium text-sm truncate">{r.lifter_name}</span>
-                                    <ExternalLink className="h-3 w-3 shrink-0" />
-                                  </Link>
+                                <td className="px-1 py-1.5 max-w-[200px]" title={r.lifter_name}>
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <Link href={getAthleteUrl(r)} className="text-accent-primary hover:text-accent-primary-hover hover:underline flex items-center space-x-1 min-w-0">
+                                      <span className="font-medium text-sm truncate">{r.lifter_name}</span>
+                                      <ExternalLink className="h-3 w-3 shrink-0" />
+                                    </Link>
+                                    <PublicAnnotationBadge annotations={rowBadges} />
+                                    {isReportingMode && (
+                                      <FlaggableRowPill selected={flagProps.isSelected} />
+                                    )}
+                                  </div>
                                   <div className="text-xs text-app-muted">
                                     {r.competition_age && `Age ${r.competition_age}`}
                                     {membershipNumber && r.competition_age && ' • '}
@@ -1490,8 +1617,43 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                     // Use the index in the CURRENT sorted view for display rank
                     const displayPlace = index + 1;
                     const membershipNumber = Array.isArray(result.lifters) ? result.lifters[0]?.membership_number : result.lifters?.membership_number;
+                    const rowBadges = resultBadges[`usaw:${result.result_id}`];
+                    const flagProps = getRowProps({
+                      key: `result:usaw:${result.result_id}`,
+                      target_data_source: 'usaw',
+                      target_entity_type: 'competition_result',
+                      target_entity_id: String(result.result_id),
+                      label: `${result.lifter_name} — ${result.weight_class || divKey}`,
+                      sub_label: [
+                        result.best_snatch ? `Sn ${result.best_snatch}kg` : null,
+                        result.best_cj ? `CJ ${result.best_cj}kg` : null,
+                        result.total ? `Total ${result.total}kg` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' • '),
+                      target_snapshot: {
+                        meet_id: resolvedParams?.id || null,
+                        meet_name: meet.meet_name,
+                        date: meet.date,
+                        lifter_id: result.lifter_id,
+                        lifter_name: result.lifter_name,
+                        membership_number: membershipNumber ?? null,
+                        weight_class: result.weight_class,
+                        age_category: result.age_category,
+                        body_weight_kg: result.body_weight_kg,
+                        best_snatch: result.best_snatch,
+                        best_cj: result.best_cj,
+                        total: result.total,
+                      },
+                      issue_category: 'incorrect_result_data',
+                    });
                     return (
-                      <tr key={result.result_id} className="border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group" style={{ borderTopColor: 'var(--border-secondary)' }}>
+                      <tr
+                        key={result.result_id}
+                        onClickCapture={flagProps.onClickCapture}
+                        className={`border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group ${flagProps.rowClassName}`}
+                        style={{ borderTopColor: 'var(--border-secondary)' }}
+                      >
                         <td className="px-2 py-1 whitespace-nowrap text-sm font-medium text-app-primary">
                           <div className="flex items-center gap-1">
                             <span>{displayPlace}</span>
@@ -1501,10 +1663,16 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                           </div>
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap">
-                          <Link href={getAthleteUrl(result)} className="flex items-center space-x-1 text-accent-primary group-hover:text-accent-primary-hover transition-colors hover:underline">
-                            <span className="font-medium text-sm">{result.lifter_name}</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </Link>
+                          <div className="flex items-center gap-1.5">
+                            <Link href={getAthleteUrl(result)} className="flex items-center space-x-1 text-accent-primary group-hover:text-accent-primary-hover transition-colors hover:underline">
+                              <span className="font-medium text-sm">{result.lifter_name}</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </Link>
+                            <PublicAnnotationBadge annotations={rowBadges} />
+                            {isReportingMode && (
+                              <FlaggableRowPill selected={flagProps.isSelected} />
+                            )}
+                          </div>
                           <div className="text-xs text-app-muted">
                             {result.competition_age && `Age ${result.competition_age}`}
                             {membershipNumber && result.competition_age && ' \u2022 '}

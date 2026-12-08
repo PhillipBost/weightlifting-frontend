@@ -30,14 +30,16 @@ export default function AdminPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [pendingMeetsCount, setPendingMeetsCount] = useState<number>(0);
   const [pendingReviewCount, setPendingReviewCount] = useState<number>(0);
+  const [openTicketsCount, setOpenTicketsCount] = useState<number>(0);
   const [lastIwfImport, setLastIwfImport] = useState<{ timestamp: string; scope: string } | null>(null);
 
   const fetchPendingCount = async () => {
     try {
-      const [pendingRes, revRes, iwfRunsRes] = await Promise.all([
+      const [pendingRes, revRes, iwfRunsRes, ticketsRes] = await Promise.all([
         fetch('/api/owlcms/pending-count'),
         fetch('/api/admin/review-queue?limit=1'),
         fetch('/api/admin/iwf-runs?limit=10'),
+        fetch('/api/admin/tickets?counts_only=true'),
       ]);
 
       const data = await pendingRes.json();
@@ -48,6 +50,13 @@ export default function AdminPage() {
       const revData = await revRes.json();
       if (revData && typeof revData.counts?.total === 'number') {
         setPendingReviewCount(revData.counts.total);
+      }
+
+      if (ticketsRes.ok) {
+        const tData = await ticketsRes.json();
+        if (tData?.success && typeof tData.counts?.active_total === 'number') {
+          setOpenTicketsCount(tData.counts.active_total);
+        }
       }
 
       if (iwfRunsRes.ok) {
@@ -256,6 +265,11 @@ export default function AdminPage() {
                       {pendingMeetsCount > 0 && (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 border border-amber-400/30 text-amber-300">
                           {pendingMeetsCount} Quarantined
+                        </span>
+                      )}
+                      {openTicketsCount > 0 && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                          {openTicketsCount} {openTicketsCount === 1 ? 'Open Ticket' : 'Open Tickets'}
                         </span>
                       )}
                     </div>

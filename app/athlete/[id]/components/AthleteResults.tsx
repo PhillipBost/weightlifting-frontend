@@ -7,6 +7,13 @@ import Papa from 'papaparse';
 import { MetricTooltip } from '../../../components/MetricTooltip';
 import { GAMX_DEFINITIONS, GAMX_METHODOLOGY } from '@/lib/utils/gamxDefinitions';
 import { Q_SCORE_DEFINITIONS } from '@/lib/utils/qScoreDefinitions';
+import {
+  useFlaggableRowProps,
+  FlaggableRowPill,
+} from '@/app/components/reporting/FlaggableTarget';
+import { PublicAnnotationBadge } from '@/app/components/reporting/PublicAnnotationBadge';
+import { normalizeDataSource } from '@/lib/reporting/sources';
+import type { PublicRecordAnnotation } from '@/lib/reporting/types';
 
 const getBestQScore = (result: any) => {
   const qYouth = result.q_youth || 0;
@@ -222,6 +229,8 @@ interface AthleteResultsProps {
   showAllColumns: boolean;
   setShowAllColumns: (show: boolean) => void;
   isMixedResults: boolean;
+  pageDataSource?: string;
+  resultBadges?: Record<string, PublicRecordAnnotation[]>;
 }
 
 export function AthleteResults({
@@ -235,9 +244,12 @@ export function AthleteResults({
   handleSort,
   showAllColumns,
   setShowAllColumns,
-  isMixedResults
+  isMixedResults,
+  pageDataSource = 'usaw',
+  resultBadges = {},
 }: AthleteResultsProps) {
   const resultsTableRef = useRef<HTMLDivElement>(null);
+  const { isReportingMode, getRowProps } = useFlaggableRowProps();
 
   if (!athlete) return null;
 
@@ -603,26 +615,74 @@ export function AthleteResults({
                   {displayResults.map((result, index) => {
                     const bestQScore = getBestQScore(result);
                     const bestGamx = getBestGamx(result);
+                    const rowSource = normalizeDataSource(result._source || pageDataSource);
+                    const canonicalResultId = String(result.result_id ?? result.db_result_id ?? result.id ?? '');
+                    const canonicalMeetId =
+                      rowSource === 'iwf'
+                        ? String(result.iwf_meet_id || result.meet_id || '')
+                        : String(result.meet_id || '');
+                    const rowBadges = canonicalResultId
+                      ? resultBadges[`${rowSource}:${canonicalResultId}`]
+                      : undefined;
+                    const flagProps = getRowProps({
+                      key: `result:${rowSource}:${canonicalResultId || result.key}`,
+                      target_data_source: rowSource,
+                      target_entity_type: 'competition_result',
+                      target_entity_id: canonicalResultId || null,
+                      label: `${result.meet_name || 'Competition Result'} (${result.date ? new Date(result.date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : 'Unknown Date'})`,
+                      sub_label: [
+                        result.weight_class ? `${result.weight_class}` : null,
+                        result.best_snatch ? `Sn ${result.best_snatch}kg` : null,
+                        result.best_cj ? `CJ ${result.best_cj}kg` : null,
+                        result.total ? `Total ${result.total}kg` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' • '),
+                      target_snapshot: {
+                        athlete_name: athlete.displayName || athlete.athlete_name,
+                        meet_name: result.meet_name ?? null,
+                        meet_id: canonicalMeetId || null,
+                        date: result.date ?? null,
+                        age_category: result.age_category ?? null,
+                        weight_class: result.weight_class ?? null,
+                        body_weight_kg: result.body_weight_kg ?? null,
+                        snatch_lift_1: result.snatch_lift_1 ?? null,
+                        snatch_lift_2: result.snatch_lift_2 ?? null,
+                        snatch_lift_3: result.snatch_lift_3 ?? null,
+                        best_snatch: result.best_snatch ?? null,
+                        cj_lift_1: result.cj_lift_1 ?? null,
+                        cj_lift_2: result.cj_lift_2 ?? null,
+                        cj_lift_3: result.cj_lift_3 ?? null,
+                        best_cj: result.best_cj ?? null,
+                        total: result.total ?? null,
+                      },
+                      issue_category: 'incorrect_result_data',
+                    });
 
                     return (
-                      <tr key={result.key} className="border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors" style={{ borderTopColor: 'var(--border-secondary)' }}>
+                      <tr
+                        key={result.key}
+                        onClickCapture={flagProps.onClickCapture}
+                        className={`border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors ${flagProps.rowClassName}`}
+                        style={{ borderTopColor: 'var(--border-secondary)' }}
+                      >
                         {showAllColumns ? (
                           <>
                             <td className="px-2 py-1 whitespace-nowrap text-xs">{new Date(result.date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</td>
                             <td className="px-2 py-1 max-w-xs text-xs">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 {isMixedResults && (result._source === 'OWLCMS' || result._source === 'owlcms') && (
-                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800">
+                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-amber-100 text-amber-800 border-amber-200">
                                     OWLCMS
                                   </span>
                                 )}
                                 {isMixedResults && result._source === 'IWF' && (
-                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-green-100 dark:bg-green-950 text-green-800 dark:text-green-200 border-green-200 dark:border-green-800">
+                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-green-100 text-green-800 border-green-200">
                                     IWF
                                   </span>
                                 )}
                                 {isMixedResults && result._source === 'USAW' && (
-                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-800">
+                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-blue-100 text-blue-800 border-blue-200">
                                     USAW
                                   </span>
                                 )}
@@ -639,6 +699,10 @@ export function AthleteResults({
                                 >
                                   {result.meet_name}
                                 </Link>
+                                <PublicAnnotationBadge annotations={rowBadges} />
+                                {isReportingMode && (
+                                  <FlaggableRowPill selected={flagProps.isSelected} />
+                                )}
                                 {(result.session_descriptor || result.session_name) && (
                                   <div
                                     className="text-[10px] text-app-muted truncate"
@@ -683,17 +747,17 @@ export function AthleteResults({
                             <td className="px-2 py-1 max-w-xs text-xs">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 {isMixedResults && (result._source === 'OWLCMS' || result._source === 'owlcms') && (
-                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800">
+                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-amber-100 text-amber-800 border-amber-200">
                                     OWLCMS
                                   </span>
                                 )}
                                 {isMixedResults && result._source === 'IWF' && (
-                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-green-100 dark:bg-green-950 text-green-800 dark:text-green-200 border-green-200 dark:border-green-800">
+                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-green-100 text-green-800 border-green-200">
                                     IWF
                                   </span>
                                 )}
                                 {isMixedResults && result._source === 'USAW' && (
-                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-800">
+                                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-blue-100 text-blue-800 border-blue-200">
                                     USAW
                                   </span>
                                 )}
@@ -710,6 +774,10 @@ export function AthleteResults({
                                 >
                                   {result.meet_name}
                                 </Link>
+                                <PublicAnnotationBadge annotations={rowBadges} />
+                                {isReportingMode && (
+                                  <FlaggableRowPill selected={flagProps.isSelected} />
+                                )}
                                 {(result.session_descriptor || result.session_name) && (
                                   <div
                                     className="text-[10px] text-app-muted truncate"

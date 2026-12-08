@@ -3117,10 +3117,10 @@ function RankingsContent() {
                         {visibleColumns.resource && (
                           <td className="px-2 py-1 whitespace-nowrap text-xs">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${athlete.federation === 'iwf'
-                              ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
+                              ? 'bg-blue-100 text-blue-800'
                               : athlete.federation === 'owlcms'
-                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200'
-                                : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-red-100 text-red-800'
                               }`}>
                               {athlete.federation === 'iwf' ? 'IWF' : athlete.federation === 'owlcms' ? 'OWLCMS' : 'USAW'}
                             </span>

@@ -2,29 +2,40 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Shield, Users, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Shield, Users, ShieldAlert, Flag } from 'lucide-react';
 import { AuthGuard } from '../../components/AuthGuard';
 import { ROLES } from '../../../lib/roles';
 import { AthleteReviewQueue } from '../../components/owlcms/AthleteReviewQueue';
 import { QuarantineReviewQueue } from '../../components/owlcms/QuarantineReviewQueue';
+import { IssueTicketsQueue } from '../../components/reporting/IssueTicketsQueue';
 
 export default function AdminReviewSuitePage() {
-  const [activeTab, setActiveTab] = useState<'athlete_review' | 'meet_review'>('athlete_review');
+  const [activeTab, setActiveTab] = useState<'athlete_review' | 'meet_review' | 'issue_tickets'>('athlete_review');
   const [athleteReviewCount, setAthleteReviewCount] = useState<number>(0);
   const [meetReviewCount, setMeetReviewCount] = useState<number>(0);
+  const [issueTicketsCount, setIssueTicketsCount] = useState<number>(0);
 
   const fetchCounts = async () => {
     try {
-      const reviewRes = await fetch('/api/admin/review-queue?limit=1');
+      const [reviewRes, meetRes, ticketsRes] = await Promise.all([
+        fetch('/api/admin/review-queue?limit=1'),
+        fetch('/api/owlcms/pending-count'),
+        fetch('/api/admin/tickets?counts_only=true'),
+      ]);
+
       const reviewData = await reviewRes.json();
       if (reviewData.success && typeof reviewData.counts?.total === 'number') {
         setAthleteReviewCount(reviewData.counts.total);
       }
 
-      const meetRes = await fetch('/api/owlcms/pending-count');
       const meetData = await meetRes.json();
       if (meetData.success && typeof meetData.count === 'number') {
         setMeetReviewCount(meetData.count);
+      }
+
+      const ticketsData = await ticketsRes.json();
+      if (ticketsData.success && typeof ticketsData.counts?.active_total === 'number') {
+        setIssueTicketsCount(ticketsData.counts.active_total);
       }
     } catch {
       // Ignore background counter errors
@@ -37,6 +48,8 @@ export default function AdminReviewSuitePage() {
       const tab = params.get('tab');
       if (tab === 'meet_review' || tab === 'meets') {
         setActiveTab('meet_review');
+      } else if (tab === 'issue_tickets' || tab === 'tickets') {
+        setActiveTab('issue_tickets');
       } else if (tab === 'athlete_review' || tab === 'athletes') {
         setActiveTab('athlete_review');
       }
@@ -116,6 +129,24 @@ export default function AdminReviewSuitePage() {
                     </span>
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('issue_tickets')}
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    activeTab === 'issue_tickets'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                  }`}
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>User Issue Tickets</span>
+                  {issueTicketsCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-300 text-emerald-950">
+                      {issueTicketsCount}
+                    </span>
+                  )}
+                </button>
               </div>
             </div>
           </div>
@@ -129,6 +160,11 @@ export default function AdminReviewSuitePage() {
             <div className={activeTab === 'meet_review' ? 'block' : 'hidden'}>
               <QuarantineReviewQueue
                 onCountChange={(newCount) => setMeetReviewCount(newCount)}
+              />
+            </div>
+            <div className={activeTab === 'issue_tickets' ? 'block' : 'hidden'}>
+              <IssueTicketsQueue
+                onCountChange={(newCount) => setIssueTicketsCount(newCount)}
               />
             </div>
           </div>

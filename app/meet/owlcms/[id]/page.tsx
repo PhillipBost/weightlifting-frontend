@@ -23,6 +23,15 @@ import {
 import { CANONICAL_COUNTRY_NAMES, formatDefinedTeam } from '../../../../types/federation';
 import { ThemeSwitcher } from '../../../components/ThemeSwitcher';
 import { GamxMeetColumnTooltip, GamxMeetHeading } from '../../../components/GamxMeetTooltips';
+import { useRegisterReportingPage } from '../../../components/reporting/ReportingModeProvider';
+import {
+  FlaggableTarget,
+  FlaggableRowPill,
+  useFlaggableRowProps,
+} from '../../../components/reporting/FlaggableTarget';
+import { useMeetAnnotations } from '../../../hooks/usePublicAnnotations';
+import { PublicAnnotationBanner } from '../../../components/reporting/PublicAnnotationBanner';
+import { PublicAnnotationBadge } from '../../../components/reporting/PublicAnnotationBadge';
 
 const MeetHubSpokeMap = dynamic(() => import('../../../components/MeetHubSpokeMap'), { ssr: false });
 import {
@@ -350,6 +359,24 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
       document.title = `${meet.meet_name} | owlcms | OWLanalytics`;
     }
   }, [meet]);
+
+  const { isReportingMode, getRowProps } = useFlaggableRowProps();
+  const { pageBanners, resultBadges } = useMeetAnnotations(
+    'owlcms',
+    meet?.meet_id ? String(meet.meet_id) : null
+  );
+
+  useRegisterReportingPage(
+    meet
+      ? {
+          page_data_source: 'owlcms',
+          page_entity_type: 'meet',
+          page_entity_id: String(meet.meet_id),
+          page_url: `/meet/owlcms/${meet.meet_id}`,
+          page_title: meet.meet_name,
+        }
+      : null
+  );
 
   // Precompute Chronological Session Numbers and Metadata (Combination of Option B & C)
   const sessionMetaMap = useMemo(() => {
@@ -1134,10 +1161,41 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                   {sortedData.map((r, idx) => {
                     const Flag = getCountryFlagComponent(r.country_code || meet?.country);
                     const displayRank = idx + 1;
+                    const rowBadges = resultBadges[`owlcms:${r.result_id}`];
+                    const flagProps = getRowProps({
+                      key: `result:owlcms:${r.result_id}`,
+                      target_data_source: 'owlcms',
+                      target_entity_type: 'competition_result',
+                      target_entity_id: String(r.result_id),
+                      label: `${r.athlete_name} — ${r.parsedWeightClass || r.category}`,
+                      sub_label: [
+                        r.parsedDivision || null,
+                        r.best_snatch ? `Sn ${r.best_snatch}kg` : null,
+                        r.best_cj ? `CJ ${r.best_cj}kg` : null,
+                        r.total ? `Total ${r.total}kg` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' • '),
+                      target_snapshot: {
+                        meet_id: String(r.meet_id || meet?.meet_id || ''),
+                        meet_name: meet?.meet_name ?? null,
+                        date: meet?.start_date ?? null,
+                        lifter_id: r.lifter_id,
+                        athlete_name: r.athlete_name,
+                        weight_class: r.parsedWeightClass || r.category,
+                        division: r.parsedDivision || null,
+                        body_weight_kg: r.body_weight_kg,
+                        best_snatch: r.best_snatch,
+                        best_cj: r.best_cj,
+                        total: r.total,
+                      },
+                      issue_category: 'incorrect_result_data',
+                    });
                     return (
                       <tr
                         key={r.result_id}
-                        className="border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group"
+                        onClickCapture={flagProps.onClickCapture}
+                        className={`border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group ${flagProps.rowClassName}`}
                         style={{ borderTopColor: 'var(--border-secondary)' }}
                       >
                         <td className="px-2 py-2 text-sm font-semibold">
@@ -1148,14 +1206,20 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                             {displayRank === 3 && <Medal className="h-4 w-4" style={{ color: '#CD7F32' }} />}
                           </div>
                         </td>
-                        <td className="px-2 py-2 text-sm max-w-[200px] truncate" title={r.athlete_name}>
-                          <Link
-                            href={getAthleteUrl(r)}
-                            className="text-accent-primary hover:text-accent-primary-hover hover:underline flex items-center space-x-1"
-                          >
-                            <span>{r.athlete_name}</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </Link>
+                        <td className="px-2 py-2 text-sm max-w-[240px]" title={r.athlete_name}>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Link
+                              href={getAthleteUrl(r)}
+                              className="text-accent-primary hover:text-accent-primary-hover hover:underline flex items-center space-x-1 min-w-0"
+                            >
+                              <span className="truncate">{r.athlete_name}</span>
+                              <ExternalLink className="h-3 w-3 shrink-0" />
+                            </Link>
+                            <PublicAnnotationBadge annotations={rowBadges} />
+                            {isReportingMode && (
+                              <FlaggableRowPill selected={flagProps.isSelected} />
+                            )}
+                          </div>
                           {getSessionDescriptor(r.session_name) && (
                             <div className="text-[11px] text-app-muted truncate" title={`Platform Competition Session: ${getSessionDescriptor(r.session_name)}`}>
                               {getSessionDescriptor(r.session_name)}
@@ -1421,10 +1485,41 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
             const raw = result.raw_payload || {};
             const entryTot = raw.entryTotal || raw.qualifyingTotal;
             const hasMultipleParts = (result.participations?.length || 0) > 1;
+            const rowBadges = resultBadges[`owlcms:${result.result_id}`];
+            const flagProps = getRowProps({
+              key: `result:owlcms:${result.result_id}`,
+              target_data_source: 'owlcms',
+              target_entity_type: 'competition_result',
+              target_entity_id: String(result.result_id),
+              label: `${result.athlete_name} — ${entry.weightClass || result.category}`,
+              sub_label: [
+                entry.divisionLabel || result.parsedDivision || null,
+                result.best_snatch ? `Sn ${result.best_snatch}kg` : null,
+                result.best_cj ? `CJ ${result.best_cj}kg` : null,
+                result.total ? `Total ${result.total}kg` : null,
+              ]
+                .filter(Boolean)
+                .join(' • '),
+              target_snapshot: {
+                meet_id: String(result.meet_id || meet?.meet_id || ''),
+                meet_name: meet?.meet_name ?? null,
+                date: meet?.start_date ?? null,
+                lifter_id: result.lifter_id,
+                athlete_name: result.athlete_name,
+                weight_class: entry.weightClass || result.category,
+                division: entry.divisionLabel || result.parsedDivision || null,
+                body_weight_kg: result.body_weight_kg,
+                best_snatch: result.best_snatch,
+                best_cj: result.best_cj,
+                total: result.total,
+              },
+              issue_category: 'incorrect_result_data',
+            });
 
             return (
               <React.Fragment key={entry.id}>
                 <tr
+                  onClickCapture={flagProps.onClickCapture}
                   className={`border-t first:border-t-0 transition-colors group cursor-pointer ${
                     entry.totalRank === null && groupBySession ? 'opacity-60 hover:opacity-100 ' : ''
                   }${isExpanded ? 'border-l-4 border-accent-primary ' : ''
@@ -1432,7 +1527,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                     index % 2 === 1
                       ? 'dark:bg-gray-600/15 bg-gray-400/10 hover:bg-app-hover'
                       : 'hover:bg-app-hover'
-                  }`}
+                  } ${flagProps.rowClassName}`}
                   style={{ borderTopColor: 'var(--border-secondary)' }}
                   onClick={() => viewMode === 'owlcms' && toggleAthleteExpand(result.lifter_id)}
                 >
@@ -1454,6 +1549,10 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                         <span className="font-medium text-sm">{result.athlete_name}</span>
                         <ExternalLink className="h-3 w-3" />
                       </Link>
+                      <PublicAnnotationBadge annotations={rowBadges} />
+                      {isReportingMode && (
+                        <FlaggableRowPill selected={flagProps.isSelected} />
+                      )}
                       {groupBySession && entry.divisionLabel && (
                         <span
                           className="px-1.5 py-0.5 bg-accent-secondary/20 text-accent-secondary rounded text-[10px] font-semibold"
@@ -2132,40 +2231,59 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
         {/* Meet Header Card */}
         <div className="card-primary mb-6">
           <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="px-2 py-0.5 rounded bg-accent-primary/20 text-accent-primary text-xs font-semibold uppercase tracking-wider">
-                  owlcms Meet
-                </span>
-              </div>
-              <h1 className="text-3xl font-bold text-app-primary mb-2">{meet.meet_name}</h1>
-              <div className="flex flex-wrap gap-4 text-sm text-app-secondary">
-                {meet.start_date && (
+            <FlaggableTarget
+              target={{
+                key: `meet_metadata:owlcms:${meet.meet_id}`,
+                target_data_source: 'owlcms',
+                target_entity_type: 'meet_metadata',
+                target_entity_id: String(meet.meet_id),
+                label: `Meet Details: ${meet.meet_name}`,
+                sub_label: `${meet.start_date || 'Date TBD'} • ${locationStr}`,
+                target_snapshot: {
+                  meet_id: String(meet.meet_id),
+                  meet_name: meet.meet_name,
+                  start_date: meet.start_date,
+                  location: locationStr,
+                  federation: federationName,
+                },
+                issue_category: 'incorrect_result_data',
+              }}
+            >
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="px-2 py-0.5 rounded bg-accent-primary/20 text-accent-primary text-xs font-semibold uppercase tracking-wider">
+                    owlcms Meet
+                  </span>
+                </div>
+                <h1 className="text-3xl font-bold text-app-primary mb-2">{meet.meet_name}</h1>
+                <div className="flex flex-wrap gap-4 text-sm text-app-secondary">
+                  {meet.start_date && (
+                    <div className="flex items-center space-x-2">
+                      <Calendar className="h-4 w-4" />
+                      <span>
+                        {new Date(meet.start_date).toLocaleDateString('en-US', {
+                          year: 'numeric',
+                          month: 'long',
+                          day: 'numeric'
+                        })}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center space-x-2">
-                    <Calendar className="h-4 w-4" />
-                    <span>
-                      {new Date(meet.start_date).toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric'
-                      })}
-                    </span>
+                    <MapPin className="h-4 w-4" />
+                    <span>{locationStr}</span>
                   </div>
-                )}
-                <div className="flex items-center space-x-2">
-                  <MapPin className="h-4 w-4" />
-                  <span>{locationStr}</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Trophy className="h-4 w-4" />
-                  <span>{federationName}</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Users className="h-4 w-4" />
-                  <span>{results.length} Athletes ({participationEntries.length} Categories)</span>
+                  <div className="flex items-center space-x-2">
+                    <Trophy className="h-4 w-4" />
+                    <span>{federationName}</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <Users className="h-4 w-4" />
+                    <span>{results.length} Athletes ({participationEntries.length} Categories)</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            </FlaggableTarget>
 
             {/* View Mode Segmented Switch */}
             <div className="flex items-center p-1 bg-app-surface/90 border border-app-primary rounded-xl self-start">
@@ -2194,6 +2312,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
             </div>
           </div>
         </div>
+        <PublicAnnotationBanner banners={pageBanners} className="mb-6" />
 
         {/* Hub and Spoke Map */}
         {meet.latitude && meet.longitude && (
@@ -2459,10 +2578,41 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                             {sortedGamx.map((r, idx) => {
                               const Flag = getCountryFlagComponent(r.country_code || meet?.country);
                               const hasScore = ((r as any)[gamxSortConfig.key] || 0) > 0;
+                              const rowBadges = resultBadges[`owlcms:${r.result_id}`];
+                              const flagProps = getRowProps({
+                                key: `result:owlcms:${r.result_id}`,
+                                target_data_source: 'owlcms',
+                                target_entity_type: 'competition_result',
+                                target_entity_id: String(r.result_id),
+                                label: `${r.athlete_name} — ${r.parsedWeightClass || r.category}`,
+                                sub_label: [
+                                  r.parsedDivision || null,
+                                  r.best_snatch ? `Sn ${r.best_snatch}kg` : null,
+                                  r.best_cj ? `CJ ${r.best_cj}kg` : null,
+                                  r.total ? `Total ${r.total}kg` : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' • '),
+                                target_snapshot: {
+                                  meet_id: String(r.meet_id || meet?.meet_id || ''),
+                                  meet_name: meet?.meet_name ?? null,
+                                  date: meet?.start_date ?? null,
+                                  lifter_id: r.lifter_id,
+                                  athlete_name: r.athlete_name,
+                                  weight_class: r.parsedWeightClass || r.category,
+                                  division: r.parsedDivision || null,
+                                  body_weight_kg: r.body_weight_kg,
+                                  best_snatch: r.best_snatch,
+                                  best_cj: r.best_cj,
+                                  total: r.total,
+                                },
+                                issue_category: 'incorrect_result_data',
+                              });
                               return (
                                 <tr
-                                  key={`gamx-${idx}`}
-                                  className="border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group"
+                                  key={`gamx-${r.result_id}-${idx}`}
+                                  onClickCapture={flagProps.onClickCapture}
+                                  className={`border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group ${flagProps.rowClassName}`}
                                   style={{ borderTopColor: 'var(--border-secondary)' }}
                                 >
                                   <td className="px-1 py-1.5 whitespace-nowrap text-sm font-medium text-app-primary">
@@ -2473,14 +2623,20 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                                       {idx === 2 && hasScore && <Medal className="h-4 w-4" style={{ color: '#CD7F32' }} />}
                                     </div>
                                   </td>
-                                  <td className="px-1 py-1.5 max-w-[160px] truncate" title={r.athlete_name}>
-                                    <Link
-                                      href={getAthleteUrl(r)}
-                                      className="text-accent-primary hover:text-accent-primary-hover hover:underline flex items-center space-x-1"
-                                    >
-                                      <span className="font-medium text-sm truncate">{r.athlete_name}</span>
-                                      <ExternalLink className="h-3 w-3 shrink-0" />
-                                    </Link>
+                                  <td className="px-1 py-1.5 max-w-[200px]" title={r.athlete_name}>
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <Link
+                                        href={getAthleteUrl(r)}
+                                        className="text-accent-primary hover:text-accent-primary-hover hover:underline flex items-center space-x-1 min-w-0"
+                                      >
+                                        <span className="font-medium text-sm truncate">{r.athlete_name}</span>
+                                        <ExternalLink className="h-3 w-3 shrink-0" />
+                                      </Link>
+                                      <PublicAnnotationBadge annotations={rowBadges} />
+                                      {isReportingMode && (
+                                        <FlaggableRowPill selected={flagProps.isSelected} />
+                                      )}
+                                    </div>
                                     {getSessionDescriptor(r.session_name) && (
                                       <div className="text-[11px] text-app-muted truncate" title={`Platform Competition Session: ${getSessionDescriptor(r.session_name)}`}>
                                         {getSessionDescriptor(r.session_name)}

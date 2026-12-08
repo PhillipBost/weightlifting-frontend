@@ -681,7 +681,7 @@ export function UnifiedSearch({ placeholder, variant = 'hero' }: UnifiedSearchPr
             {/* Search Bar Container */}
             <div className={`
                 flex flex-wrap items-center gap-2 isolate
-                ${isHeader ? 'p-1.5 rounded-lg border-app-primary dark:border-white/30 bg-search-popup dark:backdrop-blur-[var(--blur-search-header)] backdrop-blur-[var(--blur-search-header)]' : 'p-2 rounded-2xl border-app-primary bg-search-popup shadow-2xl dark:backdrop-blur-[var(--blur-search-main)] backdrop-blur-[var(--blur-search-main)]'}
+                ${isHeader ? 'p-1.5 rounded-lg border-app-primary bg-search-popup dark:backdrop-blur-[var(--blur-search-header)] backdrop-blur-[var(--blur-search-header)]' : 'p-2 rounded-2xl border-app-primary bg-search-popup shadow-2xl dark:backdrop-blur-[var(--blur-search-main)] backdrop-blur-[var(--blur-search-main)]'}
                 border 
                 transition-all duration-300
                 focus-within:ring-2 focus-within:ring-blue-500/50
@@ -772,13 +772,13 @@ export function UnifiedSearch({ placeholder, variant = 'hero' }: UnifiedSearchPr
                                                             }}
                                                             className="block w-full text-left px-4 py-2 hover:bg-app-hover flex items-center gap-3 transition-colors group cursor-pointer"
                                                         >
-                                                            <div className="p-2 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 group-hover:bg-purple-500/20 transition-colors shrink-0">
+                                                            <div className="p-2 rounded-lg bg-purple-500/10 text-purple-600 group-hover:bg-purple-500/20 transition-colors shrink-0">
                                                                 {item.icon}
                                                             </div>
                                                             <div className="flex-1 min-w-0">
                                                                 <div className="text-sm font-medium text-app-primary flex items-center gap-2 group-hover:text-purple-500 transition-colors">
                                                                     <span className="truncate">{item.label}</span>
-                                                                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200 border-purple-200 dark:border-purple-800 shrink-0">
+                                                                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-purple-100 text-purple-800 border-purple-200 shrink-0">
                                                                         Federation
                                                                     </span>
                                                                 </div>
@@ -848,10 +848,10 @@ export function UnifiedSearch({ placeholder, variant = 'hero' }: UnifiedSearchPr
                                                                 <span className="truncate">{item.label}</span>
                                                                 {item.data?.source && (
                                                                     <span className={item.data.source === 'USAW'
-                                                                        ? "text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-800 shrink-0"
+                                                                        ? "text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-blue-100 text-blue-800 border-blue-200 shrink-0"
                                                                         : item.data.source === 'OWLCMS'
-                                                                        ? "text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800 shrink-0"
-                                                                        : "text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-green-100 dark:bg-green-950 text-green-800 dark:text-green-200 border-green-200 dark:border-green-800 shrink-0"
+                                                                        ? "text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-amber-100 text-amber-800 border-amber-200 shrink-0"
+                                                                        : "text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-green-100 text-green-800 border-green-200 shrink-0"
                                                                     }>
                                                                         {item.data.source}
                                                                     </span>

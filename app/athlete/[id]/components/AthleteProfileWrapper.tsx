@@ -14,6 +14,10 @@ import { HeaderSkeleton, BestsSkeleton, ChartsSkeleton, ResultsSkeleton } from '
 import { DisambiguationUI } from './DisambiguationUI';
 import { ROLES } from '@/lib/roles';
 import { AthleteAchievementsData } from './types';
+import { useRegisterReportingPage } from '@/app/components/reporting/ReportingModeProvider';
+import { useAthleteAnnotations } from '@/app/hooks/usePublicAnnotations';
+import { PublicAnnotationBanner } from '@/app/components/reporting/PublicAnnotationBanner';
+import { normalizeDataSource } from '@/lib/reporting/sources';
 
 const fetcher = async (url: string) => {
   const res = await fetch(url);
@@ -415,6 +419,74 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
     };
   }, [currentPage, results, sortConfig]);
 
+  // --- ISSUE REPORTING CONTEXT & PUBLIC RECORD ANNOTATIONS ---
+  const pageDataSource = isOwlcmsMode ? 'owlcms' : forceIwfMode ? 'iwf' : 'usaw';
+  const canonicalPageEntityId = useMemo(() => {
+    if (isOwlcmsMode) return String(id).replace(/^owlcms-/i, '');
+    if (forceIwfMode) return String(id).replace(/^iwf-/i, '');
+    return String(athlete?.membership_number || athleteData?.lifter_id || id);
+  }, [isOwlcmsMode, forceIwfMode, id, athlete?.membership_number, athleteData?.lifter_id]);
+
+  const reportingPageContext = useMemo(() => {
+    if (!athlete) return null;
+    const pageUrl = isOwlcmsMode
+      ? `/athlete/owlcms/${canonicalPageEntityId}`
+      : forceIwfMode
+        ? `/athlete/iwf/${canonicalPageEntityId}`
+        : `/athlete/${id}`;
+    return {
+      page_data_source: pageDataSource,
+      page_entity_type: 'athlete' as const,
+      page_entity_id: canonicalPageEntityId,
+      page_url: pageUrl,
+      page_title: athlete.displayName || athlete.athlete_name || `Athlete ${canonicalPageEntityId}`,
+    };
+  }, [athlete, isOwlcmsMode, forceIwfMode, canonicalPageEntityId, pageDataSource, id]);
+
+  useRegisterReportingPage(reportingPageContext);
+
+  const annotationPageEntities = useMemo(() => {
+    if (!athlete) return [];
+    const list: Array<{ data_source: string; entity_type: 'athlete'; entity_id: string }> = [
+      { data_source: pageDataSource, entity_type: 'athlete', entity_id: canonicalPageEntityId },
+    ];
+    if (athleteData?.lifter_id) {
+      list.push({ data_source: 'usaw', entity_type: 'athlete', entity_id: String(athleteData.lifter_id) });
+    }
+    if (athlete.membership_number) {
+      list.push({ data_source: 'usaw', entity_type: 'athlete', entity_id: String(athlete.membership_number) });
+    }
+    if (athlete.linked_iwf_id) {
+      list.push({ data_source: 'iwf', entity_type: 'athlete', entity_id: String(athlete.linked_iwf_id) });
+    }
+    if (athlete.linked_owlcms_id) {
+      list.push({ data_source: 'owlcms', entity_type: 'athlete', entity_id: String(athlete.linked_owlcms_id) });
+    }
+    return list;
+  }, [athlete, athleteData?.lifter_id, pageDataSource, canonicalPageEntityId]);
+
+  const annotationResultEntities = useMemo(() => {
+    if (!results.length) return [];
+    const grouped = new Map<string, string[]>();
+    for (const r of results) {
+      const ds = normalizeDataSource(r._source || pageDataSource);
+      const rid = r.result_id ?? r.db_result_id ?? r.id;
+      if (rid === null || rid === undefined || String(rid).trim() === '') continue;
+      const arr = grouped.get(ds) || [];
+      arr.push(String(rid));
+      grouped.set(ds, arr);
+    }
+    return Array.from(grouped.entries()).map(([data_source, entity_ids]) => ({
+      data_source,
+      entity_ids,
+    }));
+  }, [results, pageDataSource]);
+
+  const { pageBanners, resultBadges } = useAthleteAnnotations(
+    annotationPageEntities,
+    annotationResultEntities
+  );
+
   // 1. DISAMBIGUATION PATH: Catch multiple matches immediately
   if (athleteData?.isAmbiguous) {
     return <DisambiguationUI name={id.replace(/-/g, ' ')} candidates={athleteData.candidates} />;
@@ -468,7 +540,10 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
                 setShowOwlcmsResults={setShowOwlcmsResults}
                 showUsawResults={showUsawResults}
                 setShowUsawResults={setShowUsawResults}
+                pageDataSource={pageDataSource}
+                pageEntityId={canonicalPageEntityId}
               />
+              <PublicAnnotationBanner banners={pageBanners} />
               <AthleteBests personalBests={personalBests} />
             </>
           ) : (
@@ -535,6 +610,8 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
               showAllColumns={showAllColumns}
               setShowAllColumns={setShowAllColumns}
               isMixedResults={(new Set(results.map((r: any) => (r._source || '').toUpperCase()))).size > 1 || (forceIwfMode ? !showIwfResults : showIwfResults) || showOwlcmsResults}
+              pageDataSource={pageDataSource}
+              resultBadges={resultBadges}
             />
             <AthleteAchievements 
               achievements={athlete.achievements} 
