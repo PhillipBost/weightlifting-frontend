@@ -23,6 +23,9 @@ import {
 } from 'lucide-react';
 import {
   pollAdminScriptRun,
+  cancelAdminScriptRun,
+  isCancellableAdminScriptRunStatus,
+  getAdminScriptRunStatusBadgeClass,
   AdminScriptRunRecord,
 } from '@/lib/admin/pollAdminScriptRun';
 
@@ -122,10 +125,12 @@ export function UsawMeetAudit() {
   const [onlyMismatches, setOnlyMismatches] = useState<boolean>(true);
 
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [isCancelling, setIsCancelling] = useState<boolean>(false);
   const [activeRun, setActiveRun] = useState<AdminScriptRunRecord | null>(null);
   const [logs, setLogs] = useState<string>('');
   const [showLogs, setShowLogs] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [cancelledMsg, setCancelledMsg] = useState<string | null>(null);
   const [summary, setSummary] = useState<MeetDiffSummary | null>(null);
   const [expandedMeets, setExpandedMeets] = useState<Record<number, boolean>>({});
   const [copiedLogs, setCopiedLogs] = useState<boolean>(false);
@@ -157,10 +162,20 @@ export function UsawMeetAudit() {
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   };
 
-  const handleStop = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
+  const handleCancelRun = async () => {
+    if (!activeRun || isCancelling || !isCancellableAdminScriptRunStatus(activeRun.status)) return;
+    setIsCancelling(true);
+    setErrorMsg(null);
+    try {
+      const updated = await cancelAdminScriptRun(activeRun.id);
+      setActiveRun(updated);
+      if (updated.status === 'CANCEL_REQUESTED') {
+        setLogs((prev) => `${prev}\n[Cancellation requested for Run #${updated.id}. Waiting for worker to terminate process...]\n`);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || `Failed to cancel Run #${activeRun.id}.`);
+    } finally {
+      setIsCancelling(false);
     }
   };
 
@@ -217,6 +232,9 @@ export function UsawMeetAudit() {
       if (finalRun.status === 'FAILED') {
         throw new Error(finalRun.error_message || `Staging job #${finalRun.id} failed.`);
       }
+      if (finalRun.status === 'CANCELLED') {
+        throw new Error(finalRun.error_message || `Staging job #${finalRun.id} was cancelled.`);
+      }
 
       const stageSummary: MeetDiffSummary | null = (finalRun.summary_json as MeetDiffSummary) || null;
       const updatedMeet = Array.isArray(stageSummary?.meets)
@@ -262,10 +280,12 @@ export function UsawMeetAudit() {
     abortControllerRef.current = controller;
     stickToBottomRef.current = true;
     setIsRunning(true);
+    setIsCancelling(false);
     setActiveRun(null);
     setLogs('');
     setShowLogs(true);
     setErrorMsg(null);
+    setCancelledMsg(null);
     setSummary(null);
     setExpandedMeets({});
 
@@ -309,6 +329,8 @@ export function UsawMeetAudit() {
           setActiveRun(run);
           if (run.console_logs) {
             setLogs(`${commandHeader}${run.console_logs}`);
+          } else if (run.status === 'CANCEL_REQUESTED') {
+            setLogs(`${commandHeader}[Cancellation requested for Run #${run.id}. Waiting for worker to terminate process...]\n`);
           } else if (run.status === 'RUNNING') {
             setLogs(`${commandHeader}[Run #${run.id} claimed by worker daemon. Streaming output...]\n`);
           }
@@ -336,16 +358,16 @@ export function UsawMeetAudit() {
         setErrorMsg(
           finalRun.error_message || `audit-meet-differentials.js exited with code ${finalRun.exit_code ?? 1}.`
         );
+      } else if (finalRun.status === 'CANCELLED') {
+        setCancelledMsg(finalRun.error_message || `Run #${finalRun.id} cancelled by admin.`);
       }
     } catch (err: any) {
-      if (err?.name === 'AbortError') {
-        setLogs((prev) => `${prev}\n[STOPPED POLLING — background worker job continues until completion]\n`);
-        setErrorMsg('Stopped polling. Note: the queued worker job will finish in the background.');
-      } else {
+      if (err?.name !== 'AbortError') {
         setErrorMsg(err?.message || 'Failed to start Meet Differential Audit.');
       }
     } finally {
       abortControllerRef.current = null;
+      setIsCancelling(false);
       setIsRunning(false);
     }
   };
@@ -582,27 +604,42 @@ export function UsawMeetAudit() {
             {isRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
             <span>
               {isRunning
-                ? activeRun?.status === 'QUEUED'
-                  ? `Queued (Run #${activeRun.id})...`
-                  : activeRun
-                    ? `Running (Run #${activeRun.id})...`
-                    : 'Enqueueing Audit...'
+                ? activeRun?.status === 'CANCEL_REQUESTED'
+                  ? `Cancelling (Run #${activeRun.id})...`
+                  : activeRun?.status === 'QUEUED'
+                    ? `Queued (Run #${activeRun.id})...`
+                    : activeRun
+                      ? `Running (Run #${activeRun.id})...`
+                      : 'Enqueueing Audit...'
                 : 'Run Meet Differential Audit'}
             </span>
           </button>
 
-          {isRunning && (
+          {isRunning && activeRun && (isCancellableAdminScriptRunStatus(activeRun.status) || activeRun.status === 'CANCEL_REQUESTED') && (
             <button
               type="button"
-              onClick={handleStop}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition cursor-pointer"
+              onClick={handleCancelRun}
+              disabled={isCancelling || activeRun.status === 'CANCEL_REQUESTED'}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Square className="w-3.5 h-3.5" />
-              <span>Stop Polling</span>
+              {isCancelling || activeRun.status === 'CANCEL_REQUESTED' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Square className="w-3.5 h-3.5" />
+              )}
+              <span>{isCancelling || activeRun.status === 'CANCEL_REQUESTED' ? 'Cancelling...' : 'Cancel Run'}</span>
             </button>
           )}
         </div>
       </form>
+
+      {/* Cancelled Banner */}
+      {cancelledMsg && (
+        <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-700 text-xs text-slate-300 flex items-center gap-2.5">
+          <Square className="w-4 h-4 text-slate-400 shrink-0" />
+          <span>{cancelledMsg}</span>
+        </div>
+      )}
 
       {/* Error Banner */}
       {errorMsg && (
@@ -1034,15 +1071,7 @@ export function UsawMeetAudit() {
               <span>Auditor Output</span>
               {activeRun && (
                 <span
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
-                    activeRun.status === 'SUCCESS'
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                      : activeRun.status === 'FAILED'
-                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                        : activeRun.status === 'QUEUED'
-                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                          : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-                  }`}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${getAdminScriptRunStatusBadgeClass(activeRun.status)}`}
                 >
                   Run #{activeRun.id} • {activeRun.status}
                 </span>

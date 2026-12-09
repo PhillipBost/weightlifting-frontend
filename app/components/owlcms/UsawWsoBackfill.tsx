@@ -25,6 +25,9 @@ import {
 import { UsawMeetAudit } from './UsawMeetAudit';
 import {
   pollAdminScriptRun,
+  cancelAdminScriptRun,
+  isCancellableAdminScriptRunStatus,
+  getAdminScriptRunStatusBadgeClass,
   AdminScriptRunRecord,
 } from '@/lib/admin/pollAdminScriptRun';
 
@@ -90,6 +93,7 @@ export function UsawWsoBackfill() {
 
   // Run State
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [isCancelling, setIsCancelling] = useState<boolean>(false);
   const [activeRun, setActiveRun] = useState<AdminScriptRunRecord | null>(null);
   const [logs, setLogs] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -146,10 +150,20 @@ export function UsawWsoBackfill() {
     stickToBottomRef.current = distanceFromBottom < 40;
   };
 
-  const handleStop = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
+  const handleCancelRun = async () => {
+    if (!activeRun || isCancelling || !isCancellableAdminScriptRunStatus(activeRun.status)) return;
+    setIsCancelling(true);
+    setErrorMsg(null);
+    try {
+      const updated = await cancelAdminScriptRun(activeRun.id);
+      setActiveRun(updated);
+      if (updated.status === 'CANCEL_REQUESTED') {
+        setLogs((prev) => `${prev}\n[Cancellation requested for Run #${updated.id}. Waiting for worker to terminate process...]\n`);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || `Failed to cancel Run #${activeRun.id}.`);
+    } finally {
+      setIsCancelling(false);
     }
   };
 
@@ -172,6 +186,7 @@ export function UsawWsoBackfill() {
     abortControllerRef.current = controller;
     stickToBottomRef.current = true;
     setIsRunning(true);
+    setIsCancelling(false);
     setActiveRun(null);
     setLogs('');
     setErrorMsg(null);
@@ -247,6 +262,8 @@ export function UsawWsoBackfill() {
           setActiveRun(run);
           if (run.console_logs) {
             setLogs(`${commandHeader}${run.console_logs}`);
+          } else if (run.status === 'CANCEL_REQUESTED') {
+            setLogs(`${commandHeader}[Cancellation requested for Run #${run.id}. Waiting for worker to terminate process...]\n`);
           } else if (run.status === 'RUNNING') {
             setLogs(`${commandHeader}[Run #${run.id} claimed by worker daemon. Streaming output...]\n`);
           }
@@ -264,31 +281,30 @@ export function UsawWsoBackfill() {
       }
       const hasPartialErrors = (summary?.failed ?? 0) > 0 || (summary?.errors ?? 0) > 0;
       const isSuccess = finalRun.status === 'SUCCESS';
+      const isCancelled = finalRun.status === 'CANCELLED';
 
       setRunResult({
         success: isSuccess,
         hasPartialErrors,
-        cancelled: false,
+        cancelled: isCancelled,
         mode: isReimport ? 'reimport' : 'wso',
         dryRun: submittedDryRun,
         analyzeOnly: submittedAnalyzeOnly,
         summary,
       });
 
-      if (!isSuccess) {
+      if (!isSuccess && !isCancelled) {
         setErrorMsg(
           finalRun.error_message || `unified-scraper.js exited with code ${finalRun.exit_code ?? 1}.`
         );
       }
     } catch (err: any) {
-      if (err?.name === 'AbortError') {
-        setLogs((prev) => `${prev}\n[STOPPED POLLING — background worker job continues until completion]\n`);
-        setErrorMsg('Stopped polling. Note: the queued worker job will finish in the background.');
-      } else {
+      if (err?.name !== 'AbortError') {
         setErrorMsg(err?.message || 'Failed to start USAW scraper.');
       }
     } finally {
       abortControllerRef.current = null;
+      setIsCancelling(false);
       setIsRunning(false);
     }
   };
@@ -942,30 +958,41 @@ export function UsawWsoBackfill() {
             >
               {isRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
               <span>
-                {scraperMode === 'reimport'
-                  ? isRunning
-                    ? 'Re-Importing Meet(s)...'
-                    : reimportExecMode === 'analyze'
-                      ? 'Run Count Analysis'
-                      : reimportExecMode === 'dry-run'
-                        ? 'Run Dry-Run Diff Preview'
-                        : 'Run Live Meet Re-Import'
-                  : isRunning
-                    ? 'Running WSO Backfill...'
-                    : dryRun
-                      ? 'Run Dry-Run Preview'
-                      : 'Run Live WSO Backfill'}
+                {isRunning && activeRun?.status === 'CANCEL_REQUESTED'
+                  ? `Cancelling (Run #${activeRun.id})...`
+                  : scraperMode === 'reimport'
+                    ? isRunning
+                      ? activeRun?.status === 'QUEUED'
+                        ? `Queued (Run #${activeRun.id})...`
+                        : 'Re-Importing Meet(s)...'
+                      : reimportExecMode === 'analyze'
+                        ? 'Run Count Analysis'
+                        : reimportExecMode === 'dry-run'
+                          ? 'Run Dry-Run Diff Preview'
+                          : 'Run Live Meet Re-Import'
+                    : isRunning
+                      ? activeRun?.status === 'QUEUED'
+                        ? `Queued (Run #${activeRun.id})...`
+                        : 'Running WSO Backfill...'
+                      : dryRun
+                        ? 'Run Dry-Run Preview'
+                        : 'Run Live WSO Backfill'}
               </span>
             </button>
 
-            {isRunning && (
+            {isRunning && activeRun && (isCancellableAdminScriptRunStatus(activeRun.status) || activeRun.status === 'CANCEL_REQUESTED') && (
               <button
                 type="button"
-                onClick={handleStop}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition cursor-pointer"
+                onClick={handleCancelRun}
+                disabled={isCancelling || activeRun.status === 'CANCEL_REQUESTED'}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <Square className="w-3.5 h-3.5" />
-                <span>Stop Polling</span>
+                {isCancelling || activeRun.status === 'CANCEL_REQUESTED' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Square className="w-3.5 h-3.5" />
+                )}
+                <span>{isCancelling || activeRun.status === 'CANCEL_REQUESTED' ? 'Cancelling...' : 'Cancel Run'}</span>
               </button>
             )}
           </div>
@@ -987,7 +1014,9 @@ export function UsawWsoBackfill() {
         <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-bold text-white">
-              {runResult.success && !runResult.hasPartialErrors ? (
+              {runResult.cancelled ? (
+                <Square className="w-4 h-4 text-slate-400" />
+              ) : runResult.success && !runResult.hasPartialErrors ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               ) : runResult.success && runResult.hasPartialErrors ? (
                 <AlertTriangle className="w-4 h-4 text-amber-400" />
@@ -1236,15 +1265,7 @@ export function UsawWsoBackfill() {
               <span>Scraper Output</span>
               {activeRun && (
                 <span
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
-                    activeRun.status === 'SUCCESS'
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                      : activeRun.status === 'FAILED'
-                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                        : activeRun.status === 'QUEUED'
-                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                          : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-                  }`}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${getAdminScriptRunStatusBadgeClass(activeRun.status)}`}
                 >
                   Run #{activeRun.id} • {activeRun.status}
                 </span>

@@ -60,7 +60,7 @@ function parseWsoSessionSummaryFallback(logs: string): WsoSessionSummary {
 
 function enrichWsoRun(run: AdminScriptRunRow): AdminScriptRunRow {
   if (
-    (run.status === 'SUCCESS' || run.status === 'FAILED') &&
+    (run.status === 'SUCCESS' || run.status === 'FAILED' || run.status === 'CANCELLED') &&
     (!run.summary_json || Object.keys(run.summary_json).length === 0)
   ) {
     const fallback = parseWsoSessionSummaryFallback(run.console_logs || '');

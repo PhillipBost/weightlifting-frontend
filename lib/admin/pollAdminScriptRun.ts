@@ -1,4 +1,49 @@
-export type AdminScriptRunStatus = 'QUEUED' | 'RUNNING' | 'SUCCESS' | 'FAILED';
+export type AdminScriptRunStatus =
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'CANCEL_REQUESTED'
+  | 'CANCELLED'
+  | 'SUCCESS'
+  | 'FAILED';
+
+export function isTerminalAdminScriptRunStatus(status?: AdminScriptRunStatus | null): boolean {
+  return status === 'SUCCESS' || status === 'FAILED' || status === 'CANCELLED';
+}
+
+export function isCancellableAdminScriptRunStatus(status?: AdminScriptRunStatus | null): boolean {
+  return status === 'QUEUED' || status === 'RUNNING';
+}
+
+export function getAdminScriptRunStatusBadgeClass(status?: AdminScriptRunStatus | null): string {
+  switch (status) {
+    case 'SUCCESS':
+      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+    case 'FAILED':
+      return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+    case 'CANCEL_REQUESTED':
+      return 'bg-orange-500/15 text-orange-300 border-orange-500/30';
+    case 'CANCELLED':
+      return 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+    case 'QUEUED':
+      return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+    case 'RUNNING':
+    default:
+      return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+  }
+}
+
+export async function cancelAdminScriptRun(runId: number): Promise<AdminScriptRunRecord> {
+  const res = await fetch('/api/admin/script-runs/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ runId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.success || !data.run) {
+    throw new Error(data.error || `Failed to cancel Run #${runId} (HTTP ${res.status})`);
+  }
+  return data.run as AdminScriptRunRecord;
+}
 
 export interface AdminScriptRunRecord {
   id: number;
@@ -61,6 +106,9 @@ export async function pollAdminScriptRun({
   if (latestRun && onUpdate) {
     onUpdate(latestRun);
   }
+  if (latestRun && isTerminalAdminScriptRunStatus(latestRun.status)) {
+    return latestRun;
+  }
 
   while (true) {
     await sleepWithAbort(intervalMs, signal);
@@ -79,7 +127,7 @@ export async function pollAdminScriptRun({
         latestRun = data.run as AdminScriptRunRecord;
         onUpdate?.(latestRun);
 
-        if (latestRun.status === 'SUCCESS' || latestRun.status === 'FAILED') {
+        if (isTerminalAdminScriptRunStatus(latestRun.status)) {
           return latestRun;
         }
       }

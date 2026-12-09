@@ -2,7 +2,13 @@
 
 import React, { useState, useEffect, useTransition } from 'react';
 import Link from 'next/link';
-import { pollAdminScriptRun } from '@/lib/admin/pollAdminScriptRun';
+import {
+  pollAdminScriptRun,
+  cancelAdminScriptRun,
+  isCancellableAdminScriptRunStatus,
+  getAdminScriptRunStatusBadgeClass,
+  AdminScriptRunRecord,
+} from '@/lib/admin/pollAdminScriptRun';
 import {
   Users,
   CheckCircle2,
@@ -267,6 +273,8 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
   const [verifyBatchLimit, setVerifyBatchLimit] = useState<number>(15);
   const [verifyDryRun, setVerifyDryRun] = useState<boolean>(false);
   const [isVerifyingSport80, setIsVerifyingSport80] = useState<boolean>(false);
+  const [activeVerifyRun, setActiveVerifyRun] = useState<AdminScriptRunRecord | null>(null);
+  const [isCancellingVerify, setIsCancellingVerify] = useState<boolean>(false);
   const [isVerifyLooping, setIsVerifyLooping] = useState<boolean>(false);
   const [verifyLoopStopRequested, setVerifyLoopStopRequested] = useState<boolean>(false);
   const [verifyLoopBatch, setVerifyLoopBatch] = useState<number>(0);
@@ -283,6 +291,8 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
   const [showVerifyLogs, setShowVerifyLogs] = useState<boolean>(true);
   const [isBatchApprovingSport80, setIsBatchApprovingSport80] = useState<boolean>(false);
   const [isExecutingApproved, setIsExecutingApproved] = useState<boolean>(false);
+  const [activeExecuteRun, setActiveExecuteRun] = useState<AdminScriptRunRecord | null>(null);
+  const [isCancellingExecute, setIsCancellingExecute] = useState<boolean>(false);
   const [isExecuteLooping, setIsExecuteLooping] = useState<boolean>(false);
   const [executeLoopStopRequested, setExecuteLoopStopRequested] = useState<boolean>(false);
   const [executeLoopBatch, setExecuteLoopBatch] = useState<number>(0);
@@ -354,6 +364,40 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     return `${mins}m ${secs}s`;
   };
 
+  const handleCancelVerifyRun = async () => {
+    if (!activeVerifyRun || isCancellingVerify || !isCancellableAdminScriptRunStatus(activeVerifyRun.status)) return;
+    setIsCancellingVerify(true);
+    if (isVerifyLooping) {
+      verifyLoopStopRef.current = true;
+      setVerifyLoopStopRequested(true);
+    }
+    try {
+      const updated = await cancelAdminScriptRun(activeVerifyRun.id);
+      setActiveVerifyRun(updated);
+    } catch (err: any) {
+      setStatusNotice({ text: err?.message || `Failed to cancel Run #${activeVerifyRun.id}`, type: 'error' });
+    } finally {
+      setIsCancellingVerify(false);
+    }
+  };
+
+  const handleCancelExecuteRun = async () => {
+    if (!activeExecuteRun || isCancellingExecute || !isCancellableAdminScriptRunStatus(activeExecuteRun.status)) return;
+    setIsCancellingExecute(true);
+    if (isExecuteLooping) {
+      executeLoopStopRef.current = true;
+      setExecuteLoopStopRequested(true);
+    }
+    try {
+      const updated = await cancelAdminScriptRun(activeExecuteRun.id);
+      setActiveExecuteRun(updated);
+    } catch (err: any) {
+      setStatusNotice({ text: err?.message || `Failed to cancel Run #${activeExecuteRun.id}`, type: 'error' });
+    } finally {
+      setIsCancellingExecute(false);
+    }
+  };
+
   const runSingleSport80Verify = async (opts: {
     queueId?: string;
     reVerify?: boolean;
@@ -379,16 +423,22 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       throw new Error(enqueueErr);
     }
 
+    setActiveVerifyRun(data.run || null);
     const finalRun = await pollAdminScriptRun({
       endpoint: '/api/admin/homonym-verify',
       runId: Number(data.runId),
       initialRun: data.run,
       intervalMs: 2000,
+      onUpdate: (run) => {
+        setActiveVerifyRun(run);
+      },
     });
+    setActiveVerifyRun(finalRun);
 
     const batchLogs = finalRun.console_logs || '';
     const runSummary = finalRun.summary_json || {};
     const batchExecMs = finalRun.duration_ms ?? runSummary?.executionTimeMs ?? 0;
+    const isCancelled = finalRun.status === 'CANCELLED';
     const errMsg =
       finalRun.status === 'FAILED'
         ? finalRun.error_message || `Sport80 verification run #${finalRun.id} failed`
@@ -399,7 +449,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       setVerifyResult((prev) => {
         const prevSum = prev?.summary || {};
         const curSum = runSummary || {};
-        const header = `\n=== Batch #${batchNum}${errMsg ? ' (ERROR)' : ''} ===\n`;
+        const header = `\n=== Batch #${batchNum}${errMsg ? ' (ERROR)' : isCancelled ? ' (CANCELLED)' : ''} ===\n`;
         return {
           summary: {
             ticketsProcessed: (prevSum.ticketsProcessed ?? 0) + (curSum.ticketsProcessed ?? 0),
@@ -410,24 +460,24 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
             scrapeErrors: (prevSum.scrapeErrors ?? 0) + (curSum.scrapeErrors ?? 0),
             memberPagesScraped: (prevSum.memberPagesScraped ?? 0) + (curSum.memberPagesScraped ?? 0),
           },
-          logs: `${prev?.logs || ''}${header}${batchLogs || (errMsg ? `Error: ${errMsg}` : '(no output)')}`,
+          logs: `${prev?.logs || ''}${header}${batchLogs || (errMsg ? `Error: ${errMsg}` : isCancelled ? '(cancelled by admin)' : '(no output)')}`,
           isDryRun,
           executionTimeMs: (prev?.executionTimeMs ?? 0) + batchExecMs,
-          batchesCompleted: errMsg ? (prev?.batchesCompleted ?? batchNum - 1) : batchNum,
+          batchesCompleted: errMsg || isCancelled ? (prev?.batchesCompleted ?? batchNum - 1) : batchNum,
           error: errMsg,
-          stopReason: prev?.stopReason ?? null,
+          stopReason: isCancelled ? 'Cancelled by admin' : (prev?.stopReason ?? null),
         };
       });
     } else {
-      const prefix = opts.loopBatchNumber ? `=== Batch #1${errMsg ? ' (ERROR)' : ''} ===\n` : '';
+      const prefix = opts.loopBatchNumber ? `=== Batch #1${errMsg ? ' (ERROR)' : isCancelled ? ' (CANCELLED)' : ''} ===\n` : '';
       setVerifyResult({
         summary: runSummary || {},
-        logs: `${prefix}${batchLogs || (errMsg ? `Error: ${errMsg}` : '')}`,
+        logs: `${prefix}${batchLogs || (errMsg ? `Error: ${errMsg}` : isCancelled ? 'Run cancelled by admin.' : '')}`,
         isDryRun,
         executionTimeMs: batchExecMs,
-        batchesCompleted: opts.loopBatchNumber ? (errMsg ? 0 : 1) : undefined,
+        batchesCompleted: opts.loopBatchNumber ? (errMsg || isCancelled ? 0 : 1) : undefined,
         error: errMsg,
-        stopReason: null,
+        stopReason: isCancelled ? 'Cancelled by admin' : null,
       });
     }
     setShowVerifyLogs(true);
@@ -437,25 +487,34 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     }
 
     await fetchData();
-    return runSummary;
+    return { ...runSummary, _cancelled: isCancelled } as Record<string, any>;
   };
 
   const handleVerifySport80Batch = async () => {
     if (isVerifyingSport80) return;
     setIsVerifyingSport80(true);
+    setActiveVerifyRun(null);
     setStatusNotice(null);
     try {
       const summary = await runSingleSport80Verify({});
-      const prefix = verifyDryRun
-        ? 'Dry Run complete (nothing saved)'
-        : 'Sport80 check complete (tickets tagged)';
-      setStatusNotice({
-        text: `${prefix}: ${summary?.ticketsProcessed ?? 0} tickets checked, ${summary?.verifiedNoChangesNeeded ?? 0} already correct (0 moves needed), ${summary?.verifiedComplete ?? 0} moves ready, ${summary?.partial ?? 0} need manual review.`,
-        type: 'success',
-      });
+      if (summary?._cancelled) {
+        setStatusNotice({
+          text: 'Sport80 verification run was cancelled by admin.',
+          type: 'success',
+        });
+      } else {
+        const prefix = verifyDryRun
+          ? 'Dry Run complete (nothing saved)'
+          : 'Sport80 check complete (tickets tagged)';
+        setStatusNotice({
+          text: `${prefix}: ${summary?.ticketsProcessed ?? 0} tickets checked, ${summary?.verifiedNoChangesNeeded ?? 0} already correct (0 moves needed), ${summary?.verifiedComplete ?? 0} moves ready, ${summary?.partial ?? 0} need manual review.`,
+          type: 'success',
+        });
+      }
     } catch (err: any) {
       setStatusNotice({ text: err?.message || 'Sport80 verification failed', type: 'error' });
     } finally {
+      setIsCancellingVerify(false);
       setIsVerifyingSport80(false);
     }
   };
@@ -466,6 +525,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     setVerifyLoopStopRequested(false);
     setVerifyLoopBatch(0);
     setVerifyResult(null);
+    setActiveVerifyRun(null);
     setIsVerifyingSport80(true);
     setIsVerifyLooping(true);
     setStatusNotice(null);
@@ -479,6 +539,10 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         const summary = await runSingleSport80Verify({ dryRun: false, loopBatchNumber: batchNum });
         const processed = summary?.ticketsProcessed ?? 0;
         totalProcessed += processed;
+        if (summary?._cancelled) {
+          stopReason = 'Cancelled by admin';
+          break;
+        }
         if (processed === 0) {
           stopReason = 'All unverified tickets checked';
           break;
@@ -498,6 +562,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       setVerifyResult((prev) => (prev ? { ...prev, stopReason: `Stopped on error: ${errMsg}`, error: errMsg } : prev));
       setStatusNotice({ text: errMsg, type: 'error' });
     } finally {
+      setIsCancellingVerify(false);
       setIsVerifyLooping(false);
       setIsVerifyingSport80(false);
       setVerifyLoopStopRequested(false);
@@ -507,14 +572,20 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
   const handleVerifySingleTicket = async (queueId: string, reVerify: boolean) => {
     if (isVerifyingSport80) return;
     setIsVerifyingSport80(true);
+    setActiveVerifyRun(null);
     setVerifyingSingleId(queueId);
     setStatusNotice(null);
     try {
-      await runSingleSport80Verify({ queueId, reVerify, dryRun: false });
-      setStatusNotice({ text: `Sport80 verification updated for ticket #${queueId}.`, type: 'success' });
+      const summary = await runSingleSport80Verify({ queueId, reVerify, dryRun: false });
+      if (summary?._cancelled) {
+        setStatusNotice({ text: `Sport80 verification for ticket #${queueId} was cancelled.`, type: 'success' });
+      } else {
+        setStatusNotice({ text: `Sport80 verification updated for ticket #${queueId}.`, type: 'success' });
+      }
     } catch (err: any) {
       setStatusNotice({ text: err?.message || 'Single-ticket Sport80 verification failed', type: 'error' });
     } finally {
+      setIsCancellingVerify(false);
       setVerifyingSingleId(null);
       setIsVerifyingSport80(false);
     }
@@ -561,6 +632,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     if (approvedCount === 0 || isExecutingApproved) return;
     if (!window.confirm(`Apply up to 50 of ${approvedCount} APPROVED homonym split ticket(s) in the database now?`)) return;
     setIsExecutingApproved(true);
+    setActiveExecuteRun(null);
     setStatusNotice(null);
     try {
       const res = await fetch('/api/admin/homonym-verify', {
@@ -572,6 +644,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       if (!res.ok || !data.success || !data.runId) {
         throw new Error(data.error || 'Failed to enqueue approved splits execution');
       }
+      setActiveExecuteRun(data.run || null);
       setShowExecuteLogs(true);
       setExecuteLogs(`[Run #${data.runId} queued. Waiting for worker daemon...]\n`);
 
@@ -581,26 +654,40 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         initialRun: data.run,
         intervalMs: 2000,
         onUpdate: (run) => {
+          setActiveExecuteRun(run);
           if (run.console_logs) setExecuteLogs(run.console_logs);
         },
       });
+      setActiveExecuteRun(finalRun);
 
       const logsText = finalRun.console_logs || '';
       const parsed = parseExecuteSummary(logsText);
       setExecuteLogs(logsText);
-      setExecuteSummary({ ...parsed, batchesCompleted: 1, stopReason: null });
+      setExecuteSummary({
+        ...parsed,
+        batchesCompleted: finalRun.status === 'CANCELLED' ? 0 : 1,
+        stopReason: finalRun.status === 'CANCELLED' ? 'Cancelled by admin' : null,
+      });
       setShowExecuteLogs(true);
       if (finalRun.status === 'FAILED') {
         throw new Error(finalRun.error_message || 'Failed to execute approved splits');
       }
-      setStatusNotice({
-        text: `Applied batch: ${parsed.successful} resolved, ${parsed.failed} failed (${parsed.processed} processed).`,
-        type: 'success',
-      });
+      if (finalRun.status === 'CANCELLED') {
+        setStatusNotice({
+          text: finalRun.error_message || `Execute approved splits run #${finalRun.id} cancelled by admin.`,
+          type: 'success',
+        });
+      } else {
+        setStatusNotice({
+          text: `Applied batch: ${parsed.successful} resolved, ${parsed.failed} failed (${parsed.processed} processed).`,
+          type: 'success',
+        });
+      }
       await fetchData();
     } catch (err: any) {
       setStatusNotice({ text: err?.message || 'Failed to execute approved splits', type: 'error' });
     } finally {
+      setIsCancellingExecute(false);
       setIsExecutingApproved(false);
     }
   };
@@ -614,6 +701,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     setExecuteLoopBatch(0);
     setExecuteLogs(null);
     setExecuteSummary(null);
+    setActiveExecuteRun(null);
     setIsExecutingApproved(true);
     setIsExecuteLooping(true);
     setShowExecuteLogs(true);
@@ -638,13 +726,19 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         if (!res.ok || !data.success || !data.runId) {
           throw new Error(data.error || 'Failed to enqueue approved splits execution');
         }
+        setActiveExecuteRun(data.run || null);
         const finalRun = await pollAdminScriptRun({
           endpoint: '/api/admin/homonym-verify',
           runId: Number(data.runId),
           initialRun: data.run,
           intervalMs: 2000,
+          onUpdate: (run) => {
+            setActiveExecuteRun(run);
+          },
         });
+        setActiveExecuteRun(finalRun);
         const batchLogs = finalRun.console_logs || '';
+        const isCancelled = finalRun.status === 'CANCELLED';
         const errMsg =
           finalRun.status === 'FAILED'
             ? finalRun.error_message || 'Failed to execute approved splits'
@@ -655,14 +749,14 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         totalSuccessful += parsed.successful;
         totalFailed += parsed.failed;
 
-        const header = `${batchNum > 1 ? '\n' : ''}=== Batch #${batchNum}${errMsg ? ' (ERROR)' : ''} ===\n`;
-        setExecuteLogs((prev) => `${prev || ''}${header}${batchLogs || (errMsg ? `Error: ${errMsg}` : '(no output)')}`);
+        const header = `${batchNum > 1 ? '\n' : ''}=== Batch #${batchNum}${errMsg ? ' (ERROR)' : isCancelled ? ' (CANCELLED)' : ''} ===\n`;
+        setExecuteLogs((prev) => `${prev || ''}${header}${batchLogs || (errMsg ? `Error: ${errMsg}` : isCancelled ? '(cancelled by admin)' : '(no output)')}`);
         setExecuteSummary({
           processed: totalProcessed,
           successful: totalSuccessful,
           failed: totalFailed,
-          batchesCompleted: errMsg ? batchNum - 1 : batchNum,
-          stopReason: null,
+          batchesCompleted: errMsg || isCancelled ? batchNum - 1 : batchNum,
+          stopReason: isCancelled ? 'Cancelled by admin' : null,
         });
 
         if (errMsg) {
@@ -670,6 +764,11 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         }
 
         await fetchData();
+
+        if (isCancelled) {
+          stopReason = 'Cancelled by admin';
+          break;
+        }
 
         if (parsed.processed === 0) {
           stopReason = 'All approved tickets applied';
@@ -1676,20 +1775,28 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                   <span>{verifyDryRun ? `Simulate (${verifyBatchLimit})` : `Check Next ${verifyBatchLimit}`}</span>
                 </button>
 
-                {isVerifyLooping ? (
+                {isVerifyingSport80 &&
+                activeVerifyRun &&
+                (isCancellableAdminScriptRunStatus(activeVerifyRun.status) ||
+                  activeVerifyRun.status === 'CANCEL_REQUESTED') ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      verifyLoopStopRef.current = true;
-                      setVerifyLoopStopRequested(true);
-                    }}
-                    disabled={verifyLoopStopRequested}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 cursor-pointer"
+                    onClick={handleCancelVerifyRun}
+                    disabled={isCancellingVerify || activeVerifyRun.status === 'CANCEL_REQUESTED'}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    <Square className="w-3.5 h-3.5" />
-                    <span>{verifyLoopStopRequested ? 'Stopping...' : 'Stop Loop'}</span>
+                    {isCancellingVerify || activeVerifyRun.status === 'CANCEL_REQUESTED' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Square className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {isCancellingVerify || activeVerifyRun.status === 'CANCEL_REQUESTED'
+                        ? 'Cancelling...'
+                        : 'Cancel Run'}
+                    </span>
                   </button>
-                ) : (
+                ) : !isVerifyLooping ? (
                   <button
                     type="button"
                     onClick={handleVerifySport80Loop}
@@ -1700,6 +1807,13 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                     <Repeat className="w-3.5 h-3.5" />
                     <span>Auto-Loop</span>
                   </button>
+                ) : null}
+                {activeVerifyRun && (
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${getAdminScriptRunStatusBadgeClass(activeVerifyRun.status)}`}
+                  >
+                    Run #{activeVerifyRun.id} • {activeVerifyRun.status}
+                  </span>
                 )}
               </div>
             </div>
@@ -1743,20 +1857,28 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                   {isExecutingApproved && !isExecuteLooping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                   <span>Apply Next 50</span>
                 </button>
-                {isExecuteLooping ? (
+                {isExecutingApproved &&
+                activeExecuteRun &&
+                (isCancellableAdminScriptRunStatus(activeExecuteRun.status) ||
+                  activeExecuteRun.status === 'CANCEL_REQUESTED') ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      executeLoopStopRef.current = true;
-                      setExecuteLoopStopRequested(true);
-                    }}
-                    disabled={executeLoopStopRequested}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 cursor-pointer"
+                    onClick={handleCancelExecuteRun}
+                    disabled={isCancellingExecute || activeExecuteRun.status === 'CANCEL_REQUESTED'}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    <Square className="w-3.5 h-3.5" />
-                    <span>{executeLoopStopRequested ? 'Stopping...' : 'Stop'}</span>
+                    {isCancellingExecute || activeExecuteRun.status === 'CANCEL_REQUESTED' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Square className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {isCancellingExecute || activeExecuteRun.status === 'CANCEL_REQUESTED'
+                        ? 'Cancelling...'
+                        : 'Cancel Run'}
+                    </span>
                   </button>
-                ) : (
+                ) : !isExecuteLooping ? (
                   <button
                     type="button"
                     onClick={handleExecuteApprovedSplitsLoop}
@@ -1766,6 +1888,13 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                     <Repeat className="w-3.5 h-3.5" />
                     <span>Apply All ({counts.homonym_approved_ready ?? 0})</span>
                   </button>
+                ) : null}
+                {activeExecuteRun && (
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${getAdminScriptRunStatusBadgeClass(activeExecuteRun.status)}`}
+                  >
+                    Run #{activeExecuteRun.id} • {activeExecuteRun.status}
+                  </span>
                 )}
                 {(counts.homonym_approved_ready ?? 0) > 0 && (
                   <button

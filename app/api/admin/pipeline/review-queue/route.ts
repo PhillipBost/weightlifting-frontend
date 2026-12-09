@@ -221,7 +221,7 @@ export async function GET(request: Request) {
           clubName: live?.club_name || snapshot?.club_name || null,
           bestTotal: snapshot?.best_total ?? null,
           tableColumn: 'owlcms_lifters.lifter_id',
-          owlanalyticsUrl: `/athlete/o-${id}`,
+          owlanalyticsUrl: `/athlete/owlcms/${id}`,
           officialUrl: null
         };
       }

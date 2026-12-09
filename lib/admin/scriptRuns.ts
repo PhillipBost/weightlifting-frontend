@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-export type AdminScriptRunStatus = 'QUEUED' | 'RUNNING' | 'SUCCESS' | 'FAILED';
+export type AdminScriptRunStatus =
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'CANCEL_REQUESTED'
+  | 'CANCELLED'
+  | 'SUCCESS'
+  | 'FAILED';
 
 export interface AdminScriptRunRow {
   id: number;
@@ -101,6 +107,74 @@ export async function enqueueAdminScriptRun(
   }
 
   return { row: data as AdminScriptRunRow, error: null };
+}
+
+export async function cancelAdminScriptRun(
+  supabaseAdmin: SupabaseClient,
+  runId: number
+): Promise<{ row: AdminScriptRunRow | null; statusCode: number; error: string | null }> {
+  // 1. Atomic cancel if still QUEUED (not yet picked up by worker)
+  const { data: queuedCancelled, error: queuedErr } = await supabaseAdmin
+    .from('admin_script_runs')
+    .update({
+      status: 'CANCELLED',
+      completed_at: new Date().toISOString(),
+      error_message: 'Cancelled before execution',
+    })
+    .eq('id', runId)
+    .eq('status', 'QUEUED')
+    .select('*')
+    .maybeSingle();
+
+  if (queuedErr) {
+    return { row: null, statusCode: 500, error: queuedErr.message };
+  }
+  if (queuedCancelled) {
+    return { row: queuedCancelled as AdminScriptRunRow, statusCode: 200, error: null };
+  }
+
+  // 2. Atomic cancel request if RUNNING (also handles race from QUEUED -> RUNNING)
+  const { data: runningCancelled, error: runningErr } = await supabaseAdmin
+    .from('admin_script_runs')
+    .update({
+      status: 'CANCEL_REQUESTED',
+    })
+    .eq('id', runId)
+    .eq('status', 'RUNNING')
+    .select('*')
+    .maybeSingle();
+
+  if (runningErr) {
+    return { row: null, statusCode: 500, error: runningErr.message };
+  }
+  if (runningCancelled) {
+    return { row: runningCancelled as AdminScriptRunRow, statusCode: 200, error: null };
+  }
+
+  // 3. Check current state for idempotent or already-terminal runs
+  const { data: existing, error: fetchErr } = await supabaseAdmin
+    .from('admin_script_runs')
+    .select('*')
+    .eq('id', runId)
+    .maybeSingle();
+
+  if (fetchErr) {
+    return { row: null, statusCode: 500, error: fetchErr.message };
+  }
+  if (!existing) {
+    return { row: null, statusCode: 404, error: `Admin script run #${runId} not found.` };
+  }
+
+  const existingRow = existing as AdminScriptRunRow;
+  if (existingRow.status === 'CANCEL_REQUESTED' || existingRow.status === 'CANCELLED') {
+    return { row: existingRow, statusCode: 200, error: null };
+  }
+
+  return {
+    row: existingRow,
+    statusCode: 409,
+    error: `Run #${runId} has already finished with status ${existingRow.status}.`,
+  };
 }
 
 export async function handleGetAdminScriptRuns(
