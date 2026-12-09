@@ -24,10 +24,11 @@ import { HistoricalBackfillDialog } from './HistoricalBackfillDialog';
 interface DrainRunRecord {
   id: number;
   created_at: string;
+  started_at?: string | null;
   completed_at?: string | null;
   duration_ms?: number | null;
   triggered_by?: string | null;
-  status: 'RUNNING' | 'SUCCESS' | 'FAILED';
+  status: 'QUEUED' | 'RUNNING' | 'SUCCESS' | 'FAILED';
   exit_code?: number | null;
   dry_run: boolean;
   re_evaluate: boolean;
@@ -38,8 +39,37 @@ interface DrainRunRecord {
   matched_count: number;
   review_needed_count: number;
   isolated_count: number;
+  orphans_pruned?: number;
+  summary_json?: DrainSummary | null;
   error_message?: string | null;
   console_logs?: string | null;
+}
+
+function getStatusBadgeClasses(status: DrainRunRecord['status']): string {
+  if (status === 'SUCCESS') {
+    return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+  }
+  if (status === 'FAILED') {
+    return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+  }
+  if (status === 'QUEUED') {
+    return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+  }
+  return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+}
+
+function buildSummaryFromRun(run: DrainRunRecord): DrainSummary {
+  const s = run.summary_json;
+  return {
+    evaluationsProcessed: s?.evaluationsProcessed ?? run.evaluations_processed ?? 0,
+    matchedCount: s?.matchedCount ?? run.matched_count ?? 0,
+    reviewNeededCount: s?.reviewNeededCount ?? run.review_needed_count ?? 0,
+    isolatedCount: s?.isolatedCount ?? run.isolated_count ?? 0,
+    orphansPruned: s?.orphansPruned ?? run.orphans_pruned ?? 0,
+    isDryRun: s?.isDryRun ?? run.dry_run ?? false,
+    isReEvaluate: s?.isReEvaluate ?? run.re_evaluate ?? false,
+    executionTimeMs: s?.executionTimeMs ?? run.duration_ms ?? 0,
+  };
 }
 
 function formatEasternDateTime(iso?: string | null): string {
@@ -93,6 +123,7 @@ interface DrainSummary {
   matchedCount: number;
   reviewNeededCount: number;
   isolatedCount: number;
+  orphansPruned?: number;
   isDryRun: boolean;
   isReEvaluate?: boolean;
   executionTimeMs: number;
@@ -122,8 +153,11 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
     matched: number;
     reviewNeeded: number;
     isolated: number;
+    orphansPruned: number;
   } | null>(null);
   const stopLoopRef = useRef<boolean>(false);
+  const isMountedRef = useRef<boolean>(true);
+  const [activeDrainRun, setActiveDrainRun] = useState<DrainRunRecord | null>(null);
   const [drainResult, setDrainResult] = useState<{
     summary: DrainSummary;
     logs: string;
@@ -159,7 +193,7 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
     setLoadingLogDetail(true);
     setCopiedModalLog(false);
     try {
-      const res = await fetch(`/api/admin/pipeline/drain?id=${run.id}`);
+      const res = await fetch(`/api/admin/pipeline/drain?runId=${run.id}`);
       const data = await res.json();
       if (data.success && data.run) {
         setActiveLogRun(data.run);
@@ -217,33 +251,119 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
   }, []);
 
   useEffect(() => {
+    isMountedRef.current = true;
     fetchQueueStatus();
     fetchDrainRuns();
+    return () => {
+      isMountedRef.current = false;
+    };
   }, [fetchQueueStatus, fetchDrainRuns]);
+
+  const activeLogRunId = activeLogRun?.id ?? null;
+  const activeLogRunStatus = activeLogRun?.status ?? null;
+
+  useEffect(() => {
+    if (!activeLogRunId || (activeLogRunStatus !== 'QUEUED' && activeLogRunStatus !== 'RUNNING')) {
+      return;
+    }
+
+    let cancelled = false;
+    const pollModalLog = async () => {
+      try {
+        const res = await fetch(`/api/admin/pipeline/drain?runId=${activeLogRunId}`);
+        const data = await res.json();
+        if (!cancelled && data.success && data.run) {
+          setActiveLogRun(data.run);
+          if (data.run.status === 'SUCCESS' || data.run.status === 'FAILED') {
+            fetchDrainRuns();
+            fetchQueueStatus();
+          }
+        }
+      } catch {
+        // ignore transient poll errors
+      }
+    };
+
+    const intervalId = setInterval(pollModalLog, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [activeLogRunId, activeLogRunStatus, fetchDrainRuns, fetchQueueStatus]);
 
   const executeSingleDrain = async () => {
     const res = await fetch('/api/admin/pipeline/drain', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        limit: batchLimit,
+        batchLimit,
         dryRun,
-        sourceFed: sourceFed === 'ALL' ? undefined : sourceFed,
-        targetFed: targetFed === 'ALL' ? undefined : targetFed,
+        sourceFederation: sourceFed,
+        targetFederation: targetFed,
         reEvaluate
       })
     });
     const data = await res.json();
-    if (!res.ok || !data.success) {
-      throw new Error(data.error || 'Evaluator worker execution failed');
+    if (!res.ok || !data.success || !data.runId) {
+      throw new Error(data.error || 'Failed to enqueue evaluator worker run');
     }
-    setDrainResult({
-      summary: data.summary,
-      logs: data.logs || ''
-    });
-    await Promise.all([fetchQueueStatus(), fetchDrainRuns()]);
-    if (onQueueChanged) onQueueChanged();
-    return data.summary as DrainSummary;
+
+    const runId = Number(data.runId);
+    if (isMountedRef.current && data.run) {
+      setActiveDrainRun(data.run);
+    }
+    fetchDrainRuns();
+
+    const pollDeadline = Date.now() + 15 * 60 * 1000;
+    let latestRun: DrainRunRecord | null = data.run || null;
+
+    while (isMountedRef.current) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (!isMountedRef.current) {
+        return buildSummaryFromRun(latestRun || data.run);
+      }
+
+      if (Date.now() > pollDeadline) {
+        setActiveDrainRun(null);
+        throw new Error(`Timed out waiting for Drain Run #${runId} to finish. Check Drain Run History for status.`);
+      }
+
+      try {
+        const pollRes = await fetch(`/api/admin/pipeline/drain?runId=${runId}`);
+        const pollData = await pollRes.json();
+        if (pollRes.ok && pollData.success && pollData.run) {
+          latestRun = pollData.run as DrainRunRecord;
+          if (isMountedRef.current) {
+            setActiveDrainRun(latestRun);
+          }
+
+          if (latestRun.status === 'SUCCESS' || latestRun.status === 'FAILED') {
+            const summary = buildSummaryFromRun(latestRun);
+            if (isMountedRef.current) {
+              setDrainResult({
+                summary,
+                logs: latestRun.console_logs || latestRun.error_message || ''
+              });
+              setActiveDrainRun(null);
+            }
+            await Promise.all([fetchQueueStatus(), fetchDrainRuns()]);
+            if (onQueueChanged) onQueueChanged();
+
+            if (latestRun.status === 'FAILED') {
+              throw new Error(latestRun.error_message || `Evaluator worker run #${runId} failed`);
+            }
+            return summary;
+          }
+        }
+      } catch (pollErr: any) {
+        if (latestRun?.status === 'FAILED') {
+          throw pollErr;
+        }
+        // Keep polling through transient network glitches
+      }
+    }
+
+    return buildSummaryFromRun(latestRun || data.run);
   };
 
   const handleDrainBatch = async () => {
@@ -253,10 +373,15 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
     try {
       await executeSingleDrain();
     } catch (err: any) {
-      setDrainError(err?.message || 'Failed to drain queue');
+      if (isMountedRef.current) {
+        setActiveDrainRun(null);
+        setDrainError(err?.message || 'Failed to drain queue');
+      }
       fetchDrainRuns();
     } finally {
-      setIsDraining(false);
+      if (isMountedRef.current) {
+        setIsDraining(false);
+      }
     }
   };
 
@@ -267,17 +392,19 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
     setIsDraining(true);
     setIsAutoLooping(true);
     setDrainError(null);
-    const cumulative = { batchesCompleted: 0, processed: 0, matched: 0, reviewNeeded: 0, isolated: 0 };
+    const cumulative = { batchesCompleted: 0, processed: 0, matched: 0, reviewNeeded: 0, isolated: 0, orphansPruned: 0 };
     setLoopProgress({ ...cumulative });
 
     try {
-      while (!stopLoopRef.current) {
+      while (!stopLoopRef.current && isMountedRef.current) {
         const summary = await executeSingleDrain();
+        if (!isMountedRef.current) break;
         cumulative.batchesCompleted += 1;
         cumulative.processed += summary.evaluationsProcessed || 0;
         cumulative.matched += summary.matchedCount || 0;
         cumulative.reviewNeeded += summary.reviewNeededCount || 0;
         cumulative.isolated += summary.isolatedCount || 0;
+        cumulative.orphansPruned += summary.orphansPruned || 0;
         setLoopProgress({ ...cumulative });
 
         if (!summary.evaluationsProcessed || summary.evaluationsProcessed < batchLimit) {
@@ -285,12 +412,17 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
         }
       }
     } catch (err: any) {
-      setDrainError(err?.message || 'Auto-loop drain stopped due to an error');
+      if (isMountedRef.current) {
+        setActiveDrainRun(null);
+        setDrainError(err?.message || 'Auto-loop drain stopped due to an error');
+      }
       fetchDrainRuns();
     } finally {
-      setIsAutoLooping(false);
-      setIsDraining(false);
-      setLoopStopRequested(false);
+      if (isMountedRef.current) {
+        setIsAutoLooping(false);
+        setIsDraining(false);
+        setLoopStopRequested(false);
+      }
     }
   };
 
@@ -445,9 +577,9 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
               onChange={(e) => setBatchLimit(Number(e.target.value))}
               className="px-2.5 py-1 rounded-lg bg-app-secondary border border-app-primary text-app-primary text-xs focus:outline-none focus:border-indigo-500"
             >
-              {[25, 50, 100, 250, 500, 1000].map((sz) => (
+              {[25, 50, 100, 250, 500, 1000, 2500, 5000].map((sz) => (
                 <option key={sz} value={sz}>
-                  {sz} Tasks
+                  {sz.toLocaleString()} Tasks
                 </option>
               ))}
             </select>
@@ -523,7 +655,9 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
             )}
             <span>
               {isDraining && !isAutoLooping
-                ? 'Draining Batch...'
+                ? activeDrainRun?.status === 'QUEUED'
+                  ? 'Queued for Worker...'
+                  : 'Worker Running...'
                 : dryRun
                   ? `Simulate Drain (${batchLimit})`
                   : `Drain Batch (${batchLimit})`}
@@ -582,7 +716,56 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
             <span className="text-amber-400">+{loopProgress.reviewNeeded.toLocaleString()} review</span>
             <span>•</span>
             <span className="text-app-muted">{loopProgress.isolated.toLocaleString()} isolated</span>
+            {loopProgress.orphansPruned > 0 && (
+              <>
+                <span>•</span>
+                <span className="text-violet-400">{loopProgress.orphansPruned.toLocaleString()} pruned</span>
+              </>
+            )}
           </div>
+        </div>
+      )}
+
+      {/* Active Run Live Status & Streaming Console */}
+      {activeDrainRun && (
+        <div className="p-3.5 rounded-xl bg-sky-500/5 border border-sky-500/30 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Loader2 className="w-4 h-4 animate-spin text-sky-400 shrink-0" />
+              <span className="font-bold text-app-primary">
+                Drain Run #{activeDrainRun.id}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${getStatusBadgeClasses(activeDrainRun.status)}`}
+              >
+                {activeDrainRun.status}
+              </span>
+              <span className="font-mono text-[11px] text-app-secondary">
+                {activeDrainRun.source_federation || 'ALL'} → {activeDrainRun.target_federation || 'ALL'} ({activeDrainRun.batch_limit})
+              </span>
+              {activeDrainRun.dry_run && (
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  DRY RUN
+                </span>
+              )}
+              {activeDrainRun.re_evaluate && (
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  RE-EVAL
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] text-app-muted">
+              Queued {formatEasternDateTime(activeDrainRun.created_at)}
+              {activeDrainRun.started_at ? ` • Started ${formatEasternDateTime(activeDrainRun.started_at)}` : ''}
+            </div>
+          </div>
+
+          <pre className="p-3 rounded-xl bg-black/50 border border-white/5 text-[11px] font-mono text-app-secondary overflow-x-auto max-h-56 select-text cursor-text whitespace-pre-wrap">
+            {activeDrainRun.console_logs ||
+              (activeDrainRun.status === 'QUEUED'
+                ? 'Queued via PostgreSQL event channel. Waiting for worker daemon to claim and start evaluation...'
+                : 'Worker daemon started. Streaming console output...')}
+          </pre>
         </div>
       )}
 
@@ -620,6 +803,11 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
               <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-white/[0.04] text-app-muted border border-white/5">
                 {drainResult.summary.isolatedCount} Isolated
               </span>
+              {(drainResult.summary.orphansPruned ?? 0) > 0 && (
+                <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                  {drainResult.summary.orphansPruned} Pruned
+                </span>
+              )}
             </div>
 
             {drainResult.logs && (
@@ -752,13 +940,7 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
                     </td>
                     <td className="px-2.5 py-2 whitespace-nowrap">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                          run.status === 'SUCCESS'
-                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                            : run.status === 'FAILED'
-                              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                              : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-                        }`}
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${getStatusBadgeClasses(run.status)}`}
                       >
                         {run.status}
                       </span>
@@ -771,6 +953,12 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
                       <span className="text-amber-400">+{run.review_needed_count} rev</span>
                       {' • '}
                       <span className="text-app-muted">{run.isolated_count} iso</span>
+                      {(run.orphans_pruned ?? 0) > 0 && (
+                        <>
+                          {' • '}
+                          <span className="text-violet-400">{run.orphans_pruned} pruned</span>
+                        </>
+                      )}
                     </td>
                     <td className="px-2.5 py-2 text-right font-mono text-app-muted whitespace-nowrap">
                       {formatDuration(run.duration_ms)}
@@ -804,6 +992,11 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
                   <h4 className="text-sm font-bold text-app-primary">
                     Drain Run #{activeLogRun.id} Console Log
                   </h4>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${getStatusBadgeClasses(activeLogRun.status)}`}
+                  >
+                    {activeLogRun.status}
+                  </span>
                   <span className="text-[11px] font-mono text-app-secondary">
                     {activeLogRun.source_federation || 'ALL'} → {activeLogRun.target_federation || 'ALL'} ({activeLogRun.batch_limit})
                   </span>
@@ -812,9 +1005,16 @@ export function PipelineHealthOverview({ onQueueChanged }: PipelineHealthOvervie
                       DRY RUN
                     </span>
                   )}
+                  {(activeLogRun.status === 'QUEUED' || activeLogRun.status === 'RUNNING') && (
+                    <span className="inline-flex items-center gap-1 text-[10px] text-sky-300">
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span>Live polling</span>
+                    </span>
+                  )}
                 </div>
                 <div className="text-[11px] text-app-muted">
-                  {formatEasternDateTime(activeLogRun.created_at)}
+                  Queued {formatEasternDateTime(activeLogRun.created_at)}
+                  {activeLogRun.started_at ? ` • Started ${formatEasternDateTime(activeLogRun.started_at)}` : ''}
                   {activeLogRun.triggered_by ? ` • ${activeLogRun.triggered_by}` : ''}
                 </div>
               </div>
