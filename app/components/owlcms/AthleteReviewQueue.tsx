@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useTransition } from 'react';
 import Link from 'next/link';
+import { pollAdminScriptRun } from '@/lib/admin/pollAdminScriptRun';
 import {
   Users,
   CheckCircle2,
@@ -373,15 +374,31 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       }),
     });
     const data = await res.json();
-    const batchLogs = data.logs || '';
-    const batchExecMs = data.executionTimeMs ?? data.summary?.executionTimeMs ?? 0;
-    const errMsg = !res.ok || !data.success ? (data.error || 'Sport80 verification failed') : null;
+    if (!res.ok || !data.success || !data.runId) {
+      const enqueueErr = data.error || 'Failed to enqueue Sport80 verification';
+      throw new Error(enqueueErr);
+    }
+
+    const finalRun = await pollAdminScriptRun({
+      endpoint: '/api/admin/homonym-verify',
+      runId: Number(data.runId),
+      initialRun: data.run,
+      intervalMs: 2000,
+    });
+
+    const batchLogs = finalRun.console_logs || '';
+    const runSummary = finalRun.summary_json || {};
+    const batchExecMs = finalRun.duration_ms ?? runSummary?.executionTimeMs ?? 0;
+    const errMsg =
+      finalRun.status === 'FAILED'
+        ? finalRun.error_message || `Sport80 verification run #${finalRun.id} failed`
+        : null;
 
     if (opts.loopBatchNumber && opts.loopBatchNumber > 1) {
       const batchNum = opts.loopBatchNumber;
       setVerifyResult((prev) => {
         const prevSum = prev?.summary || {};
-        const curSum = data.summary || {};
+        const curSum = runSummary || {};
         const header = `\n=== Batch #${batchNum}${errMsg ? ' (ERROR)' : ''} ===\n`;
         return {
           summary: {
@@ -404,7 +421,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     } else {
       const prefix = opts.loopBatchNumber ? `=== Batch #1${errMsg ? ' (ERROR)' : ''} ===\n` : '';
       setVerifyResult({
-        summary: data.summary || {},
+        summary: runSummary || {},
         logs: `${prefix}${batchLogs || (errMsg ? `Error: ${errMsg}` : '')}`,
         isDryRun,
         executionTimeMs: batchExecMs,
@@ -420,7 +437,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     }
 
     await fetchData();
-    return data.summary;
+    return runSummary;
   };
 
   const handleVerifySport80Batch = async () => {
@@ -552,13 +569,29 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         body: JSON.stringify({ action: 'execute_approved', dryRun: false }),
       });
       const data = await res.json();
-      const logsText = data.logs || '';
+      if (!res.ok || !data.success || !data.runId) {
+        throw new Error(data.error || 'Failed to enqueue approved splits execution');
+      }
+      setShowExecuteLogs(true);
+      setExecuteLogs(`[Run #${data.runId} queued. Waiting for worker daemon...]\n`);
+
+      const finalRun = await pollAdminScriptRun({
+        endpoint: '/api/admin/homonym-verify',
+        runId: Number(data.runId),
+        initialRun: data.run,
+        intervalMs: 2000,
+        onUpdate: (run) => {
+          if (run.console_logs) setExecuteLogs(run.console_logs);
+        },
+      });
+
+      const logsText = finalRun.console_logs || '';
       const parsed = parseExecuteSummary(logsText);
       setExecuteLogs(logsText);
       setExecuteSummary({ ...parsed, batchesCompleted: 1, stopReason: null });
       setShowExecuteLogs(true);
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to execute approved splits');
+      if (finalRun.status === 'FAILED') {
+        throw new Error(finalRun.error_message || 'Failed to execute approved splits');
       }
       setStatusNotice({
         text: `Applied batch: ${parsed.successful} resolved, ${parsed.failed} failed (${parsed.processed} processed).`,
@@ -602,8 +635,20 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
           body: JSON.stringify({ action: 'execute_approved', dryRun: false }),
         });
         const data = await res.json();
-        const batchLogs = data.logs || '';
-        const errMsg = !res.ok || !data.success ? (data.error || 'Failed to execute approved splits') : null;
+        if (!res.ok || !data.success || !data.runId) {
+          throw new Error(data.error || 'Failed to enqueue approved splits execution');
+        }
+        const finalRun = await pollAdminScriptRun({
+          endpoint: '/api/admin/homonym-verify',
+          runId: Number(data.runId),
+          initialRun: data.run,
+          intervalMs: 2000,
+        });
+        const batchLogs = finalRun.console_logs || '';
+        const errMsg =
+          finalRun.status === 'FAILED'
+            ? finalRun.error_message || 'Failed to execute approved splits'
+            : null;
         const parsed = parseExecuteSummary(batchLogs);
 
         totalProcessed += parsed.processed;

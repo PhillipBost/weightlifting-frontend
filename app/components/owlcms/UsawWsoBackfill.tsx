@@ -23,6 +23,10 @@ import {
   Search,
 } from 'lucide-react';
 import { UsawMeetAudit } from './UsawMeetAudit';
+import {
+  pollAdminScriptRun,
+  AdminScriptRunRecord,
+} from '@/lib/admin/pollAdminScriptRun';
 
 interface WsoSessionSummary {
   mode?: string;
@@ -86,6 +90,7 @@ export function UsawWsoBackfill() {
 
   // Run State
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [activeRun, setActiveRun] = useState<AdminScriptRunRecord | null>(null);
   const [logs, setLogs] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [runResult, setRunResult] = useState<{
@@ -102,6 +107,12 @@ export function UsawWsoBackfill() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const logContainerRef = useRef<HTMLPreElement | null>(null);
   const stickToBottomRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -161,35 +172,38 @@ export function UsawWsoBackfill() {
     abortControllerRef.current = controller;
     stickToBottomRef.current = true;
     setIsRunning(true);
+    setActiveRun(null);
     setLogs('');
     setErrorMsg(null);
     setRunResult(null);
+
+    const isReimport = scraperMode === 'reimport';
+    const submittedDryRun = isReimport ? reimportExecMode === 'dry-run' : dryRun;
+    const submittedAnalyzeOnly = isReimport ? reimportExecMode === 'analyze' : false;
 
     try {
       const res = await fetch('/api/admin/usaw-wso', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
         },
         signal: controller.signal,
         body: JSON.stringify(
-          scraperMode === 'reimport'
+          isReimport
             ? {
                 mode: 'reimport',
                 meetIds,
-                dryRun: reimportExecMode === 'dry-run',
-                analyzeOnly: reimportExecMode === 'analyze',
+                dryRun: submittedDryRun,
+                analyzeOnly: submittedAnalyzeOnly,
                 force,
                 athleteName,
                 batchSize,
                 delay,
                 logLevel,
-                stream: true,
               }
             : {
                 mode: 'wso',
-                dryRun,
+                dryRun: submittedDryRun,
                 missingMembership,
                 missingInternalId,
                 membershipDuplicates,
@@ -210,74 +224,68 @@ export function UsawWsoBackfill() {
                 logLevel,
                 delay,
                 timeout,
-                stream: true,
               }
         ),
       });
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.runId) {
         throw new Error(data.error || `Request failed with status ${res.status}`);
       }
 
-      if (!res.body) {
-        throw new Error('No response stream received from server.');
+      const commandHeader = data.command ? `Command: ${data.command}\n\n` : '';
+      setActiveRun(data.run || null);
+      setLogs(`${commandHeader}[Run #${data.runId} queued via PostgreSQL event channel. Waiting for worker daemon...]\n`);
+
+      const finalRun = await pollAdminScriptRun({
+        endpoint: '/api/admin/usaw-wso',
+        runId: Number(data.runId),
+        initialRun: data.run,
+        intervalMs: 2000,
+        signal: controller.signal,
+        onUpdate: (run) => {
+          setActiveRun(run);
+          if (run.console_logs) {
+            setLogs(`${commandHeader}${run.console_logs}`);
+          } else if (run.status === 'RUNNING') {
+            setLogs(`${commandHeader}[Run #${run.id} claimed by worker daemon. Streaming output...]\n`);
+          }
+        },
+      });
+
+      setActiveRun(finalRun);
+      if (finalRun.console_logs) {
+        setLogs(`${commandHeader}${finalRun.console_logs}`);
       }
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
+      const summary = (finalRun.summary_json as WsoSessionSummary) || undefined;
+      if (summary && summary.durationMs === undefined && finalRun.duration_ms != null) {
+        summary.durationMs = finalRun.duration_ms;
+      }
+      const hasPartialErrors = (summary?.failed ?? 0) > 0 || (summary?.errors ?? 0) > 0;
+      const isSuccess = finalRun.status === 'SUCCESS';
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+      setRunResult({
+        success: isSuccess,
+        hasPartialErrors,
+        cancelled: false,
+        mode: isReimport ? 'reimport' : 'wso',
+        dryRun: submittedDryRun,
+        analyzeOnly: submittedAnalyzeOnly,
+        summary,
+      });
 
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split('\n\n');
-        buffer = events.pop() || '';
-
-        for (const rawEvent of events) {
-          const lines = rawEvent.split('\n');
-          let eventName = 'message';
-          const dataLines: string[] = [];
-
-          for (const line of lines) {
-            if (line.startsWith('event:')) {
-              eventName = line.slice(6).trim();
-            } else if (line.startsWith('data:')) {
-              dataLines.push(line.slice(5).trim());
-            }
-          }
-
-          if (dataLines.length === 0) continue;
-          const payload = JSON.parse(dataLines.join('\n'));
-
-          if (eventName === 'log' && payload.chunk) {
-            setLogs((prev) => prev + payload.chunk);
-          } else if (eventName === 'done') {
-            setRunResult({
-              success: Boolean(payload.success),
-              hasPartialErrors: Boolean(payload.hasPartialErrors),
-              cancelled: Boolean(payload.cancelled),
-              mode: payload.mode === 'reimport' ? 'reimport' : 'wso',
-              dryRun: Boolean(payload.dryRun),
-              analyzeOnly: Boolean(payload.analyzeOnly),
-              summary: payload.summary,
-            });
-            if (!payload.success && payload.error) {
-              setErrorMsg(payload.error);
-            }
-          } else if (eventName === 'error') {
-            setErrorMsg(payload.error || 'Unknown error during scraper execution.');
-          }
-        }
+      if (!isSuccess) {
+        setErrorMsg(
+          finalRun.error_message || `unified-scraper.js exited with code ${finalRun.exit_code ?? 1}.`
+        );
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') {
-        setLogs((prev) => `${prev}\n[ABORTED BY ADMINISTRATOR]\n`);
-        setErrorMsg('Run cancelled by administrator.');
+        setLogs((prev) => `${prev}\n[STOPPED POLLING — background worker job continues until completion]\n`);
+        setErrorMsg('Stopped polling. Note: the queued worker job will finish in the background.');
       } else {
-        setErrorMsg(err?.message || 'Failed to start USAW WSO backfill.');
+        setErrorMsg(err?.message || 'Failed to start USAW scraper.');
       }
     } finally {
       abortControllerRef.current = null;
@@ -957,7 +965,7 @@ export function UsawWsoBackfill() {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition cursor-pointer"
               >
                 <Square className="w-3.5 h-3.5" />
-                <span>Stop Run</span>
+                <span>Stop Polling</span>
               </button>
             )}
           </div>
@@ -1226,6 +1234,21 @@ export function UsawWsoBackfill() {
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
               <Terminal className="w-3.5 h-3.5 text-indigo-400" />
               <span>Scraper Output</span>
+              {activeRun && (
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                    activeRun.status === 'SUCCESS'
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : activeRun.status === 'FAILED'
+                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                        : activeRun.status === 'QUEUED'
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                          : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                  }`}
+                >
+                  Run #{activeRun.id} • {activeRun.status}
+                </span>
+              )}
             </div>
             <button
               type="button"

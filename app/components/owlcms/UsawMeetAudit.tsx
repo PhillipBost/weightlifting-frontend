@@ -21,6 +21,10 @@ import {
   ArrowRight,
   Flag,
 } from 'lucide-react';
+import {
+  pollAdminScriptRun,
+  AdminScriptRunRecord,
+} from '@/lib/admin/pollAdminScriptRun';
 
 interface DuplicateOfResultRef {
   result_id?: number;
@@ -118,6 +122,7 @@ export function UsawMeetAudit() {
   const [onlyMismatches, setOnlyMismatches] = useState<boolean>(true);
 
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [activeRun, setActiveRun] = useState<AdminScriptRunRecord | null>(null);
   const [logs, setLogs] = useState<string>('');
   const [showLogs, setShowLogs] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -132,6 +137,12 @@ export function UsawMeetAudit() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const logContainerRef = useRef<HTMLPreElement | null>(null);
   const stickToBottomRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const el = logContainerRef.current;
@@ -192,11 +203,22 @@ export function UsawMeetAudit() {
         }),
       });
       const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || `Failed to stage orphan duplicates (HTTP ${res.status})`);
+      if (!res.ok || !data.success || !data.runId) {
+        throw new Error(data.error || `Failed to enqueue orphan duplicate staging (HTTP ${res.status})`);
       }
 
-      const stageSummary: MeetDiffSummary | null = data.summary || null;
+      const finalRun = await pollAdminScriptRun({
+        endpoint: '/api/admin/usaw-meet-audit',
+        runId: Number(data.runId),
+        initialRun: data.run,
+        intervalMs: 2000,
+      });
+
+      if (finalRun.status === 'FAILED') {
+        throw new Error(finalRun.error_message || `Staging job #${finalRun.id} failed.`);
+      }
+
+      const stageSummary: MeetDiffSummary | null = (finalRun.summary_json as MeetDiffSummary) || null;
       const updatedMeet = Array.isArray(stageSummary?.meets)
         ? stageSummary!.meets.find((m) => Number(m.meet_id) === Number(meetId))
         : null;
@@ -240,6 +262,7 @@ export function UsawMeetAudit() {
     abortControllerRef.current = controller;
     stickToBottomRef.current = true;
     setIsRunning(true);
+    setActiveRun(null);
     setLogs('');
     setShowLogs(true);
     setErrorMsg(null);
@@ -251,7 +274,6 @@ export function UsawMeetAudit() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
         },
         signal: controller.signal,
         body: JSON.stringify({
@@ -265,69 +287,60 @@ export function UsawMeetAudit() {
           delay,
           countsOnly,
           onlyMismatches: scopeType === 'meetIds' ? false : onlyMismatches,
-          stream: true,
         }),
       });
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.runId) {
         throw new Error(data.error || `Request failed with status ${res.status}`);
       }
 
-      if (!res.body) {
-        throw new Error('No response stream received from server.');
+      const commandHeader = data.command ? `Command: ${data.command}\n\n` : '';
+      setActiveRun(data.run || null);
+      setLogs(`${commandHeader}[Run #${data.runId} queued via PostgreSQL event channel. Waiting for worker daemon...]\n`);
+
+      const finalRun = await pollAdminScriptRun({
+        endpoint: '/api/admin/usaw-meet-audit',
+        runId: Number(data.runId),
+        initialRun: data.run,
+        intervalMs: 2000,
+        signal: controller.signal,
+        onUpdate: (run) => {
+          setActiveRun(run);
+          if (run.console_logs) {
+            setLogs(`${commandHeader}${run.console_logs}`);
+          } else if (run.status === 'RUNNING') {
+            setLogs(`${commandHeader}[Run #${run.id} claimed by worker daemon. Streaming output...]\n`);
+          }
+        },
+      });
+
+      setActiveRun(finalRun);
+      if (finalRun.console_logs) {
+        setLogs(`${commandHeader}${finalRun.console_logs}`);
       }
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split('\n\n');
-        buffer = events.pop() || '';
-
-        for (const rawEvent of events) {
-          const lines = rawEvent.split('\n');
-          let eventName = 'message';
-          const dataLines: string[] = [];
-
-          for (const line of lines) {
-            if (line.startsWith('event:')) {
-              eventName = line.slice(6).trim();
-            } else if (line.startsWith('data:')) {
-              dataLines.push(line.slice(5).trim());
-            }
-          }
-
-          if (dataLines.length === 0) continue;
-          const payload = JSON.parse(dataLines.join('\n'));
-
-          if (eventName === 'log' && payload.chunk) {
-            setLogs((prev) => prev + payload.chunk);
-          } else if (eventName === 'done') {
-            if (payload.summary) {
-              setSummary(payload.summary);
-              const meetsArr: MeetDiffRow[] = Array.isArray(payload.summary.meets) ? payload.summary.meets : [];
-              if (meetsArr.length === 1) {
-                setExpandedMeets({ [meetsArr[0].meet_id]: true });
-              }
-            }
-            if (!payload.success && payload.error) {
-              setErrorMsg(payload.error);
-            }
-          } else if (eventName === 'error') {
-            setErrorMsg(payload.error || 'Unknown error during Meet Differential Audit.');
-          }
+      const finalSummary = (finalRun.summary_json as MeetDiffSummary) || null;
+      if (finalSummary) {
+        if (finalSummary.durationMs === undefined && finalRun.duration_ms != null) {
+          finalSummary.durationMs = finalRun.duration_ms;
         }
+        setSummary(finalSummary);
+        const meetsArr: MeetDiffRow[] = Array.isArray(finalSummary.meets) ? finalSummary.meets : [];
+        if (meetsArr.length === 1) {
+          setExpandedMeets({ [meetsArr[0].meet_id]: true });
+        }
+      }
+
+      if (finalRun.status === 'FAILED') {
+        setErrorMsg(
+          finalRun.error_message || `audit-meet-differentials.js exited with code ${finalRun.exit_code ?? 1}.`
+        );
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') {
-        setLogs((prev) => `${prev}\n[ABORTED BY ADMINISTRATOR]\n`);
-        setErrorMsg('Audit cancelled by administrator.');
+        setLogs((prev) => `${prev}\n[STOPPED POLLING — background worker job continues until completion]\n`);
+        setErrorMsg('Stopped polling. Note: the queued worker job will finish in the background.');
       } else {
         setErrorMsg(err?.message || 'Failed to start Meet Differential Audit.');
       }
@@ -567,7 +580,15 @@ export function UsawMeetAudit() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition cursor-pointer disabled:opacity-50"
           >
             {isRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-            <span>{isRunning ? 'Running Meet Differential Audit...' : 'Run Meet Differential Audit'}</span>
+            <span>
+              {isRunning
+                ? activeRun?.status === 'QUEUED'
+                  ? `Queued (Run #${activeRun.id})...`
+                  : activeRun
+                    ? `Running (Run #${activeRun.id})...`
+                    : 'Enqueueing Audit...'
+                : 'Run Meet Differential Audit'}
+            </span>
           </button>
 
           {isRunning && (
@@ -577,7 +598,7 @@ export function UsawMeetAudit() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition cursor-pointer"
             >
               <Square className="w-3.5 h-3.5" />
-              <span>Stop Audit</span>
+              <span>Stop Polling</span>
             </button>
           )}
         </div>
@@ -1011,6 +1032,21 @@ export function UsawMeetAudit() {
             >
               <Terminal className="w-3.5 h-3.5 text-sky-400" />
               <span>Auditor Output</span>
+              {activeRun && (
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                    activeRun.status === 'SUCCESS'
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : activeRun.status === 'FAILED'
+                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                        : activeRun.status === 'QUEUED'
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                          : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                  }`}
+                >
+                  Run #{activeRun.id} • {activeRun.status}
+                </span>
+              )}
               {showLogs ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
             <button
