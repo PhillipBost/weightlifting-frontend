@@ -23,12 +23,66 @@ const getOrdinal = (n: number) => {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
 
+const normalizeDate = (dateStr?: string | null) => (dateStr ? String(dateStr).slice(0, 10) : '');
+
+const findMatchingResult = (medal: AchievementMedal, activeResults: any[]) => {
+  const medalDate = normalizeDate(medal.date);
+  const medalResultId = medal.result_id != null ? String(medal.result_id) : null;
+  const medalMeetId = medal.meet_id != null ? String(medal.meet_id) : null;
+
+  if (medalResultId) {
+    const byResultAndDate = activeResults.find((r) => {
+      const rIds = [r.result_id, r.db_result_id, r.id].filter((v) => v != null).map(String);
+      if (!rIds.includes(medalResultId)) return false;
+      return !medalDate || !r.date || normalizeDate(r.date) === medalDate;
+    });
+    if (byResultAndDate) return byResultAndDate;
+  }
+
+  if (medalMeetId && medalDate) {
+    return activeResults.find(
+      (r) =>
+        r.meet_id != null &&
+        String(r.meet_id) === medalMeetId &&
+        normalizeDate(r.date) === medalDate
+    );
+  }
+
+  return undefined;
+};
+
+const getMeetHref = (meetId?: string | number | null, source?: string | null) => {
+  if (!meetId) return '#';
+  const normalized = (source || '').toLowerCase();
+  if (normalized === 'iwf') return `/meet/iwf/${meetId}`;
+  if (normalized === 'owlcms') return `/meet/owlcms/${meetId}`;
+  return `/meet/${meetId}`;
+};
+
 export function AthleteAchievements({ achievements, athleteName, results }: AchievementProps) {
-  if (!achievements || (achievements.summary.gold === 0 && achievements.summary.silver === 0 && achievements.summary.bronze === 0)) {
+  if (!achievements || !Array.isArray(achievements.medals) || achievements.medals.length === 0) {
     return null;
   }
 
-  const { medals } = achievements;
+  const matchedEntries = achievements.medals
+    .map((medal) => ({
+      medal,
+      matchedResult: results !== undefined ? findMatchingResult(medal, results) : undefined,
+    }))
+    .filter((entry) => results === undefined || Boolean(entry.matchedResult));
+
+  const medals = matchedEntries.map((entry) => entry.medal);
+  const matchedByMedal = new Map<AchievementMedal, any>(
+    matchedEntries.map((entry) => [entry.medal, entry.matchedResult])
+  );
+
+  const totalGold = medals.reduce((acc, m) => acc + (m.ranks.snatch === 1 ? 1 : 0) + (m.ranks.cj === 1 ? 1 : 0) + (m.ranks.total_lift === 1 ? 1 : 0), 0);
+  const totalSilver = medals.reduce((acc, m) => acc + (m.ranks.snatch === 2 ? 1 : 0) + (m.ranks.cj === 2 ? 1 : 0) + (m.ranks.total_lift === 2 ? 1 : 0), 0);
+  const totalBronze = medals.reduce((acc, m) => acc + (m.ranks.snatch === 3 ? 1 : 0) + (m.ranks.cj === 3 ? 1 : 0) + (m.ranks.total_lift === 3 ? 1 : 0), 0);
+
+  if (medals.length === 0 || (totalGold === 0 && totalSilver === 0 && totalBronze === 0)) {
+    return null;
+  }
 
   const countMedalsInSet = (data: AchievementMedal[]) => {
     return data.reduce((acc, m) => {
@@ -51,10 +105,6 @@ export function AthleteAchievements({ achievements, athleteName, results }: Achi
     { title: 'WSO Championships', data: tier3_wso, medalCount: countMedalsInSet(tier3_wso) },
     { title: 'Local & Club Medals', data: tier4_local, medalCount: countMedalsInSet(tier4_local) }
   ].filter(t => t.data.length > 0);
-
-  const totalGold = medals.reduce((acc, m) => acc + (m.ranks.snatch === 1 ? 1 : 0) + (m.ranks.cj === 1 ? 1 : 0) + (m.ranks.total_lift === 1 ? 1 : 0), 0);
-  const totalSilver = medals.reduce((acc, m) => acc + (m.ranks.snatch === 2 ? 1 : 0) + (m.ranks.cj === 2 ? 1 : 0) + (m.ranks.total_lift === 2 ? 1 : 0), 0);
-  const totalBronze = medals.reduce((acc, m) => acc + (m.ranks.snatch === 3 ? 1 : 0) + (m.ranks.cj === 3 ? 1 : 0) + (m.ranks.total_lift === 3 ? 1 : 0), 0);
 
   return (
     <div className="card-primary overflow-hidden p-0 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -132,15 +182,9 @@ export function AthleteAchievements({ achievements, athleteName, results }: Achi
                   </thead>
                   <tbody>
                     {tier.data.map((medal, idx) => {
-                      // Fix: If meet_id is missing, try to find it in the main results array
-                      let meetId = medal.meet_id;
-                      if (!meetId && results) {
-                        const matchingResult = results.find(r => 
-                          (r.result_id && String(r.result_id) === String(medal.result_id)) ||
-                          (r.id && String(r.id) === String(medal.result_id))
-                        );
-                        if (matchingResult) meetId = matchingResult.meet_id;
-                      }
+                      const matchedResult = matchedByMedal.get(medal);
+                      const meetId = medal.meet_id || matchedResult?.meet_id;
+                      const meetHref = getMeetHref(meetId, matchedResult?._source);
 
                       return (
                         <tr 
@@ -152,7 +196,7 @@ export function AthleteAchievements({ achievements, athleteName, results }: Achi
                           <td className="px-2 py-1">
                             <div className="flex flex-col">
                               <Link 
-                                href={meetId ? `/meet/${meetId}` : '#'}
+                                href={meetHref}
                                 className={`text-xs ${meetId ? 'text-accent-primary hover:underline' : 'text-app-primary'} transition-colors leading-tight`}
                               >
                                 {medal.meet_name}
