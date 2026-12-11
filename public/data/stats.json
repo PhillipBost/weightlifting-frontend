@@ -1,14 +1,14 @@
 {
-  "results": 414642,
-  "athletes": 89928,
-  "meets": 8089,
-  "lastUpdated": "2026-12-10T19:25:59.712Z",
+  "results": 415734,
+  "athletes": 89941,
+  "meets": 8091,
+  "lastUpdated": "2026-12-11T20:38:34.228Z",
   "breakdown": {
-    "usawResults": 342296,
+    "usawResults": 343388,
     "iwfResults": 72346,
-    "usawAthletes": 71541,
+    "usawAthletes": 71554,
     "iwfAthletes": 18387,
-    "usawMeets": 7549,
+    "usawMeets": 7551,
     "iwfMeets": 540
   }
 }
