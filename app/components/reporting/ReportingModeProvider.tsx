@@ -72,7 +72,7 @@ export function useReportingMode() {
 export function useRegisterReportingPage(ctx: PageReportingContext | null) {
   const { registerPageContext } = useReportingMode();
   const key = ctx
-    ? `${ctx.page_data_source}|${ctx.page_entity_type}|${ctx.page_entity_id}|${ctx.page_url}|${ctx.page_title}|${ctx.official_url || ''}`
+    ? `${ctx.page_data_source}|${ctx.page_entity_type}|${ctx.page_entity_id}|${ctx.page_url}|${ctx.page_title}|${ctx.primary_lifter_id ?? ''}|${ctx.primary_membership_number ?? ''}|${ctx.official_url || ''}`
     : '';
 
   useEffect(() => {

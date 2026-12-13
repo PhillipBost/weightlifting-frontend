@@ -2,6 +2,15 @@ import { NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient } from '@supabase/supabase-js';
 import { getOfficialIwfMeetUrl } from '@/lib/utils/iwf-urls';
+import {
+  ALIAS_REVIEW_BACKEND_ERROR_CODE,
+  ALIAS_REVIEW_BACKEND_REQUIRED_MESSAGE,
+  ALIAS_REVIEW_CATEGORIES,
+  ALIAS_REVIEW_FILTER,
+  IDENTITY_CONFLICT_CATEGORIES,
+  IDENTITY_CONFLICT_FILTER,
+  isAliasReviewCategory,
+} from '@/lib/admin/aliasReview';
 
 export const dynamic = 'force-dynamic';
 
@@ -143,7 +152,7 @@ export async function GET(request: Request) {
     const sport80Status = (searchParams.get('sport80Status') || 'all').trim();
     const needHomonymSubCounts = category === 'all' || category === 'homonym_split';
 
-    // Fetch counts across all 6 categories and homonym subsegments
+    // Fetch counts across all review streams and homonym subsegments
     const [
       homonymCountRes,
       homonymCleanCountRes,
@@ -158,6 +167,10 @@ export async function GET(request: Request) {
       dataHygieneCountRes,
       crossFedCountRes,
       iwfDupCountRes,
+      aliasDecoupleCountRes,
+      transitiveCollisionCountRes,
+      sharedMembershipCountRes,
+      conflictingShardCountRes,
       evalReviewNeededCountRes
     ] = await Promise.all([
       supabaseAdmin
@@ -246,12 +259,41 @@ export async function GET(request: Request) {
         .eq('category', 'iwf_duplicate')
         .eq('status', 'PENDING'),
       supabaseAdmin
+        .from('admin_review_queue')
+        .select('id', { count: 'exact', head: true })
+        .eq('category', 'alias_decouple_review')
+        .eq('status', 'PENDING'),
+      supabaseAdmin
+        .from('admin_review_queue')
+        .select('id', { count: 'exact', head: true })
+        .eq('category', 'usaw_transitive_collision')
+        .eq('status', 'PENDING'),
+      supabaseAdmin
+        .from('admin_review_queue')
+        .select('id', { count: 'exact', head: true })
+        .eq('category', 'shared_membership_number')
+        .eq('status', 'PENDING'),
+      supabaseAdmin
+        .from('admin_review_queue')
+        .select('id', { count: 'exact', head: true })
+        .eq('category', 'conflicting_shard_write')
+        .eq('status', 'PENDING'),
+      supabaseAdmin
         .from('athlete_linking_evaluations')
         .select('evaluation_id', { count: 'exact', head: true })
         .eq('status', 'REVIEW_NEEDED')
     ]);
 
     const combinedCrossFedCount = (crossFedCountRes.count ?? 0) + (evalReviewNeededCountRes.count ?? 0);
+    const aliasDecoupleReviewCount = aliasDecoupleCountRes.count ?? 0;
+    const usawTransitiveCollisionCount =
+      transitiveCollisionCountRes.count ?? 0;
+    const aliasDecoupleCount =
+      aliasDecoupleReviewCount + usawTransitiveCollisionCount;
+    const sharedMembershipNumberCount = sharedMembershipCountRes.count ?? 0;
+    const conflictingShardWriteCount = conflictingShardCountRes.count ?? 0;
+    const identityConflictCount =
+      sharedMembershipNumberCount + conflictingShardWriteCount;
 
     const counts = {
       homonym_split: homonymCountRes.count ?? 0,
@@ -267,13 +309,21 @@ export async function GET(request: Request) {
       data_hygiene_typo: dataHygieneCountRes.count ?? 0,
       cross_federation: combinedCrossFedCount,
       iwf_duplicate: iwfDupCountRes.count ?? 0,
+      alias_decouple_review: aliasDecoupleReviewCount,
+      usaw_transitive_collision: usawTransitiveCollisionCount,
+      alias_decouple: aliasDecoupleCount,
+      shared_membership_number: sharedMembershipNumberCount,
+      conflicting_shard_write: conflictingShardWriteCount,
+      identity_conflict: identityConflictCount,
       total:
         (homonymCountRes.count ?? 0) +
         (nameChangeCountRes.count ?? 0) +
         (duplicateProfileCountRes.count ?? 0) +
         (dataHygieneCountRes.count ?? 0) +
         combinedCrossFedCount +
-        (iwfDupCountRes.count ?? 0)
+        (iwfDupCountRes.count ?? 0) +
+        aliasDecoupleCount +
+        identityConflictCount
     };
 
     // Query builder for items
@@ -281,7 +331,11 @@ export async function GET(request: Request) {
       .from('admin_review_queue')
       .select('*', { count: 'exact' });
 
-    if (category !== 'all') {
+    if (category === ALIAS_REVIEW_FILTER) {
+      query = query.in('category', [...ALIAS_REVIEW_CATEGORIES]);
+    } else if (category === IDENTITY_CONFLICT_FILTER) {
+      query = query.in('category', [...IDENTITY_CONFLICT_CATEGORIES]);
+    } else if (category !== 'all') {
       query = query.eq('category', category);
     }
     if (category === 'homonym_split' && subsegment !== 'all') {
@@ -318,6 +372,11 @@ export async function GET(request: Request) {
         `evidence->>athlete_name.ilike.${pattern}`,
         `evidence->>usaw_name.ilike.${pattern}`,
         `evidence->>iwf_name.ilike.${pattern}`,
+        `evidence->>existing_usaw_athlete_name.ilike.${pattern}`,
+        `evidence->>incoming_usaw_athlete_name.ilike.${pattern}`,
+        `evidence->>item_notes.ilike.${pattern}`,
+        `evidence->>shard_key.ilike.${pattern}`,
+        `evidence->>conflict_reason.ilike.${pattern}`,
       ];
 
       // Also match linked usaw_lifters by athlete_name / membership_number / IDs
@@ -1373,6 +1432,31 @@ export async function POST(request: Request) {
 
     // Batch approval or batch rollback (Undo)
     if (reviewIds && Array.isArray(reviewIds) && reviewIds.length > 0) {
+      const { data: aliasReviewRows, error: aliasReviewRowsError } =
+        await supabaseAdmin
+          .from('admin_review_queue')
+          .select('id')
+          .in('id', reviewIds)
+          .in('category', [...ALIAS_REVIEW_CATEGORIES])
+          .limit(1);
+
+      if (aliasReviewRowsError) {
+        return NextResponse.json(
+          { success: false, error: aliasReviewRowsError.message },
+          { status: 500 }
+        );
+      }
+      if (aliasReviewRows && aliasReviewRows.length > 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: ALIAS_REVIEW_BACKEND_ERROR_CODE,
+            error: ALIAS_REVIEW_BACKEND_REQUIRED_MESSAGE,
+          },
+          { status: 503 }
+        );
+      }
+
       const isRevert = resolution === 'PENDING';
       const now = new Date().toISOString();
       const updatePayload: Record<string, any> = {
@@ -1410,6 +1494,17 @@ export async function POST(request: Request) {
 
     if (fetchError || !currentItem) {
       return NextResponse.json({ success: false, error: 'Review item not found' }, { status: 404 });
+    }
+
+    if (isAliasReviewCategory(currentItem.category)) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: ALIAS_REVIEW_BACKEND_ERROR_CODE,
+          error: ALIAS_REVIEW_BACKEND_REQUIRED_MESSAGE,
+        },
+        { status: 503 }
+      );
     }
 
     // 2. If cross_federation and APPROVED, insert pairwise alias into athlete_aliases

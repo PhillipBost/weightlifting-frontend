@@ -303,12 +303,23 @@ export async function POST(request: Request) {
     if (itemsError) {
       console.error('[API /api/tickets] Insert items failed:', itemsError);
       await supabaseAdmin.from('issue_tickets').delete().eq('id', ticket.id);
+      const submittedExternalProfileLink = sanitizedItems.some(
+        (item) => item.target_entity_type === 'external_profile_link'
+      );
       return NextResponse.json(
         {
           success: false,
-          error: 'Failed to save flagged items. Please try again.',
+          error:
+            submittedExternalProfileLink && itemsError.code === '23514'
+              ? 'External profile-link reporting is waiting for the backend target-type migration. No issue report was saved.'
+              : 'Failed to save flagged items. Please try again.',
         },
-        { status: 500 }
+        {
+          status:
+            submittedExternalProfileLink && itemsError.code === '23514'
+              ? 503
+              : 500,
+        }
       );
     }
 

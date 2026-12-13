@@ -67,6 +67,13 @@ export function ReportingStagingBar() {
         page_title: pageContext.page_title,
         page_entity_type: pageContext.page_entity_type,
         page_entity_id: pageContext.page_entity_id,
+        ...(isAthletePage
+          ? {
+              lifter_id: pageContext.primary_lifter_id ?? null,
+              membership_number:
+                pageContext.primary_membership_number ?? null,
+            }
+          : {}),
       },
       issue_category: 'missing_results',
       item_notes: missingNotes.trim() || undefined,
@@ -89,6 +96,8 @@ export function ReportingStagingBar() {
       target_snapshot: {
         athlete_name: pageContext.page_title,
         page_entity_id: pageContext.page_entity_id,
+        lifter_id: pageContext.primary_lifter_id ?? null,
+        membership_number: pageContext.primary_membership_number ?? null,
       },
       issue_category: 'split_athlete_profiles',
       related_entities: [],

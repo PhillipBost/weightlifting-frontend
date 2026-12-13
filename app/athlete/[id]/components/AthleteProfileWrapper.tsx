@@ -255,6 +255,7 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
           ? (athleteData.iwf_athlete_name || athleteData.iwf_name || athleteData.athlete_name) 
           : (athleteData.usaw_athlete_name || athleteData.usaw_name || athleteData.athlete_name),
       membership_number: athleteData.linked_usaw_id || athleteData.membership_number,
+      lifter_id: athleteData.lifter_id ?? null,
       linked_usaw_id: athleteData.linked_usaw_id,
       linked_iwf_id: athleteData.linked_iwf_id,
       linked_owlcms_id: athleteData.linked_owlcms_id,
@@ -424,8 +425,32 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
   const canonicalPageEntityId = useMemo(() => {
     if (isOwlcmsMode) return String(id).replace(/^owlcms-/i, '');
     if (forceIwfMode) return String(id).replace(/^iwf-/i, '');
-    return String(athlete?.membership_number || athleteData?.lifter_id || id);
-  }, [isOwlcmsMode, forceIwfMode, id, athlete?.membership_number, athleteData?.lifter_id]);
+    if (/^(?:\d+|u-\d+)$/i.test(String(id))) {
+      return String(id);
+    }
+    const membershipNumber =
+      athlete?.membership_number ?? athleteData?.membership_number;
+    if (
+      membershipNumber !== null &&
+      membershipNumber !== undefined &&
+      String(membershipNumber).trim() !== ''
+    ) {
+      return String(membershipNumber);
+    }
+    const lifterId = athleteData?.lifter_id ?? athlete?.lifter_id;
+    if (lifterId !== null && lifterId !== undefined && String(lifterId).trim() !== '') {
+      return `u-${lifterId}`;
+    }
+    return String(id);
+  }, [
+    isOwlcmsMode,
+    forceIwfMode,
+    id,
+    athlete?.membership_number,
+    athlete?.lifter_id,
+    athleteData?.membership_number,
+    athleteData?.lifter_id,
+  ]);
 
   const reportingPageContext = useMemo(() => {
     if (!athlete) return null;
@@ -433,15 +458,28 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
       ? `/athlete/owlcms/${canonicalPageEntityId}`
       : forceIwfMode
         ? `/athlete/iwf/${canonicalPageEntityId}`
-        : `/athlete/${id}`;
+        : `/athlete/${canonicalPageEntityId}`;
     return {
       page_data_source: pageDataSource,
       page_entity_type: 'athlete' as const,
       page_entity_id: canonicalPageEntityId,
       page_url: pageUrl,
       page_title: athlete.displayName || athlete.athlete_name || `Athlete ${canonicalPageEntityId}`,
+      primary_lifter_id:
+        pageDataSource === 'usaw'
+          ? athleteData?.lifter_id ?? athlete.lifter_id ?? null
+          : null,
+      primary_membership_number:
+        pageDataSource === 'usaw' ? athlete.membership_number ?? null : null,
     };
-  }, [athlete, isOwlcmsMode, forceIwfMode, canonicalPageEntityId, pageDataSource, id]);
+  }, [
+    athlete,
+    athleteData?.lifter_id,
+    isOwlcmsMode,
+    forceIwfMode,
+    canonicalPageEntityId,
+    pageDataSource,
+  ]);
 
   useRegisterReportingPage(reportingPageContext);
 

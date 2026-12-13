@@ -80,6 +80,7 @@ export type TargetEntityType =
   | 'athlete_profile'
   | 'athlete_name'
   | 'athlete_metadata'
+  | 'external_profile_link'
   | 'meet_metadata'
   | 'competition_result'
   | 'missing_result';
@@ -88,6 +89,7 @@ export const TARGET_ENTITY_TYPE_VALUES: readonly TargetEntityType[] = [
   'athlete_profile',
   'athlete_name',
   'athlete_metadata',
+  'external_profile_link',
   'meet_metadata',
   'competition_result',
   'missing_result',
@@ -320,6 +322,31 @@ export function getIssueOptionsForTarget(
         },
       ];
 
+    case 'external_profile_link':
+      return [
+        {
+          value: 'combined_same_name_athletes',
+          label: 'This official profile belongs to another athlete',
+          description:
+            'This specific external profile is connected to the combined profile but belongs to a different athlete with the same name.',
+          pickerTypes: ['athlete'],
+          pickerPrompt:
+            'Optionally select the athlete profile that owns this external link',
+        },
+        {
+          value: 'incorrect_result_data',
+          label: 'Incorrect official profile link',
+          description:
+            'The external profile URL points to the wrong athlete or is otherwise incorrect.',
+        },
+        {
+          value: 'other',
+          label: 'Other external profile issue',
+          description:
+            'Any other problem with this specific official profile link.',
+        },
+      ];
+
     case 'missing_result':
       return [
         {
@@ -503,6 +530,8 @@ export interface PageReportingContext {
   page_entity_id: string;
   page_url: string;
   page_title: string;
+  primary_lifter_id?: string | number | null;
+  primary_membership_number?: string | number | null;
   official_url?: string | null;
 }
 

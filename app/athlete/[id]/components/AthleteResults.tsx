@@ -640,6 +640,13 @@ export function AthleteResults({
                         .join(' • '),
                       target_snapshot: {
                         athlete_name: athlete.displayName || athlete.athlete_name,
+                        lifter_id:
+                          rowSource === 'usaw'
+                            ? result.lifter_id ??
+                              (pageDataSource === 'usaw'
+                                ? athlete.lifter_id ?? null
+                                : null)
+                            : null,
                         meet_name: result.meet_name ?? null,
                         meet_id: canonicalMeetId || null,
                         date: result.date ?? null,

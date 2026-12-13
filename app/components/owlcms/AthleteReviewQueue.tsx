@@ -50,14 +50,22 @@ import {
   Terminal
 } from 'lucide-react';
 import { AmbiguousReviewQueue } from './AmbiguousReviewQueue';
+import { AliasDecoupleReviewCard } from './AliasDecoupleReviewCard';
+import { IdentityConflictAlertCard } from './IdentityConflictAlertCard';
 import { getOfficialIwfMeetUrl } from '@/lib/utils/iwf-urls';
+import {
+  ALIAS_REVIEW_FILTER,
+  IDENTITY_CONFLICT_FILTER,
+  isAliasReviewCategory,
+  isIdentityConflictCategory,
+} from '@/lib/admin/aliasReview';
 
-export type ReviewCategory = 'all' | 'homonym_split' | 'name_change_merge' | 'duplicate_profile' | 'data_hygiene_typo' | 'cross_federation' | 'iwf_duplicate';
+export type ReviewCategory = 'all' | 'homonym_split' | 'name_change_merge' | 'duplicate_profile' | 'data_hygiene_typo' | 'cross_federation' | 'iwf_duplicate' | typeof ALIAS_REVIEW_FILTER | typeof IDENTITY_CONFLICT_FILTER;
 export type ReviewStatus = 'PENDING' | 'APPROVED' | 'RESOLVED' | 'REJECTED' | 'ALL';
 
 export interface AdminReviewItem {
   id: string;
-  category: 'cross_federation' | 'homonym_split' | 'name_change_merge' | 'duplicate_profile' | 'data_hygiene_typo' | 'iwf_duplicate';
+  category: 'cross_federation' | 'homonym_split' | 'name_change_merge' | 'duplicate_profile' | 'data_hygiene_typo' | 'iwf_duplicate' | 'alias_decouple_review' | 'usaw_transitive_collision' | 'shared_membership_number' | 'conflicting_shard_write';
   status: string;
   title: string;
   primary_entity_type: string;
@@ -250,6 +258,12 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     data_hygiene_typo: number;
     cross_federation: number;
     iwf_duplicate: number;
+    alias_decouple: number;
+    alias_decouple_review: number;
+    usaw_transitive_collision: number;
+    identity_conflict: number;
+    shared_membership_number: number;
+    conflicting_shard_write: number;
   }>({
     total: 0,
     homonym_split: 0,
@@ -264,7 +278,13 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     duplicate_profile: 0,
     data_hygiene_typo: 0,
     cross_federation: 0,
-    iwf_duplicate: 0
+    iwf_duplicate: 0,
+    alias_decouple: 0,
+    alias_decouple_review: 0,
+    usaw_transitive_collision: 0,
+    identity_conflict: 0,
+    shared_membership_number: 0,
+    conflicting_shard_write: 0,
   });
 
   // Sport80 Homonym Split Verifier & Executor state
@@ -1241,6 +1261,12 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
         return 'border-l-2 border-l-rose-500';
       case 'cross_federation':
         return 'border-l-2 border-l-purple-500';
+      case 'alias_decouple_review':
+      case 'usaw_transitive_collision':
+        return 'border-l-2 border-l-fuchsia-500';
+      case 'shared_membership_number':
+      case 'conflicting_shard_write':
+        return 'border-l-2 border-l-rose-500';
       default:
         return 'border-l-2 border-l-app-primary';
     }
@@ -1269,6 +1295,18 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       return {
         label: `Daily Cross-Federation Discovery Pipeline (5:00 PM EST) • Staged: ${formatEasternDateTime(item.created_at)}`,
         title: 'Flagged in the 60–79% match confidence band by link-new-iwf-athletes.js.'
+      };
+    }
+    if (item.category === 'alias_decouple_review') {
+      return {
+        label: `Issue Reporting Ticket • Staged: ${formatEasternDateTime(item.created_at)}`,
+        title: 'Staged from a combined-profile report after the backend validates the reported USAW profile and snapshots its alias edges.'
+      };
+    }
+    if (item.category === 'usaw_transitive_collision') {
+      return {
+        label: `USAW Transitive Collision Guard • Staged: ${formatEasternDateTime(item.created_at)}`,
+        title: 'Staged when a proposed cross-federation alias would connect two distinct USAW profiles through one bridge athlete.'
       };
     }
     if (['name_change_merge', 'duplicate_profile', 'data_hygiene_typo'].includes(item.category)) {
@@ -1310,7 +1348,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                 )}
               </h3>
               <p className="text-xs text-app-secondary">
-                Persistent identity queue: homonym splits, marriage/name changes, cross-federation links, and international duplicate entries.
+                Persistent identity queue: shared-name separation, profile corrections, cross-federation links, and alias-decoupling reviews.
               </p>
             </div>
           </div>
@@ -1326,6 +1364,52 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
+
+        {/* 1b. Proactive Membership & Shard Conflict Alert Bar */}
+        <button
+          type="button"
+          onClick={() => {
+            setActiveCategory(IDENTITY_CONFLICT_FILTER);
+            setPage(1);
+          }}
+          className={`w-full p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-3 flex-wrap ${
+            activeCategory === IDENTITY_CONFLICT_FILTER
+              ? 'bg-rose-500/15 border-rose-500 ring-1 ring-rose-500/30 text-app-primary shadow-md'
+              : counts.identity_conflict > 0
+                ? 'bg-rose-500/10 hover:bg-rose-500/15 border-rose-500/40 text-app-primary'
+                : 'bg-white/[0.02] hover:bg-white/[0.05] border-app-primary text-app-secondary'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className={`p-1.5 rounded-lg shrink-0 ${
+                counts.identity_conflict > 0
+                  ? 'bg-rose-500/20 text-rose-400'
+                  : 'bg-white/[0.04] text-app-muted'
+              }`}
+            >
+              <AlertTriangle className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-app-primary flex items-center gap-2 flex-wrap">
+                <span>Membership &amp; Shard Conflict Alerts</span>
+                {counts.identity_conflict > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                    {counts.identity_conflict.toLocaleString()} Pending
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-app-muted mt-0.5">
+                {counts.identity_conflict > 0
+                  ? `${counts.shared_membership_number.toLocaleString()} shared membership number alert(s) • ${counts.conflicting_shard_write.toLocaleString()} conflicting shard write alert(s)`
+                  : 'No active shared-membership or conflicting-shard alerts detected'}
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-rose-400 shrink-0">
+            {activeCategory === IDENTITY_CONFLICT_FILTER ? 'Viewing Alerts' : 'Inspect Alerts →'}
+          </span>
+        </button>
 
         {/* 2. Stream Metric Badges & Category Selector */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
@@ -1351,6 +1435,35 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                 {counts.total.toLocaleString()}
               </div>
               <div className="text-[10px] text-app-muted mt-0.5 leading-snug">Complete athlete identity review queue</div>
+            </div>
+          </button>
+
+          {/* Alias separation reports and transitive collision guards */}
+          <button
+            onClick={() => {
+              setActiveCategory(ALIAS_REVIEW_FILTER);
+              setPage(1);
+            }}
+            className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between h-full ${activeCategory === ALIAS_REVIEW_FILTER
+              ? 'bg-app-secondary border-fuchsia-500 shadow-md ring-1 ring-fuchsia-500/20 text-app-primary'
+              : 'bg-white/[0.02] hover:bg-white/[0.06] border-app-primary text-app-secondary'
+              }`}
+          >
+            <div className="flex items-start justify-between gap-1.5 min-h-[2.5rem]">
+              <span className="text-xs font-semibold text-app-primary leading-snug">
+                Alias Separation Reviews
+              </span>
+              <span className="p-1 rounded-md bg-fuchsia-500/10 text-fuchsia-400 shrink-0">
+                <GitFork className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className="mt-2">
+              <div className="text-xl font-bold text-fuchsia-500 dark:text-fuchsia-300">
+                {counts.alias_decouple.toLocaleString()}
+              </div>
+              <div className="text-[10px] text-app-muted mt-0.5 leading-snug">
+                Decouple one incorrect profile link while preserving distinct athletes
+              </div>
             </div>
           </button>
 
@@ -2129,6 +2242,32 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       {!loading && items.length > 0 && (
         <div className="space-y-6">
           {items.map((item) => {
+            if (isAliasReviewCategory(item.category)) {
+              return (
+                <AliasDecoupleReviewCard
+                  key={item.id}
+                  item={item}
+                  onResolved={(summaryMessage) => {
+                    setStatusNotice({ text: summaryMessage, type: 'success' });
+                    fetchData();
+                  }}
+                />
+              );
+            }
+
+            if (isIdentityConflictCategory(item.category)) {
+              return (
+                <IdentityConflictAlertCard
+                  key={item.id}
+                  item={item}
+                  onResolved={(summaryMessage) => {
+                    setStatusNotice({ text: summaryMessage, type: 'success' });
+                    fetchData();
+                  }}
+                />
+              );
+            }
+
             const isActing = actionInProgress === item.id;
             const isExpanded = expandedCards[item.id] ?? false;
             const ev = item.evidence || {};

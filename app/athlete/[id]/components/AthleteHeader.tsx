@@ -6,6 +6,31 @@ import { User, MapPin, Dumbbell, ExternalLink, Globe, History } from 'lucide-rea
 import { CANONICAL_COUNTRY_NAMES } from '@/types/federation';
 import { FlaggableTarget } from '@/app/components/reporting/FlaggableTarget';
 
+interface AthleteExternalLink {
+  type?: string;
+  url?: string;
+  id?: string | number | null;
+  lifter_id?: string | number | null;
+  membership_number?: string | number | null;
+  internal_id?: string | number | null;
+  iwf_lifter_id?: string | number | null;
+}
+
+function getSport80InternalId(link: AthleteExternalLink): string | null {
+  if (link.internal_id !== null && link.internal_id !== undefined) {
+    const internalId = String(link.internal_id).trim();
+    if (internalId) return internalId;
+  }
+  if (!link.url) return null;
+  try {
+    const pathname = new URL(link.url).pathname;
+    const match = pathname.match(/\/member\/([^/]+)\/?$/i);
+    return match?.[1] ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 interface AthleteHeaderProps {
   athlete: any;
   recentInfo: { wso: string | null; club: string | null };
@@ -122,7 +147,85 @@ export function AthleteHeader({
     };
   }, [athlete, results]);
 
+  const externalLinks: AthleteExternalLink[] = Array.isArray(
+    athlete?.external_links
+  )
+    ? athlete.external_links
+    : [];
+  const validExternalLinks = externalLinks.filter((link) => Boolean(link.url));
+  const externalUsawLinks = validExternalLinks.filter(
+    (link) => link.type === 'usaw'
+  );
+  const externalIwfLinks = validExternalLinks.filter(
+    (link) => link.type === 'iwf'
+  );
+  const usawMembershipCounts = new Map<string, number>();
+  for (const link of externalUsawLinks) {
+    if (link.membership_number !== null && link.membership_number !== undefined) {
+      const key = String(link.membership_number).trim();
+      if (key) {
+        usawMembershipCounts.set(key, (usawMembershipCounts.get(key) ?? 0) + 1);
+      }
+    }
+  }
+  const iwfIdCounts = new Map<string, number>();
+  for (const link of externalIwfLinks) {
+    if (link.iwf_lifter_id !== null && link.iwf_lifter_id !== undefined) {
+      const key = String(link.iwf_lifter_id).trim();
+      if (key) {
+        iwfIdCounts.set(key, (iwfIdCounts.get(key) ?? 0) + 1);
+      }
+    }
+  }
+
   if (!athlete) return null;
+
+  const renderLegacyUsawLink = (
+    internalId: string | number,
+    label: string,
+    key: string
+  ) => {
+    const link = (
+      <a
+        href={`https://usaweightlifting.sport80.com/public/rankings/member/${internalId}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm"
+      >
+        <ExternalLink className="h-4 w-4" />
+        <span>{label}</span>
+      </a>
+    );
+    if (pageDataSource !== 'usaw' || !athlete.lifter_id) {
+      return React.cloneElement(link, { key });
+    }
+    return (
+      <FlaggableTarget
+        key={key}
+        inline
+        target={{
+          key: `external_profile_link:usaw:${internalId}`,
+          target_data_source: 'usaw',
+          target_entity_type: 'external_profile_link',
+          target_entity_id: String(internalId),
+          label: `${label}: ${athlete.displayName}`,
+          sub_label:
+            'Specific USAW official profile connected to this athlete page',
+          target_snapshot: {
+            lifter_id: athlete.lifter_id,
+            membership_number: athlete.membership_number ?? null,
+            internal_id: String(internalId),
+            url: `https://usaweightlifting.sport80.com/public/rankings/member/${internalId}`,
+            athlete_name: athlete.displayName,
+          },
+          issue_category: 'combined_same_name_athletes',
+          related_entities: [],
+        }}
+      >
+        {link}
+      </FlaggableTarget>
+    );
+  };
 
   return (
     <div className="card-primary mb-8">
@@ -143,6 +246,7 @@ export function AthleteHeader({
                 sub_label: 'Name spelling, formatting, or identity',
                 target_snapshot: {
                   athlete_name: athlete.displayName,
+                  lifter_id: athlete.lifter_id ?? null,
                   membership_number: athlete.membership_number ?? null,
                   birth_year: birthYear ?? null,
                   gender: athlete.gender ?? null,
@@ -203,6 +307,7 @@ export function AthleteHeader({
                 sub_label: 'Birth year, gender, affiliation, or membership details',
                 target_snapshot: {
                   athlete_name: athlete.displayName,
+                  lifter_id: athlete.lifter_id ?? null,
                   membership_number: athlete.membership_number ?? null,
                   birth_year: birthYear ?? null,
                   gender: athlete.gender ?? null,
@@ -470,55 +575,102 @@ export function AthleteHeader({
         <div className="flex flex-col mt-4 md:mt-0 md:items-end flex-1">
           <div className="flex flex-col gap-2 items-end">
             <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch text-right">External Links</p>
-            {athlete.external_links && athlete.external_links.length > 0 ? (
-              athlete.external_links.map((link: any, idx: number) => {
-                // Fix for incorrect Sport80 URL format coming from legacy data
-                let url = link.url;
-                if (link.type === 'usaw' && athlete.internal_id) {
-                  url = `https://usaweightlifting.sport80.com/public/rankings/member/${athlete.internal_id}`;
+            {validExternalLinks.length > 0 ? (
+              validExternalLinks.map((link, idx) => {
+                const isUsawLink = link.type === 'usaw';
+                const isIwfLink = link.type === 'iwf';
+                const sport80InternalId = isUsawLink
+                  ? getSport80InternalId(link)
+                  : null;
+                const linkLabel = isUsawLink
+                  ? 'USAW Official Profile'
+                  : isIwfLink
+                    ? 'IWF Official Profile'
+                    : 'External Link';
+                let renderedLabel = linkLabel;
+                if (isUsawLink && externalUsawLinks.length > 1) {
+                  const memberKey =
+                    link.membership_number !== null &&
+                    link.membership_number !== undefined
+                      ? String(link.membership_number).trim()
+                      : '';
+                  const usawIndex = externalUsawLinks.indexOf(link) + 1;
+                  renderedLabel =
+                    memberKey && usawMembershipCounts.get(memberKey) === 1
+                      ? `${linkLabel} (Member #${memberKey})`
+                      : `${linkLabel} ${usawIndex}`;
+                } else if (isIwfLink && externalIwfLinks.length > 1) {
+                  const iwfKey =
+                    link.iwf_lifter_id !== null &&
+                    link.iwf_lifter_id !== undefined
+                      ? String(link.iwf_lifter_id).trim()
+                      : '';
+                  const iwfIndex = externalIwfLinks.indexOf(link) + 1;
+                  renderedLabel =
+                    iwfKey && iwfIdCounts.get(iwfKey) === 1
+                      ? `${linkLabel} (ID #${iwfKey})`
+                      : `${linkLabel} ${iwfIndex}`;
                 }
-                
-                return (
+                const renderedLink = (
                   <a
-                    key={`ext-${idx}`}
-                    href={url}
+                    href={link.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm"
                   >
                     <ExternalLink className="h-4 w-4" />
-                    <span>
-                      {link.type === 'usaw' ? 'USAW Official Profile' : 
-                       link.type === 'iwf' ? 'IWF Official Profile' : 
-                       'External Link'}
-                    </span>
+                    <span>{renderedLabel}</span>
                   </a>
+                );
+
+                if (!isUsawLink || !sport80InternalId) {
+                  return React.cloneElement(renderedLink, {
+                    key: `external-link:${link.type || 'other'}:${idx}`,
+                  });
+                }
+
+                return (
+                  <FlaggableTarget
+                    key={`external-link:usaw:${sport80InternalId}:${idx}`}
+                    inline
+                    target={{
+                      key: `external_profile_link:usaw:${sport80InternalId}`,
+                      target_data_source: 'usaw',
+                      target_entity_type: 'external_profile_link',
+                      target_entity_id: sport80InternalId,
+                      label: `${renderedLabel}: ${athlete.displayName}`,
+                      sub_label:
+                        'Specific USAW official profile connected to this athlete page',
+                      target_snapshot: {
+                        lifter_id: link.lifter_id ?? null,
+                        membership_number:
+                          link.membership_number ?? null,
+                        internal_id: sport80InternalId,
+                        url: link.url,
+                        athlete_name: athlete.displayName,
+                      },
+                      issue_category: 'combined_same_name_athletes',
+                      related_entities: [],
+                    }}
+                  >
+                    {renderedLink}
+                  </FlaggableTarget>
                 );
               })
             ) : (
               <>
-                {athlete.internal_id && (
-                  <a
-                    href={`https://usaweightlifting.sport80.com/public/rankings/member/${athlete.internal_id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm"
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                    <span>USAW Official Profile{athlete.internal_id_2 ? ' 1' : ''}</span>
-                  </a>
-                )}
-                {athlete.internal_id_2 && (
-                  <a
-                    href={`https://usaweightlifting.sport80.com/public/rankings/member/${athlete.internal_id_2}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm"
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                    <span>USAW Official Profile 2</span>
-                  </a>
-                )}
+                {athlete.internal_id &&
+                  renderLegacyUsawLink(
+                    athlete.internal_id,
+                    `USAW Official Profile${athlete.internal_id_2 ? ' 1' : ''}`,
+                    `legacy-usaw-link:${athlete.internal_id}`
+                  )}
+                {athlete.internal_id_2 &&
+                  renderLegacyUsawLink(
+                    athlete.internal_id_2,
+                    'USAW Official Profile 2',
+                    `legacy-usaw-link:${athlete.internal_id_2}`
+                  )}
                 {athlete.linked_iwf_id && (
                   <a
                     href={`https://iwf.sport/weightlifting_/athletes-bios/?athlete_id=${athlete.linked_iwf_id}`}
