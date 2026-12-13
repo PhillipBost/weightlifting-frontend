@@ -206,10 +206,16 @@ async function enrichWithFormerNames(data: any, cleanId: string, usawId?: number
             const titleMatch = item.title?.match(/Name Change:\s*"([^"]+)"/);
             const name = item.evidence?.former_name || item.evidence?.primary_name || titleMatch?.[1];
             const timeline = item.evidence?.timeline;
+            const rawStart = timeline?.start_year ?? (item.resolved_at ? new Date(item.resolved_at).getFullYear() : null);
+            const rawEnd = timeline?.end_year ?? (item.resolved_at ? new Date(item.resolved_at).getFullYear() : null);
+            const startYear = rawStart !== null && rawEnd !== null ? Math.min(rawStart, rawEnd) : rawStart;
+            const endYear = rawStart !== null && rawEnd !== null ? Math.max(rawStart, rawEnd) : rawEnd;
             return {
               name,
-              start_year: timeline?.start_year ?? (item.resolved_at ? new Date(item.resolved_at).getFullYear() : null),
-              end_year: timeline?.end_year ?? (item.resolved_at ? new Date(item.resolved_at).getFullYear() : null),
+              source: 'usaw',
+              kind: 'former',
+              start_year: startYear,
+              end_year: endYear,
               first_seen: timeline?.first_seen ?? null,
               last_seen: timeline?.last_seen ?? null,
               meet_count: timeline?.meet_count ?? 0
@@ -220,6 +226,8 @@ async function enrichWithFormerNames(data: any, cleanId: string, usawId?: number
           const titleMatch = item.title?.match(/Name Change:\s*"([^"]+)"/);
           return {
             name: item.evidence?.former_name || item.evidence?.primary_name || titleMatch?.[1],
+            source: 'usaw',
+            kind: 'former',
             updated_year: item.resolved_at ? new Date(item.resolved_at).getFullYear() : null
           };
         });
@@ -450,7 +458,9 @@ export async function GET(
           const membershipNum = federation === 'usaw' ? (payload.membership_number || cleanId) : null;
           payload = await enrichWithOwlcms(payload, usawId, iwfId, membershipNum);
         }
-        payload = await enrichWithFormerNames(payload, cleanId, usawId);
+        if (federation === 'usaw') {
+          payload = await enrichWithFormerNames(payload, cleanId, usawId);
+        }
         return NextResponse.json(payload, {
           status: 200,
           headers: {

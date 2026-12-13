@@ -16,6 +16,42 @@ interface AthleteExternalLink {
   iwf_lifter_id?: string | number | null;
 }
 
+interface HistoricalNameEntry {
+  name?: string | null;
+  source?: string | null;
+  kind?: string | null;
+  start_year?: number | string | null;
+  end_year?: number | string | null;
+  updated_year?: number | string | null;
+}
+
+function normalizeNameKey(name?: string | null): string {
+  return (name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function formatYearSpan(
+  startRaw?: number | string | null,
+  endRaw?: number | string | null,
+  fallbackRaw?: number | string | null
+): string {
+  const toYear = (val?: number | string | null): number | null => {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number(val);
+    return Number.isInteger(n) && n > 1900 && n <= 2100 ? n : null;
+  };
+  const start = toYear(startRaw);
+  const end = toYear(endRaw);
+  if (start !== null && end !== null) {
+    const minYear = Math.min(start, end);
+    const maxYear = Math.max(start, end);
+    return minYear !== maxYear ? ` (${minYear}–${maxYear})` : ` (${minYear})`;
+  }
+  if (start !== null) return ` (${start})`;
+  if (end !== null) return ` (${end})`;
+  const fallback = toYear(fallbackRaw);
+  return fallback !== null ? ` (${fallback})` : '';
+}
+
 function getSport80InternalId(link: AthleteExternalLink): string | null {
   if (link.internal_id !== null && link.internal_id !== undefined) {
     const internalId = String(link.internal_id).trim();
@@ -178,6 +214,106 @@ export function AthleteHeader({
     }
   }
 
+  const { sameFederationFormerNames, crossFederationNameGroups } = React.useMemo(() => {
+    const rawEntries: HistoricalNameEntry[] =
+      Array.isArray(athlete?.historical_names) && athlete.historical_names.length > 0
+        ? athlete.historical_names
+        : Array.isArray(athlete?.former_names) && athlete.former_names.length > 0
+          ? athlete.former_names.map((fn: HistoricalNameEntry) => ({
+              ...fn,
+              source: fn.source || 'usaw',
+              kind: fn.kind || 'former',
+            }))
+          : [];
+
+    const displayNameKey = normalizeNameKey(athlete?.displayName);
+    const activeSource = (pageDataSource || 'usaw').toLowerCase();
+    const isUsawVisible = (!forceIwfMode && !forceOwlcmsMode) || Boolean(showUsawResults);
+    const isIwfVisible = Boolean(forceIwfMode) || Boolean(showIwfResults);
+    const isOwlcmsVisible = Boolean(forceOwlcmsMode) || Boolean(showOwlcmsResults);
+
+    const isSourceVisible = (src: string) => {
+      if (src === 'usaw') return isUsawVisible;
+      if (src === 'iwf') return isIwfVisible;
+      if (src === 'owlcms') return isOwlcmsVisible;
+      return true;
+    };
+
+    const former: HistoricalNameEntry[] = [];
+    const crossBySource = new Map<string, HistoricalNameEntry[]>();
+    const seenKeys = new Set<string>();
+
+    for (const entry of rawEntries) {
+      const name = typeof entry?.name === 'string' ? entry.name.trim() : '';
+      if (!name) continue;
+      const nameKey = normalizeNameKey(name);
+      if (!nameKey || nameKey === displayNameKey) continue;
+
+      const src =
+        typeof entry.source === 'string' && entry.source.trim()
+          ? entry.source.trim().toLowerCase()
+          : activeSource;
+      if (!isSourceVisible(src)) continue;
+
+      const dedupeKey = `${src}:${nameKey}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      const isCrossFederation = src !== activeSource || entry.kind === 'federation_name';
+      if (isCrossFederation) {
+        const bucket = crossBySource.get(src) || [];
+        bucket.push({ ...entry, name, source: src });
+        crossBySource.set(src, bucket);
+      } else {
+        former.push({ ...entry, name, source: src });
+      }
+    }
+
+    const federationVisibleNameKeys = new Set<string>();
+    for (const entry of former) {
+      federationVisibleNameKeys.add(normalizeNameKey(entry.name));
+    }
+    for (const [src, entries] of crossBySource.entries()) {
+      if (src === 'owlcms') continue;
+      for (const entry of entries) {
+        federationVisibleNameKeys.add(normalizeNameKey(entry.name));
+      }
+    }
+
+    const sourcePrefixes: Record<string, string> = {
+      iwf: 'Competed in IWF as',
+      usaw: 'Competed in USAW as',
+      owlcms: 'Listed in owlcms results as',
+    };
+    const crossGroups = Array.from(crossBySource.entries())
+      .map(([src, entries]) => ({
+        source: src,
+        prefix: sourcePrefixes[src] || `Competed in ${src.toUpperCase()} as`,
+        entries:
+          src === 'owlcms'
+            ? entries.filter(
+                (entry) => !federationVisibleNameKeys.has(normalizeNameKey(entry.name))
+              )
+            : entries,
+      }))
+      .filter((group) => group.entries.length > 0);
+
+    return {
+      sameFederationFormerNames: former,
+      crossFederationNameGroups: crossGroups,
+    };
+  }, [
+    athlete?.historical_names,
+    athlete?.former_names,
+    athlete?.displayName,
+    pageDataSource,
+    forceIwfMode,
+    forceOwlcmsMode,
+    showUsawResults,
+    showIwfResults,
+    showOwlcmsResults,
+  ]);
+
   if (!athlete) return null;
 
   const renderLegacyUsawLink = (
@@ -256,47 +392,51 @@ export function AthleteHeader({
             >
               <h1 className="text-3xl font-bold text-app-primary mb-2">{athlete.displayName}</h1>
             </FlaggableTarget>
-            {athlete.historical_names && athlete.historical_names.length > 0 ? (
-              <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium mb-2">
-                <History className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                <span>
-                  Formerly competed as{' '}
-                  <span className="text-slate-200 font-semibold">
-                    {athlete.historical_names.map((hn: any, idx: number) => {
-                      const span = hn.start_year
-                        ? (hn.end_year && hn.end_year !== hn.start_year ? ` (${hn.start_year}–${hn.end_year})` : ` (${hn.start_year})`)
-                        : '';
-                      return (
-                        <span key={hn.name || idx}>
-                          {idx > 0 && ', '}
-                          {hn.name}{span}
-                        </span>
-                      );
-                    })}
-                  </span>
-                </span>
+            {(sameFederationFormerNames.length > 0 || crossFederationNameGroups.length > 0) && (
+              <div className="flex flex-col gap-1 mb-2">
+                {sameFederationFormerNames.length > 0 && (
+                  <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
+                    <History className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                    <span>
+                      Formerly competed as{' '}
+                      <span className="text-slate-200 font-semibold">
+                        {sameFederationFormerNames.map((hn, idx) => (
+                          <span key={`${hn.name}-${idx}`}>
+                            {idx > 0 && ', '}
+                            {hn.name}
+                            {formatYearSpan(hn.start_year, hn.end_year, hn.updated_year)}
+                          </span>
+                        ))}
+                      </span>
+                    </span>
+                  </div>
+                )}
+                {crossFederationNameGroups.map((group) => (
+                  <div
+                    key={group.source}
+                    className="flex items-center gap-1.5 text-xs text-slate-400 font-medium"
+                  >
+                    {group.source === 'iwf' ? (
+                      <Globe className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                    ) : (
+                      <History className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                    )}
+                    <span>
+                      {group.prefix}{' '}
+                      <span className="text-slate-200 font-semibold">
+                        {group.entries.map((hn, idx) => (
+                          <span key={`${hn.name}-${idx}`}>
+                            {idx > 0 && ', '}
+                            {hn.name}
+                            {formatYearSpan(hn.start_year, hn.end_year, hn.updated_year)}
+                          </span>
+                        ))}
+                      </span>
+                    </span>
+                  </div>
+                ))}
               </div>
-            ) : athlete.former_names && athlete.former_names.length > 0 ? (
-              <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium mb-2">
-                <History className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                <span>
-                  Formerly competed as{' '}
-                  <span className="text-slate-200 font-semibold">
-                    {athlete.former_names.map((fn: any, idx: number) => {
-                      const yearSpan = fn.start_year
-                        ? (fn.end_year && fn.end_year !== fn.start_year ? ` (${fn.start_year}–${fn.end_year})` : ` (${fn.start_year})`)
-                        : (fn.updated_year ? ` (${fn.updated_year})` : '');
-                      return (
-                        <span key={fn.name || idx}>
-                          {idx > 0 && ', '}
-                          {fn.name}{yearSpan}
-                        </span>
-                      );
-                    })}
-                  </span>
-                </span>
-              </div>
-            ) : null}
+            )}
             <FlaggableTarget
               target={{
                 key: `athlete_metadata:${pageDataSource}:${pageEntityId}`,
