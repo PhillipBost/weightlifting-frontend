@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { getOfficialIwfMeetUrl, detectYearFromIwfUrl } from '@/lib/utils/iwf-urls';
 import { IwfLinkerPanel } from './IwfLinkerPanel';
+import { IwfVerbatimRefreshPanel } from './IwfVerbatimRefreshPanel';
 
 export interface MatchedScorecard {
   name?: string;
@@ -1643,6 +1644,9 @@ export function IwfUploader() {
       {/* Standalone Cross-Federation Athlete Linker */}
       <IwfLinkerPanel onRunComplete={fetchRunsHistory} />
 
+      {/* Historical IWF Verbatim Name Refresh */}
+      <IwfVerbatimRefreshPanel onRunComplete={fetchRunsHistory} />
+
       {/* Execution History Section */}
       <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4 shadow-xl">
         <div className="flex items-center justify-between flex-wrap gap-3">
@@ -1822,7 +1826,11 @@ export function IwfUploader() {
                           <td className="px-2.5 py-2.5 max-w-[200px]">
                             <div className="space-y-0.5 break-words">
                               <div className="font-semibold text-white flex items-center gap-1.5 flex-wrap">
-                                {run.import_stats?.standaloneLinker ? (
+                                {run.import_stats?.verbatimNameRefresh ? (
+                                  <span>
+                                    Verbatim Name Refresh ({run.import_stats.scopeLabel || (run.event_id ? `Event #${run.event_id}` : run.year ? `Year ${run.year}` : 'All Events')})
+                                  </span>
+                                ) : run.import_stats?.standaloneLinker ? (
                                   <span>
                                     Cross-Federation Linker (
                                     {run.import_stats.targetScope?.type
@@ -1877,6 +1885,11 @@ export function IwfUploader() {
 
                           <td className="px-2.5 py-2.5">
                             <div className="flex items-center gap-1 flex-wrap">
+                              {run.import_stats?.verbatimNameRefresh && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-teal-950/60 text-teal-300 border border-teal-800/60">
+                                  Verbatim Names
+                                </span>
+                              )}
                               {run.import_stats?.standaloneLinker && (
                                 <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-sky-950/60 text-sky-300 border border-sky-800/60">
                                   Linker
@@ -1920,6 +1933,36 @@ export function IwfUploader() {
                             {run.error_message ? (
                               <div className="text-[11px] text-rose-300 font-medium truncate max-w-xs" title={run.error_message}>
                                 {run.error_message}
+                              </div>
+                            ) : run.import_stats?.verbatimNameRefresh ? (
+                              <div className="text-[11px] text-slate-300 space-y-0.5">
+                                <div className="text-teal-300 font-medium">
+                                  {run.import_stats.eventsProcessed !== undefined
+                                    ? `${run.import_stats.eventsProcessed} event(s)`
+                                    : (run.import_stats.scopeLabel || 'Historical refresh')}
+                                  {run.import_stats.resultsUpdated !== undefined && (
+                                    <> • <span className="text-white">{run.import_stats.resultsUpdated}</span> result(s)</>
+                                  )}
+                                  {run.import_stats.liftersSynced !== undefined && (
+                                    <> • <span className="text-white">{run.import_stats.liftersSynced}</span> lifter(s)</>
+                                  )}
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  {[
+                                    run.import_stats.offset !== null && run.import_stats.offset !== undefined
+                                      ? `offset ${run.import_stats.offset}`
+                                      : null,
+                                    run.import_stats.limit !== null && run.import_stats.limit !== undefined
+                                      ? `limit ${run.import_stats.limit}`
+                                      : null,
+                                    run.import_stats.delay !== null && run.import_stats.delay !== undefined
+                                      ? `delay ${run.import_stats.delay}ms`
+                                      : null,
+                                    run.import_stats.skipLifterSync ? 'skip-lifter-sync' : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' • ') || 'Full verbatim refresh'}
+                                </div>
                               </div>
                             ) : run.import_stats?.standaloneLinker ? (
                               <div className="text-[11px] text-slate-300 space-y-0.5">

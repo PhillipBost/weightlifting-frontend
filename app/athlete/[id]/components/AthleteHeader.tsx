@@ -18,10 +18,13 @@ interface AthleteExternalLink {
 
 interface HistoricalNameEntry {
   name?: string | null;
-  source?: string | null;
-  kind?: string | null;
+  source?: 'usaw' | 'iwf' | 'owlcms' | string | null;
+  kind?: 'former' | 'federation_name' | string | null;
   start_year?: number | string | null;
   end_year?: number | string | null;
+  first_seen?: string | null;
+  last_seen?: string | null;
+  meet_count?: number | null;
   updated_year?: number | string | null;
 }
 
