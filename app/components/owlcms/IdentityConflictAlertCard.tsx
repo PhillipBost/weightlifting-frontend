@@ -4,14 +4,23 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertOctagon,
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ExternalLink,
   FileText,
   Loader2,
+  Repeat,
+  Send,
   XCircle,
 } from 'lucide-react';
+import {
+  CONFLICT_ALERT_PROMOTION_STREAMS,
+  orderUsawConsolidationPair,
+  recommendConflictPromotionStream,
+  type ConflictAlertPromotionCategory,
+} from '@/lib/reporting/stageReview';
 
 interface IdentityConflictItem {
   id: string;
@@ -29,9 +38,19 @@ interface IdentityConflictItem {
   created_at: string;
 }
 
+export interface ConflictAlertPromotionResult {
+  alertId: string;
+  summaryMessage: string;
+  category: string;
+  dashboardFilter: string;
+  searchHint: string;
+  alreadyStaged: boolean;
+}
+
 interface IdentityConflictAlertCardProps {
   item: IdentityConflictItem;
   onResolved?: (summaryMessage: string) => void;
+  onPromoted?: (payload: ConflictAlertPromotionResult) => void;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -91,6 +110,7 @@ function formatConflictReason(reason: string | null): string {
 export function IdentityConflictAlertCard({
   item,
   onResolved,
+  onPromoted,
 }: IdentityConflictAlertCardProps) {
   const evidence = isRecord(item.evidence) ? item.evidence : {};
   const isSharedMembership = item.category === 'shared_membership_number';
@@ -121,7 +141,179 @@ export function IdentityConflictAlertCard({
   const [completedStatus, setCompletedStatus] = useState<string | null>(null);
   const [showRawEvidence, setShowRawEvidence] = useState(false);
 
+  // Normalized selectable USAW profiles from evidence.usaw_profiles (falling back to conflicting_lifter_ids)
+  const selectableProfiles = useMemo(() => {
+    const fromProfiles = profiles
+      .map((p) => {
+        const lid = Number(readText(p, 'lifter_id'));
+        if (!Number.isInteger(lid) || lid <= 0) return null;
+        const internalRaw = readText(p, 'internal_id');
+        return {
+          lifter_id: lid,
+          athlete_name: readText(p, 'athlete_name') || `USAW Lifter #${lid}`,
+          membership_number: readText(p, 'membership_number'),
+          internal_id: internalRaw && /^\d+$/.test(internalRaw) ? Number(internalRaw) : null,
+        };
+      })
+      .filter(
+        (
+          entry
+        ): entry is {
+          lifter_id: number;
+          athlete_name: string;
+          membership_number: string | null;
+          internal_id: number | null;
+        } => Boolean(entry)
+      );
+
+    if (fromProfiles.length > 0) return fromProfiles;
+
+    return conflictingLifterIds
+      .map((raw) => Number(raw))
+      .filter((lid) => Number.isInteger(lid) && lid > 0)
+      .map((lid) => ({
+        lifter_id: lid,
+        athlete_name: `USAW Lifter #${lid}`,
+        membership_number: membershipNumber,
+        internal_id: null as number | null,
+      }));
+  }, [profiles, conflictingLifterIds, membershipNumber]);
+
+  const recommendedStream = useMemo(
+    () =>
+      recommendConflictPromotionStream({
+        conflictReason,
+        primaryName: selectableProfiles[0]?.athlete_name || null,
+        secondaryName: selectableProfiles[1]?.athlete_name || null,
+      }),
+    [conflictReason, selectableProfiles]
+  );
+
+  const [pushOpen, setPushOpen] = useState(false);
+  const [targetCategory, setTargetCategory] =
+    useState<ConflictAlertPromotionCategory>(recommendedStream);
+  const [primaryLifterId, setPrimaryLifterId] = useState<number>(
+    selectableProfiles[0]?.lifter_id || 0
+  );
+  const [secondaryLifterId, setSecondaryLifterId] = useState<number>(
+    selectableProfiles[1]?.lifter_id || 0
+  );
+  const [swapDirection, setSwapDirection] = useState(false);
+  const [promotionNotes, setPromotionNotes] = useState('');
+  const [promoting, setPromoting] = useState(false);
+  const [promoteError, setPromoteError] = useState<string | null>(null);
+
+  const activeStreamMeta = useMemo(
+    () =>
+      CONFLICT_ALERT_PROMOTION_STREAMS.find(
+        (s) => s.category === targetCategory
+      ) || CONFLICT_ALERT_PROMOTION_STREAMS[0],
+    [targetCategory]
+  );
+
+  const selectedPrimaryProfile = useMemo(
+    () =>
+      selectableProfiles.find((p) => p.lifter_id === primaryLifterId) ||
+      selectableProfiles[0] ||
+      null,
+    [selectableProfiles, primaryLifterId]
+  );
+
+  const selectedSecondaryProfile = useMemo(
+    () =>
+      selectableProfiles.find((p) => p.lifter_id === secondaryLifterId) ||
+      selectableProfiles.find(
+        (p) => p.lifter_id !== selectedPrimaryProfile?.lifter_id
+      ) ||
+      null,
+    [selectableProfiles, secondaryLifterId, selectedPrimaryProfile]
+  );
+
+  const isUsawConsolidation = [
+    'duplicate_profile',
+    'name_change_merge',
+    'data_hygiene_typo',
+  ].includes(targetCategory);
+
+  const directionPreview = useMemo(() => {
+    if (
+      !isUsawConsolidation ||
+      !selectedPrimaryProfile ||
+      !selectedSecondaryProfile ||
+      selectedPrimaryProfile.lifter_id === selectedSecondaryProfile.lifter_id
+    ) {
+      return null;
+    }
+    const ordered = orderUsawConsolidationPair(
+      selectedPrimaryProfile,
+      selectedSecondaryProfile
+    );
+    return swapDirection
+      ? { donor: ordered.survivor, survivor: ordered.donor }
+      : ordered;
+  }, [
+    isUsawConsolidation,
+    selectedPrimaryProfile,
+    selectedSecondaryProfile,
+    swapDirection,
+  ]);
+
   const isPending = item.status === 'PENDING' && !completedStatus;
+
+  const handlePromote = async () => {
+    if (!selectedPrimaryProfile || promoting) return;
+    setPromoting(true);
+    setPromoteError(null);
+
+    try {
+      const response = await fetch('/api/admin/review-queue/promote-conflict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          alertId: item.id,
+          category: targetCategory,
+          primaryLifterId: selectedPrimaryProfile.lifter_id,
+          secondaryLifterId: activeStreamMeta.supportsSecondAthlete
+            ? selectedSecondaryProfile?.lifter_id ?? null
+            : null,
+          swapDirection,
+          notes: promotionNotes.trim() || undefined,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        throw new Error(
+          data?.error || 'Failed to push conflict alert to Identity Review.'
+        );
+      }
+
+      setCompletedStatus('RESOLVED');
+      onPromoted?.({
+        alertId: item.id,
+        summaryMessage:
+          data.summary_message ||
+          `Promoted conflict alert to ${activeStreamMeta.label} and cleared alert.`,
+        category: String(data.review?.category || targetCategory),
+        dashboardFilter: String(
+          data.dashboard_filter || activeStreamMeta.dashboardFilter
+        ),
+        searchHint: String(
+          data.search_hint ||
+            membershipNumber ||
+            selectedPrimaryProfile.athlete_name
+        ),
+        alreadyStaged: Boolean(data.already_staged),
+      });
+    } catch (err: unknown) {
+      setPromoteError(
+        err instanceof Error
+          ? err.message
+          : 'Unexpected error promoting conflict alert.'
+      );
+    } finally {
+      setPromoting(false);
+    }
+  };
 
   const handleTriage = async (resolution: 'RESOLVED' | 'REJECTED') => {
     setSubmittingStatus(resolution);
@@ -314,45 +506,247 @@ export function IdentityConflictAlertCard({
           </span>
         </section>
       ) : isPending ? (
-        <section className="flex items-center justify-between gap-3 flex-wrap pt-1">
-          {errorMessage ? (
-            <div className="text-xs text-rose-300 flex items-center gap-1.5">
-              <XCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMessage}</span>
+        <div className="space-y-3 pt-1">
+          <section className="flex items-center justify-between gap-3 flex-wrap">
+            {errorMessage ? (
+              <div className="text-xs text-rose-300 flex items-center gap-1.5">
+                <XCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            ) : (
+              <span className="text-[11px] text-app-muted">
+                Push conflicting lifters to an actionable review card (automatically clears this alert), or archive it manually.
+              </span>
+            )}
+            <div className="flex items-center gap-2 flex-wrap">
+              {selectableProfiles.length > 0 && (
+                <button
+                  type="button"
+                  disabled={submittingStatus !== null || promoting}
+                  onClick={() => {
+                    setPushOpen((prev) => !prev);
+                    setPromoteError(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                    pushOpen
+                      ? 'bg-indigo-600 text-white border-indigo-500'
+                      : 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 border-indigo-500/40'
+                  }`}
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>
+                    {pushOpen ? 'Hide Push Panel' : 'Push to Identity Review'}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={submittingStatus !== null || promoting}
+                onClick={() => handleTriage('REJECTED')}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-app-primary bg-app-secondary text-app-primary hover:bg-app-hover transition disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {submittingStatus === 'REJECTED' && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                )}
+                <span>Dismiss Alert</span>
+              </button>
+              <button
+                type="button"
+                disabled={submittingStatus !== null || promoting}
+                onClick={() => handleTriage('RESOLVED')}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/50 transition disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {submittingStatus === 'RESOLVED' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>Mark Resolved</span>
+              </button>
             </div>
-          ) : (
-            <span className="text-[11px] text-app-muted">
-              Archive this alert once the underlying membership or shard
-              conflict is addressed.
-            </span>
+          </section>
+
+          {pushOpen && selectableProfiles.length > 0 && (
+            <section className="p-4 rounded-xl bg-white/[0.03] border border-indigo-500/35 space-y-3 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-app-secondary">
+                    Target Identity Review Dashboard Card
+                  </label>
+                  <select
+                    value={targetCategory}
+                    onChange={(e) => {
+                      setTargetCategory(
+                        e.target.value as ConflictAlertPromotionCategory
+                      );
+                      setPromoteError(null);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium bg-app-primary border border-app-secondary text-app-primary"
+                  >
+                    {CONFLICT_ALERT_PROMOTION_STREAMS.map((stream) => (
+                      <option key={stream.category} value={stream.category}>
+                        {stream.label}
+                        {stream.category === recommendedStream
+                          ? ' (Recommended)'
+                          : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-app-muted leading-snug">
+                    {activeStreamMeta.shortDescription}
+                  </p>
+                </div>
+
+                {/* Profile Selection (shown when >2 profiles or for single-profile streams with >=2 choices) */}
+                {(selectableProfiles.length > 2 ||
+                  (!activeStreamMeta.requiresSecondAthlete &&
+                    selectableProfiles.length >= 2)) && (
+                  <div className="space-y-2">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-app-secondary">
+                        {activeStreamMeta.requiresSecondAthlete
+                          ? 'First Conflicting Profile'
+                          : 'Anchor USAW Profile'}
+                      </label>
+                      <select
+                        value={selectedPrimaryProfile?.lifter_id || ''}
+                        onChange={(e) =>
+                          setPrimaryLifterId(Number(e.target.value))
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary"
+                      >
+                        {selectableProfiles.map((p) => (
+                          <option key={p.lifter_id} value={p.lifter_id}>
+                            {p.athlete_name} (Lifter #{p.lifter_id}
+                            {p.internal_id
+                              ? ` • Sport80 #${p.internal_id}`
+                              : ' • No Sport80 ID'}
+                            )
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {activeStreamMeta.supportsSecondAthlete && (
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-app-secondary">
+                          {activeStreamMeta.requiresSecondAthlete
+                            ? 'Second Conflicting Profile'
+                            : 'Optional Sibling Profile'}
+                        </label>
+                        <select
+                          value={selectedSecondaryProfile?.lifter_id || ''}
+                          onChange={(e) =>
+                            setSecondaryLifterId(Number(e.target.value))
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary"
+                        >
+                          {selectableProfiles
+                            .filter(
+                              (p) =>
+                                p.lifter_id !==
+                                selectedPrimaryProfile?.lifter_id
+                            )
+                            .map((p) => (
+                              <option key={p.lifter_id} value={p.lifter_id}>
+                                {p.athlete_name} (Lifter #{p.lifter_id}
+                                {p.internal_id
+                                  ? ` • Sport80 #${p.internal_id}`
+                                  : ' • No Sport80 ID'}
+                                )
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* USAW Consolidation Direction Preview & Swap */}
+              {directionPreview && (
+                <div className="p-2.5 px-3 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap text-[11px] text-app-primary">
+                    <span className="text-app-secondary font-semibold">
+                      Default Direction:
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-app-primary/80 border border-app-primary font-mono">
+                      Donor: {directionPreview.donor.athlete_name} (#
+                      {directionPreview.donor.lifter_id}
+                      {directionPreview.donor.internal_id
+                        ? ` • Sport80 #${directionPreview.donor.internal_id}`
+                        : ' • No Sport80 ID'}
+                      )
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 text-sky-400" />
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-mono font-semibold">
+                      Surviving Primary: {directionPreview.survivor.athlete_name}{' '}
+                      (#{directionPreview.survivor.lifter_id}
+                      {directionPreview.survivor.internal_id
+                        ? ` • Sport80 #${directionPreview.survivor.internal_id}`
+                        : ' • No Sport80 ID'}
+                      )
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSwapDirection((prev) => !prev)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-app-secondary hover:bg-app-hover border border-app-primary text-app-primary transition cursor-pointer"
+                    title="Reverse donor and surviving primary direction (also swappable on the Review Dashboard card)"
+                  >
+                    <Repeat className="w-3 h-3" />
+                    <span>Swap Direction</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-app-secondary">
+                  Optional Reviewer Note
+                </label>
+                <input
+                  type="text"
+                  value={promotionNotes}
+                  onChange={(e) => setPromotionNotes(e.target.value)}
+                  placeholder="Optional context attached to the promoted review card..."
+                  className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-muted"
+                />
+              </div>
+
+              {promoteError && (
+                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-[11px] flex items-center gap-2">
+                  <XCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{promoteError}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                <span className="text-[11px] text-app-muted">
+                  Pushing creates the review card and immediately clears this alert as Resolved.
+                </span>
+                <button
+                  type="button"
+                  disabled={
+                    promoting ||
+                    !selectedPrimaryProfile ||
+                    (activeStreamMeta.requiresSecondAthlete &&
+                      (!selectedSecondaryProfile ||
+                        selectedSecondaryProfile.lifter_id ===
+                          selectedPrimaryProfile.lifter_id))
+                  }
+                  onClick={handlePromote}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50 transition cursor-pointer shadow"
+                >
+                  {promoting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>Push to {activeStreamMeta.label} &amp; Clear Alert</span>
+                </button>
+              </div>
+            </section>
           )}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={submittingStatus !== null}
-              onClick={() => handleTriage('REJECTED')}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-app-primary bg-app-secondary text-app-primary hover:bg-app-hover transition disabled:opacity-50 inline-flex items-center gap-1.5"
-            >
-              {submittingStatus === 'REJECTED' && (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              )}
-              <span>Dismiss Alert</span>
-            </button>
-            <button
-              type="button"
-              disabled={submittingStatus !== null}
-              onClick={() => handleTriage('RESOLVED')}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/50 transition disabled:opacity-50 inline-flex items-center gap-1.5"
-            >
-              {submittingStatus === 'RESOLVED' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <CheckCircle2 className="w-3.5 h-3.5" />
-              )}
-              <span>Mark Resolved</span>
-            </button>
-          </div>
-        </section>
+        </div>
       ) : null}
 
       <section className="rounded-xl border border-app-primary overflow-hidden">

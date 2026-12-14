@@ -603,12 +603,27 @@ export interface PublicTicketLookupResult {
   events: TicketEventRecord[];
 }
 
+export interface StagedReviewSummary {
+  id: string;
+  category: string;
+  status: string;
+  title: string;
+  issue_ticket_item_id: string | null;
+  primary_entity_type: string;
+  primary_entity_id: number | null;
+  candidate_entity_type: string | null;
+  candidate_entity_id: number | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
 export interface AdminTicketRecord extends PublicTicketLookupResult {
   submitted_by_user_id: string | null;
   submitted_by_role: string | null;
   admin_internal_notes: string | null;
   resolved_by_user_id: string | null;
   annotations: PublicRecordAnnotation[];
+  staged_reviews?: StagedReviewSummary[];
 }
 
 export interface AdminTicketCounts {

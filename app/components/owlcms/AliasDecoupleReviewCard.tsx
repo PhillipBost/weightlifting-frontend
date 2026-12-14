@@ -39,6 +39,7 @@ interface AliasReviewItem {
 interface AliasDecoupleReviewCardProps {
   item: AliasReviewItem;
   onResolved?: (summaryMessage: string) => void;
+  onOpenTicket?: (ticketNumber: string) => void;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -140,6 +141,7 @@ function endpointLabels(edge: AliasEdgeSnapshot): string[] {
 export function AliasDecoupleReviewCard({
   item,
   onResolved,
+  onOpenTicket,
 }: AliasDecoupleReviewCardProps) {
   const evidence = isRecord(item.evidence) ? item.evidence : {};
   const targetSnapshot = isRecord(evidence.target_snapshot)
@@ -201,6 +203,7 @@ export function AliasDecoupleReviewCard({
   const identityUnresolved = Boolean(evidence.identity_unresolved);
   const issueTicketId = readText(evidence, 'issue_ticket_id');
   const issueTicketItemId = readText(evidence, 'issue_ticket_item_id');
+  const issueTicketNumber = readText(evidence, 'issue_ticket_number');
   const itemNotes = readText(evidence, 'item_notes');
   const targetUrl = safeHttpUrl(targetSnapshot.url);
   const targetLifterId = readEntityId(
@@ -355,6 +358,28 @@ export function AliasDecoupleReviewCard({
               <>
                 <span>•</span>
                 <span>Review confidence: {item.confidence_score}%</span>
+              </>
+            )}
+            {issueTicketNumber && (
+              <>
+                <span>•</span>
+                {onOpenTicket ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTicket(issueTicketNumber)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-semibold transition cursor-pointer"
+                    title={`Open User Issue Ticket ${issueTicketNumber}`}
+                  >
+                    <span>Ticket {issueTicketNumber}</span>
+                  </button>
+                ) : (
+                  <Link
+                    href={`/admin/review?tab=issue_tickets&search=${encodeURIComponent(issueTicketNumber)}`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-semibold transition"
+                  >
+                    <span>Ticket {issueTicketNumber}</span>
+                  </Link>
+                )}
               </>
             )}
           </p>

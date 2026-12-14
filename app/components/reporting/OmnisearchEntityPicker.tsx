@@ -81,14 +81,16 @@ export function OmnisearchEntityPicker({
         if (allowAthletes) {
           const usawHits = usawAthleteSearch.search(cleaned, searchOptions);
           for (const r of usawHits.slice(0, 6)) {
-            const entityId = String(r.membership_number || r.id);
+            const entityId = r.membership_number
+              ? String(r.membership_number)
+              : `u-${r.id}`;
             const loc = [r.club, r.wso].filter(Boolean).join(' • ');
             candidates.push({
               data_source: 'usaw',
               entity_type: 'athlete',
               entity_id: entityId,
               label: r.name,
-              sub_label: [r.gender, loc, r.membership_number ? `#${r.membership_number}` : null]
+              sub_label: [r.gender, loc, r.membership_number ? `#${r.membership_number}` : `Lifter #${r.id}`]
                 .filter(Boolean)
                 .join(' • '),
               url: `/athlete/${entityId}`,

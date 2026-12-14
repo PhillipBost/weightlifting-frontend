@@ -139,9 +139,20 @@ function isDuplicateOrTypo(primaryName?: string | null, candidateName?: string |
 
 interface AthleteReviewQueueProps {
   onCountChange?: (count: number) => void;
+  navigationTarget?: {
+    category: ReviewCategory;
+    search?: string;
+    status?: ReviewStatus;
+    nonce: number;
+  } | null;
+  onOpenTicket?: (ticketNumber: string) => void;
 }
 
-export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
+export function AthleteReviewQueue({
+  onCountChange,
+  navigationTarget,
+  onOpenTicket,
+}: AthleteReviewQueueProps) {
   const [activeCategory, setActiveCategory] = useState<ReviewCategory>('all');
   const [selectedStatus, setSelectedStatus] = useState<ReviewStatus>('PENDING');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -164,7 +175,11 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
   const [loading, setLoading] = useState<boolean>(true);
   const currentRequestIdRef = React.useRef<number>(0);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
-  const [statusNotice, setStatusNotice] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [statusNotice, setStatusNotice] = useState<{
+    text: string;
+    type: 'success' | 'error';
+    action?: { label: string; onClick: () => void };
+  } | null>(null);
 
   // Expanded evidence drawer states
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
@@ -828,25 +843,38 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
     setExpandedCards((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const fetchData = async () => {
+  const fetchData = async (overrides?: {
+    category?: ReviewCategory;
+    status?: ReviewStatus;
+    page?: number;
+    search?: string;
+    preserveNotice?: boolean;
+  }) => {
+    const effCategory = overrides?.category ?? activeCategory;
+    const effStatus = overrides?.status ?? selectedStatus;
+    const effPage = overrides?.page ?? page;
+    const effSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
+
     const requestId = ++currentRequestIdRef.current;
     setLoading(true);
-    setStatusNotice(null);
+    if (!overrides?.preserveNotice) {
+      setStatusNotice(null);
+    }
     try {
       const params = new URLSearchParams({
-        category: activeCategory,
-        status: selectedStatus,
-        page: page.toString(),
+        category: effCategory,
+        status: effStatus,
+        page: effPage.toString(),
         limit: limit.toString()
       });
-      if (activeCategory === 'homonym_split' && homonymSubsegment !== 'all') {
+      if (effCategory === 'homonym_split' && homonymSubsegment !== 'all') {
         params.set('subsegment', homonymSubsegment);
       }
-      if (activeCategory === 'homonym_split' && sport80Filter !== 'all') {
+      if (effCategory === 'homonym_split' && sport80Filter !== 'all') {
         params.set('sport80Status', sport80Filter);
       }
-      if (searchQuery.trim()) {
-        params.set('search', searchQuery.trim());
+      if (effSearch.trim()) {
+        params.set('search', effSearch.trim());
       }
 
       const res = await fetch(`/api/admin/review-queue?${params.toString()}`);
@@ -870,6 +898,26 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       }
     }
   };
+
+  const lastNavNonceRef = React.useRef<number>(0);
+
+  useEffect(() => {
+    if (!navigationTarget || navigationTarget.nonce === lastNavNonceRef.current) return;
+    lastNavNonceRef.current = navigationTarget.nonce;
+    const nextCategory = navigationTarget.category || 'all';
+    const nextStatus = navigationTarget.status || 'PENDING';
+    const nextSearch = navigationTarget.search ?? '';
+    setActiveCategory(nextCategory);
+    setSelectedStatus(nextStatus);
+    setSearchQuery(nextSearch);
+    setPage(1);
+    fetchData({
+      category: nextCategory,
+      status: nextStatus,
+      page: 1,
+      search: nextSearch,
+    });
+  }, [navigationTarget]);
 
   useEffect(() => {
     fetchData();
@@ -1275,7 +1323,19 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
   // Extensible, source-aware provenance telemetry resolver
   const getProvenanceTelemetry = (item: AdminReviewItem) => {
     const ev = item.evidence || {};
-    // 1. User / Community Flag
+    // 1. User / Community Flag or Issue Ticket
+    if (ev.issue_ticket_number) {
+      return {
+        label: `Staged from Ticket ${ev.issue_ticket_number} • ${formatEasternDateTime(item.created_at)}`,
+        title: `Pushed into the review dashboard from User Issue Ticket ${ev.issue_ticket_number}.`
+      };
+    }
+    if (ev.source_type === 'conflict_alert') {
+      return {
+        label: `Promoted from Conflict Alert • ${formatEasternDateTime(item.created_at)}`,
+        title: 'Promoted into this review stream from a Membership & Shard Conflict Alert.'
+      };
+    }
     if (ev.flagged_by || ev.source_type === 'user' || ev.source_type === 'user_report' || (item as any).source === 'user') {
       const reporter = ev.reporter_name || ev.flagged_by || 'Registered User';
       return {
@@ -2203,17 +2263,39 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
       {/* 4. Global Status Notice */}
       {statusNotice && (
         <div
-          className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 ${statusNotice.type === 'success'
-            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-            : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+          className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-3 flex-wrap ${statusNotice.type === 'success'
+            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+            : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
             }`}
         >
-          {statusNotice.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-          ) : (
-            <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0" />
-          )}
-          <span>{statusNotice.text}</span>
+          <div className="flex items-center gap-2 min-w-0">
+            {statusNotice.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+            )}
+            <span>{statusNotice.text}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {statusNotice.action && (
+              <button
+                type="button"
+                onClick={statusNotice.action.onClick}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer shadow"
+              >
+                <span>{statusNotice.action.label}</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setStatusNotice(null)}
+              className="p-1 rounded hover:bg-white/10 text-app-muted hover:text-app-primary transition cursor-pointer"
+              aria-label="Dismiss notice"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -2247,6 +2329,7 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                 <AliasDecoupleReviewCard
                   key={item.id}
                   item={item}
+                  onOpenTicket={onOpenTicket}
                   onResolved={(summaryMessage) => {
                     setStatusNotice({ text: summaryMessage, type: 'success' });
                     fetchData();
@@ -2262,7 +2345,32 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                   item={item}
                   onResolved={(summaryMessage) => {
                     setStatusNotice({ text: summaryMessage, type: 'success' });
-                    fetchData();
+                    fetchData({ preserveNotice: true });
+                  }}
+                  onPromoted={(payload) => {
+                    setItems((prev) => prev.filter((i) => i.id !== payload.alertId));
+                    setTotalItems((prev) => Math.max(0, prev - 1));
+                    setStatusNotice({
+                      text: payload.summaryMessage,
+                      type: 'success',
+                      action: {
+                        label: 'Open Staged Review Card',
+                        onClick: () => {
+                          const targetCat = payload.dashboardFilter as ReviewCategory;
+                          setActiveCategory(targetCat);
+                          setSelectedStatus('PENDING');
+                          setSearchQuery(payload.searchHint);
+                          setPage(1);
+                          fetchData({
+                            category: targetCat,
+                            status: 'PENDING',
+                            page: 1,
+                            search: payload.searchHint,
+                          });
+                        },
+                      },
+                    });
+                    fetchData({ preserveNotice: true });
                   }}
                 />
               );
@@ -2292,7 +2400,11 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
               if (item.status !== 'PENDING' && ev.merge_backup?.direction_reversed !== undefined) {
                 return Boolean(ev.merge_backup.direction_reversed);
               }
+              if (ev.staged_direction_preferred) return false;
               if (item.category !== 'duplicate_profile') return false;
+              const secHasMem = Boolean(rawSecLifter.membership_number && String(rawSecLifter.membership_number).trim());
+              const priHasMem = Boolean(rawPriLifter.membership_number && String(rawPriLifter.membership_number).trim());
+              if (secHasMem !== priHasMem) return secHasMem;
               const secHasS80 = Boolean(rawSecLifter.internal_id);
               const priHasS80 = Boolean(rawPriLifter.internal_id);
               if (secHasS80 !== priHasS80) return secHasS80;
@@ -2501,6 +2613,28 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                             {item.status === 'APPROVED' ? 'Approved' : 'Resolved'}
                             {item.resolved_by ? ` by ${item.resolved_by}` : ''} on {formatEasternDateTime(item.resolved_at)}
                           </span>
+                        </>
+                      )}
+                      {ev.issue_ticket_number && (
+                        <>
+                          <span>•</span>
+                          {onOpenTicket ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenTicket(String(ev.issue_ticket_number))}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-semibold transition cursor-pointer"
+                              title={`Open User Issue Ticket ${ev.issue_ticket_number}`}
+                            >
+                              <span>Ticket {String(ev.issue_ticket_number)}</span>
+                            </button>
+                          ) : (
+                            <Link
+                              href={`/admin/review?tab=issue_tickets&search=${encodeURIComponent(String(ev.issue_ticket_number))}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-semibold transition"
+                            >
+                              <span>Ticket {String(ev.issue_ticket_number)}</span>
+                            </Link>
+                          )}
                         </>
                       )}
                       {ev.admin_notes && (
@@ -3744,10 +3878,29 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
 
                 {/* 3. Stream: cross_federation */}
                 {item.category === 'cross_federation' && (() => {
-                  const isOwlcmsCand = item.candidate_entity_type === 'owlcms_lifter' || Boolean(ev.owlcms_athlete);
+                  const pType = String(item.primary_entity_type || '').toLowerCase();
+                  const cType = String(item.candidate_entity_type || '').toLowerCase();
+                  const hasIwfSide = Boolean(
+                    ev.iwf_athlete ||
+                    pType === 'iwf_lifters' ||
+                    pType === 'iwf_lifter' ||
+                    cType === 'iwf_lifters' ||
+                    cType === 'iwf_lifter'
+                  );
+                  const isOwlcmsCand =
+                    cType === 'owlcms_lifters' ||
+                    cType === 'owlcms_lifter' ||
+                    pType === 'owlcms_lifters' ||
+                    pType === 'owlcms_lifter' ||
+                    Boolean(ev.owlcms_athlete);
+                  const isUsawOwlcmsPair = !hasIwfSide && isOwlcmsCand;
+
                   const iwfAth = ev.iwf_athlete || {};
-                  const candAth = isOwlcmsCand ? (ev.owlcms_athlete || {}) : (ev.usaw_athlete || {});
-                  const iwfDbId = iwfAth.db_lifter_id || item.primary_entity_id;
+                  const usawAth = ev.usaw_athlete || {};
+                  const owlcmsAth = ev.owlcms_athlete || {};
+                  const candAth = isOwlcmsCand ? owlcmsAth : usawAth;
+
+                  const iwfDbId = iwfAth.db_lifter_id || (pType.startsWith('iwf_') ? item.primary_entity_id : item.candidate_entity_id);
                   const iwfRegistryId = iwfAth.iwf_lifter_id || null;
                   const iwfBioUrl = ev.iwf_athlete_url || iwfAth.iwf_athlete_url || null;
                   const extractDobFromUrl = (url?: string | null) => url?.match(/(\d{4}-\d{2}-\d{2})/)?.[1] || null;
@@ -3755,9 +3908,17 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                   const iwfGender = iwfAth.gender || '—';
                   const iwfCountry = iwfAth.country_name || iwfAth.country_code || '—';
 
-                  const candDbId = candAth.lifter_id || item.candidate_entity_id;
+                  const leftUsawId = usawAth.lifter_id || (pType.startsWith('usaw_') ? item.primary_entity_id : item.candidate_entity_id);
+                  const leftUsawMember = usawAth.membership_number || ev.membership_number || null;
+                  const leftUsawSport80 = usawAth.internal_id || ev.internal_ids?.[0] || null;
+                  const leftUsawAffil = [usawAth.wso, usawAth.club_name].filter(Boolean).join(' • ') || '—';
+                  const leftUsawHref = leftUsawMember ? `/athlete/${leftUsawMember}` : `/athlete/u-${leftUsawId}`;
+
+                  const candDbId = candAth.lifter_id || (isOwlcmsCand
+                    ? (cType.startsWith('owlcms_') ? item.candidate_entity_id : item.primary_entity_id)
+                    : (cType.startsWith('usaw_') ? item.candidate_entity_id : item.primary_entity_id));
                   const usawMemberNumber = candAth.membership_number || ev.membership_number || null;
-                  const sport80Id = candAth.internal_id || ev.internal_ids?.[0] || null;
+                  const sport80Id = !isOwlcmsCand ? (candAth.internal_id || ev.internal_ids?.[0] || null) : null;
                   const candBirthYear = candAth.birth_year || '—';
                   const candGender = candAth.gender || '—';
                   const candAffiliation = [candAth.wso, candAth.club_name].filter(Boolean).join(' • ') || '—';
@@ -3765,8 +3926,12 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                     ? `/athlete/owlcms/${candDbId}`
                     : (usawMemberNumber ? `/athlete/${usawMemberNumber}` : `/athlete/u-${candDbId}`);
 
-                  const iwfResults: any[] = Array.isArray(ev.iwf_results) ? ev.iwf_results : [];
-                  const candResults: any[] = Array.isArray(ev.candidate_results) ? ev.candidate_results : [];
+                  const leftResults: any[] = isUsawOwlcmsPair
+                    ? (Array.isArray(ev.usaw_results) ? ev.usaw_results : [])
+                    : (Array.isArray(ev.iwf_results) ? ev.iwf_results : []);
+                  const candResults: any[] = isOwlcmsCand
+                    ? (Array.isArray(ev.owlcms_results) ? ev.owlcms_results : (Array.isArray(ev.candidate_results) ? ev.candidate_results : []))
+                    : (Array.isArray(ev.usaw_results) ? ev.usaw_results : (Array.isArray(ev.candidate_results) ? ev.candidate_results : []));
                   const flaggedReason = ev.reason || ev.match_reason || ev.flagged_reason || null;
                   const breakdownList: string[] = Array.isArray(ev.breakdown)
                     ? ev.breakdown
@@ -3776,61 +3941,112 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
 
                   return (
                     <div className="space-y-4">
-                      {/* 2-Column Side-by-Side Profile Cards (mirroring IWF Bio-Page Conflict layout) */}
+                      {/* 2-Column Side-by-Side Profile Cards */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                        {/* Left: IWF Profile */}
-                        <div className="p-3.5 rounded-xl bg-app-tertiary/40 border border-app-primary space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
-                              IWF Athlete Profile
-                            </span>
-                            <span className="text-[10px] font-mono text-app-muted">
-                              DB #{iwfDbId || '—'}{iwfRegistryId ? ` • IWF #${iwfRegistryId}` : ''}
-                            </span>
-                          </div>
-                          <div className="text-sm font-bold text-app-primary">
-                            {iwfAth.athlete_name || 'IWF Athlete'}
-                          </div>
-                          <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
-                            <div>
-                              <span className="text-app-muted block text-[10px]">DOB / Year</span>
-                              <span className="font-mono">{iwfDob}</span>
+                        {/* Left Profile Card (IWF when present, else USAW for USAW ↔ OWLCMS) */}
+                        {isUsawOwlcmsPair ? (
+                          <div className="p-3.5 rounded-xl bg-app-tertiary/40 border border-app-primary space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                                USAW Athlete Profile
+                              </span>
+                              <span className="text-[10px] font-mono text-app-muted">
+                                DB #{leftUsawId || '—'}{leftUsawMember ? ` • Member #${leftUsawMember}` : ''}
+                              </span>
                             </div>
-                            <div>
-                              <span className="text-app-muted block text-[10px]">Gender</span>
-                              <span>{iwfGender}</span>
+                            <div className="text-sm font-bold text-app-primary">
+                              {usawAth.athlete_name || 'USAW Athlete'}
                             </div>
-                            <div>
-                              <span className="text-app-muted block text-[10px]">Country</span>
-                              <span>{iwfCountry}</span>
+                            <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
+                              <div>
+                                <span className="text-app-muted block text-[10px]">Birth Year</span>
+                                <span className="font-mono">{usawAth.birth_year || '—'}</span>
+                              </div>
+                              <div>
+                                <span className="text-app-muted block text-[10px]">Gender</span>
+                                <span>{usawAth.gender || '—'}</span>
+                              </div>
+                              <div>
+                                <span className="text-app-muted block text-[10px]">WSO / Club</span>
+                                <span className="truncate block" title={leftUsawAffil}>{leftUsawAffil}</span>
+                              </div>
                             </div>
-                          </div>
-                          {(iwfRegistryId || iwfBioUrl) && (
                             <div className="flex items-center gap-3 pt-1 text-[11px] flex-wrap">
-                              {iwfRegistryId && (
-                                <Link
-                                  href={`/athlete/iwf/${iwfRegistryId}`}
-                                  target="_blank"
-                                  className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
-                                >
-                                  <span>OWLanalytics Profile</span>
-                                  <ExternalLink className="w-3 h-3" />
-                                </Link>
-                              )}
-                              {iwfBioUrl && (
+                              <Link
+                                href={leftUsawHref}
+                                target="_blank"
+                                className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                              >
+                                <span>OWLanalytics Profile</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </Link>
+                              {leftUsawSport80 && (
                                 <a
-                                  href={iwfBioUrl}
+                                  href={`https://usaweightlifting.sport80.com/public/rankings/member/${leftUsawSport80}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
                                 >
-                                  <span>IWF Bio Page</span>
+                                  <span>Official Sport80 Profile (#{leftUsawSport80})</span>
                                   <ExternalLink className="w-3 h-3" />
                                 </a>
                               )}
                             </div>
-                          )}
-                        </div>
+                          </div>
+                        ) : (
+                          <div className="p-3.5 rounded-xl bg-app-tertiary/40 border border-app-primary space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                                IWF Athlete Profile
+                              </span>
+                              <span className="text-[10px] font-mono text-app-muted">
+                                DB #{iwfDbId || '—'}{iwfRegistryId ? ` • IWF #${iwfRegistryId}` : ''}
+                              </span>
+                            </div>
+                            <div className="text-sm font-bold text-app-primary">
+                              {iwfAth.athlete_name || 'IWF Athlete'}
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
+                              <div>
+                                <span className="text-app-muted block text-[10px]">DOB / Year</span>
+                                <span className="font-mono">{iwfDob}</span>
+                              </div>
+                              <div>
+                                <span className="text-app-muted block text-[10px]">Gender</span>
+                                <span>{iwfGender}</span>
+                              </div>
+                              <div>
+                                <span className="text-app-muted block text-[10px]">Country</span>
+                                <span>{iwfCountry}</span>
+                              </div>
+                            </div>
+                            {(iwfRegistryId || iwfBioUrl) && (
+                              <div className="flex items-center gap-3 pt-1 text-[11px] flex-wrap">
+                                {iwfRegistryId && (
+                                  <Link
+                                    href={`/athlete/iwf/${iwfRegistryId}`}
+                                    target="_blank"
+                                    className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                  >
+                                    <span>OWLanalytics Profile</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </Link>
+                                )}
+                                {iwfBioUrl && (
+                                  <a
+                                    href={iwfBioUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                                  >
+                                    <span>IWF Bio Page</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* Right: USAW or OWLCMS Profile */}
                         <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/30 space-y-2">
@@ -3907,21 +4123,28 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                       )}
 
                       {/* Meet Results Comparison */}
-                      {(iwfResults.length > 0 || candResults.length > 0) && (
+                      {(leftResults.length > 0 || candResults.length > 0) && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           <div className="p-3 rounded-xl bg-app-tertiary/30 border border-app-primary space-y-2">
                             <span className="text-[11px] font-semibold text-app-primary block">
-                              IWF Meet Results ({iwfResults.length} total)
+                              {isUsawOwlcmsPair ? 'USAW' : 'IWF'} Meet Results ({leftResults.length} total)
                             </span>
-                            {iwfResults.length === 0 ? (
-                              <p className="text-[11px] text-app-muted italic">No IWF meet results found.</p>
+                            {leftResults.length === 0 ? (
+                              <p className="text-[11px] text-app-muted italic">
+                                No {isUsawOwlcmsPair ? 'USAW' : 'IWF'} meet results found.
+                              </p>
                             ) : (
                               <div className="max-h-44 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/5 bg-black/20">
-                                {iwfResults.map((r: any) => {
-                                  const meetTitle = r.iwf_meets?.meet || `Meet #${r.db_meet_id}`;
-                                  const meetDateStr = r.iwf_meets?.date_iso || r.iwf_meets?.date || r.date || '—';
+                                {leftResults.map((r: any) => {
+                                  const meetTitle = isUsawOwlcmsPair
+                                    ? (r.meet_name || `Meet #${r.meet_id}`)
+                                    : (r.iwf_meets?.meet || `Meet #${r.db_meet_id}`);
+                                  const meetDateStr = isUsawOwlcmsPair
+                                    ? (r.date || '—')
+                                    : (r.iwf_meets?.date_iso || r.iwf_meets?.date || r.date || '—');
+                                  const rowKey = isUsawOwlcmsPair ? r.result_id : r.db_result_id;
                                   return (
-                                    <div key={r.db_result_id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
+                                    <div key={rowKey} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
                                       <span className="flex items-center gap-2 min-w-0">
                                         <span className="font-mono text-app-muted shrink-0">{meetDateStr}</span>
                                         <span className="text-app-primary truncate" title={meetTitle}>{meetTitle}</span>
@@ -5455,6 +5678,28 @@ export function AthleteReviewQueue({ onCountChange }: AthleteReviewQueueProps) {
                       )}
 
                       {/* Admin Notes attached */}
+                      {ev.issue_ticket_number && (
+                        <>
+                          <span>•</span>
+                          {onOpenTicket ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenTicket(String(ev.issue_ticket_number))}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-semibold transition cursor-pointer"
+                              title={`Open User Issue Ticket ${ev.issue_ticket_number}`}
+                            >
+                              <span>Ticket {String(ev.issue_ticket_number)}</span>
+                            </button>
+                          ) : (
+                            <Link
+                              href={`/admin/review?tab=issue_tickets&search=${encodeURIComponent(String(ev.issue_ticket_number))}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-semibold transition"
+                            >
+                              <span>Ticket {String(ev.issue_ticket_number)}</span>
+                            </Link>
+                          )}
+                        </>
+                      )}
                       {ev.admin_notes && (
                         <div className="p-2 bg-indigo-950/30 border border-indigo-500/30 rounded-lg text-indigo-300 text-[11px]">
                           <strong>Admin Review Note:</strong> {ev.admin_notes}

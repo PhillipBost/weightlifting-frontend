@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   ExternalLink,
   Eye,
@@ -12,8 +14,10 @@ import {
   MessageSquare,
   Plus,
   RefreshCw,
+  Repeat,
   Save,
   Search,
+  Send,
   ShieldAlert,
   Wrench,
 } from 'lucide-react';
@@ -28,13 +32,71 @@ import {
   type AdminTicketRecord,
   type AnnotationType,
   type PublicRecordAnnotation,
+  type RelatedEntityRef,
+  type StagedReviewSummary,
   type TicketItemRecord,
   type TicketStatus,
 } from '@/lib/reporting/types';
 import { getDataSourceConfig, listKnownDataSources } from '@/lib/reporting/sources';
+import {
+  getReviewCategoryLabel,
+  getReviewDashboardFilterForCategory,
+  recommendReviewStream,
+  STAGEABLE_REVIEW_STREAMS,
+  type StageableReviewCategory,
+} from '@/lib/reporting/stageReview';
+import { OmnisearchEntityPicker } from './OmnisearchEntityPicker';
+import type { ReviewCategory, ReviewStatus } from '../owlcms/AthleteReviewQueue';
+
+interface AmbiguousChoice {
+  db_id: number;
+  athlete_name: string;
+  membership_number?: string | null;
+  internal_id?: number | null;
+  iwf_lifter_id?: number | null;
+  country_code?: string | null;
+  birth_year?: number | null;
+  gender?: string | null;
+  result_count?: number;
+}
+
+interface StagePanelDraft {
+  open: boolean;
+  itemId: string;
+  category: StageableReviewCategory;
+  recommendedCategory: StageableReviewCategory;
+  primaryEntity: RelatedEntityRef | null;
+  secondaryEntity: RelatedEntityRef | null;
+  primaryExplicitDbId: number | null;
+  secondaryExplicitDbId: number | null;
+  swapUsawDirection: boolean;
+  meetId: string;
+  notes: string;
+  submitting: boolean;
+  error: string | null;
+  ambiguity: {
+    slot: 'primary' | 'secondary';
+    source: string;
+    rawEntityId: string;
+    candidates: AmbiguousChoice[];
+  } | null;
+  lastResult: {
+    alreadyStaged: boolean;
+    review: StagedReviewSummary;
+    dashboardFilter: string;
+    searchHint: string;
+  } | null;
+}
 
 interface IssueTicketsQueueProps {
   onCountChange?: (activeCount: number) => void;
+  externalSearch?: { query: string; nonce: number } | null;
+  onOpenReviewCard?: (target: {
+    category: ReviewCategory;
+    search?: string;
+    status?: ReviewStatus;
+  }) => void;
+  onReviewStaged?: () => void;
 }
 
 const STATUS_TABS: Array<{ key: string; label: string }> = [
@@ -47,7 +109,12 @@ const STATUS_TABS: Array<{ key: string; label: string }> = [
   { key: 'all', label: 'All' },
 ];
 
-export function IssueTicketsQueue({ onCountChange }: IssueTicketsQueueProps) {
+export function IssueTicketsQueue({
+  onCountChange,
+  externalSearch,
+  onOpenReviewCard,
+  onReviewStaged,
+}: IssueTicketsQueueProps) {
   const [tickets, setTickets] = useState<AdminTicketRecord[]>([]);
   const [counts, setCounts] = useState<AdminTicketCounts>({
     open: 0,
@@ -95,6 +162,263 @@ export function IssueTicketsQueue({ onCountChange }: IssueTicketsQueueProps) {
       }
     >
   >({});
+
+  // Per-ticket Push to Identity Review Dashboard panel state
+  const [stagePanels, setStagePanels] = useState<Record<string, StagePanelDraft>>({});
+
+  const lastExternalSearchNonceRef = React.useRef<number>(0);
+  useEffect(() => {
+    if (!externalSearch || externalSearch.nonce === lastExternalSearchNonceRef.current) return;
+    lastExternalSearchNonceRef.current = externalSearch.nonce;
+    setStatusFilter('all');
+    setSearchQuery(externalSearch.query);
+  }, [externalSearch]);
+
+  const buildInitialStageDraft = (
+    ticket: AdminTicketRecord,
+    itemId?: string
+  ): StagePanelDraft => {
+    const selectedItem =
+      (itemId ? ticket.items.find((i) => i.id === itemId) : null) ||
+      ticket.items[0] ||
+      null;
+
+    const primaryEntity: RelatedEntityRef | null =
+      ticket.page_entity_type === 'athlete' &&
+      ['usaw', 'iwf', 'owlcms'].includes(ticket.page_data_source)
+        ? {
+            data_source: ticket.page_data_source,
+            entity_type: 'athlete',
+            entity_id: ticket.page_entity_id,
+            label: ticket.page_title_snapshot || `${ticket.page_data_source.toUpperCase()} #${ticket.page_entity_id}`,
+            url: ticket.page_url,
+          }
+        : null;
+
+    const attachedAthletes = (selectedItem?.related_entities || []).filter(
+      (r) => r.entity_type === 'athlete'
+    );
+    const secondaryEntity: RelatedEntityRef | null = attachedAthletes[0] || null;
+
+    const snapMeetId =
+      selectedItem?.target_snapshot?.db_meet_id ??
+      selectedItem?.target_snapshot?.meet_id ??
+      (ticket.page_entity_type === 'meet' ? ticket.page_entity_id : '');
+    const meetId = snapMeetId ? String(snapMeetId).trim() : '';
+
+    const recommended = recommendReviewStream({
+      pageSource: primaryEntity?.data_source || ticket.page_data_source,
+      pageEntityType: ticket.page_entity_type,
+      issueCategory: selectedItem?.issue_category,
+      secondarySource: secondaryEntity?.data_source || null,
+      targetEntityType: selectedItem?.target_entity_type || null,
+      hasMeetId: Boolean(meetId),
+    });
+
+    return {
+      open: true,
+      itemId: selectedItem?.id || '',
+      category: recommended,
+      recommendedCategory: recommended,
+      primaryEntity,
+      secondaryEntity,
+      primaryExplicitDbId: null,
+      secondaryExplicitDbId: null,
+      swapUsawDirection: false,
+      meetId,
+      notes: '',
+      submitting: false,
+      error: null,
+      ambiguity: null,
+      lastResult: null,
+    };
+  };
+
+  const toggleStagePanel = (ticket: AdminTicketRecord) => {
+    setStagePanels((prev) => {
+      const existing = prev[ticket.id];
+      if (existing) {
+        return {
+          ...prev,
+          [ticket.id]: { ...existing, open: !existing.open, error: null },
+        };
+      }
+      return {
+        ...prev,
+        [ticket.id]: buildInitialStageDraft(ticket),
+      };
+    });
+  };
+
+  const handlePushToReviewDashboard = async (ticket: AdminTicketRecord) => {
+    const panel = stagePanels[ticket.id];
+    if (!panel || panel.submitting) return;
+
+    setStagePanels((prev) => ({
+      ...prev,
+      [ticket.id]: {
+        ...panel,
+        submitting: true,
+        error: null,
+      },
+    }));
+
+    try {
+      const res = await fetch('/api/admin/tickets/stage-review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ticket_id: ticket.id,
+          item_id: panel.itemId || null,
+          category: panel.category,
+          primary: panel.primaryEntity
+            ? {
+                data_source: panel.primaryEntity.data_source,
+                entity_id: panel.primaryEntity.entity_id,
+                db_id: panel.primaryExplicitDbId,
+              }
+            : null,
+          secondary: panel.secondaryEntity
+            ? {
+                data_source: panel.secondaryEntity.data_source,
+                entity_id: panel.secondaryEntity.entity_id,
+                db_id: panel.secondaryExplicitDbId,
+              }
+            : null,
+          swap_usaw_direction: panel.swapUsawDirection,
+          meet_id: panel.meetId.trim() ? Number(panel.meetId.trim()) : null,
+          notes: panel.notes.trim() || undefined,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 409 && data?.code === 'AMBIGUOUS_ENTITY') {
+        setStagePanels((prev) => ({
+          ...prev,
+          [ticket.id]: {
+            ...prev[ticket.id],
+            submitting: false,
+            error: data.error || 'Multiple database records matched. Select the exact record below.',
+            ambiguity: {
+              slot: data.slot === 'secondary' ? 'secondary' : 'primary',
+              source: String(data.source || ''),
+              rawEntityId: String(data.raw_entity_id || ''),
+              candidates: Array.isArray(data.candidates) ? data.candidates : [],
+            },
+          },
+        }));
+        return;
+      }
+
+      if (!res.ok || !data?.success || !data?.review) {
+        throw new Error(data?.error || 'Failed to push ticket to Identity Review Dashboard.');
+      }
+
+      const stagedReview: StagedReviewSummary = data.review;
+      const nextStatus = (data.ticket_status || ticket.status) as TicketStatus;
+
+      setTickets((prev) =>
+        prev.map((t) => {
+          if (t.id !== ticket.id) return t;
+          const existingList = t.staged_reviews || [];
+          const filtered = existingList.filter((r) => r.id !== stagedReview.id);
+          return {
+            ...t,
+            status: nextStatus,
+            staged_reviews: [stagedReview, ...filtered],
+          };
+        })
+      );
+
+      if (nextStatus !== ticket.status) {
+        setDrafts((prev) => ({
+          ...prev,
+          [ticket.id]: {
+            ...(prev[ticket.id] || {
+              admin_internal_notes: ticket.admin_internal_notes || '',
+              public_resolution_note: ticket.public_resolution_note || '',
+            }),
+            status: nextStatus,
+          },
+        }));
+        setCounts((prev) => {
+          const next = { ...prev };
+          if (ticket.status === 'open' && nextStatus === 'under_review') {
+            next.open = Math.max(0, next.open - 1);
+            next.under_review += 1;
+          }
+          return next;
+        });
+      }
+
+      setStagePanels((prev) => ({
+        ...prev,
+        [ticket.id]: {
+          ...prev[ticket.id],
+          submitting: false,
+          error: null,
+          ambiguity: null,
+          lastResult: {
+            alreadyStaged: Boolean(data.already_staged),
+            review: stagedReview,
+            dashboardFilter: String(
+              data.dashboard_filter ||
+                getReviewDashboardFilterForCategory(stagedReview.category)
+            ),
+            searchHint: String(data.search_hint || ticket.ticket_number),
+          },
+        },
+      }));
+
+      onReviewStaged?.();
+    } catch (err) {
+      setStagePanels((prev) => ({
+        ...prev,
+        [ticket.id]: {
+          ...prev[ticket.id],
+          submitting: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to push ticket to Identity Review Dashboard.',
+        },
+      }));
+    }
+  };
+
+  const openStagedReviewCard = (
+    category: string,
+    searchHint: string,
+    reviewStatus?: string
+  ) => {
+    const dashboardCategory = getReviewDashboardFilterForCategory(
+      category
+    ) as ReviewCategory;
+    const targetStatus: ReviewStatus =
+      reviewStatus === 'APPROVED' ||
+      reviewStatus === 'RESOLVED' ||
+      reviewStatus === 'REJECTED' ||
+      reviewStatus === 'PENDING'
+        ? reviewStatus
+        : 'ALL';
+
+    if (onOpenReviewCard) {
+      onOpenReviewCard({
+        category: dashboardCategory,
+        search: searchHint,
+        status: targetStatus,
+      });
+    } else if (typeof window !== 'undefined') {
+      const params = new URLSearchParams({
+        tab: 'athlete_review',
+        category: dashboardCategory,
+        status: targetStatus,
+        search: searchHint,
+      });
+      window.location.href = `/admin/review?${params.toString()}`;
+    }
+  };
 
   const fetchTickets = useCallback(async () => {
     setLoading(true);
@@ -1071,15 +1395,471 @@ export function IssueTicketsQueue({ onCountChange }: IssueTicketsQueueProps) {
                   </div>
                 </div>
 
-                {/* Reserved Quick Actions Slot for Future Direct Mutations */}
-                <div className="flex items-center justify-between text-[11px] text-app-muted pt-1 border-t border-app-primary/40 dark:border-white/5">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Wrench className="w-3 h-3" />
-                    <span>
-                      Quick Actions: Direct database mutation shortcuts will plug in here in a future phase.
-                    </span>
-                  </span>
-                </div>
+                {/* Identity Review Dashboard Quick Actions */}
+                {(() => {
+                  const stagedReviews = ticket.staged_reviews || [];
+                  const panel = stagePanels[ticket.id];
+                  const activeStreamMeta = panel
+                    ? STAGEABLE_REVIEW_STREAMS.find((s) => s.category === panel.category) ||
+                      STAGEABLE_REVIEW_STREAMS[0]
+                    : null;
+                  const isUsawConsolidation =
+                    panel &&
+                    ['duplicate_profile', 'name_change_merge', 'data_hygiene_typo'].includes(
+                      panel.category
+                    );
+
+                  // Preview donor vs survivor order for USAW consolidations
+                  const usawPreview = (() => {
+                    if (!panel || !isUsawConsolidation || !panel.primaryEntity || !panel.secondaryEntity) {
+                      return null;
+                    }
+                    const aIsNoMem = /^u-\d+$/i.test(panel.primaryEntity.entity_id);
+                    const bIsNoMem = /^u-\d+$/i.test(panel.secondaryEntity.entity_id);
+                    let donor = panel.primaryEntity;
+                    let survivor = panel.secondaryEntity;
+                    if (aIsNoMem !== bIsNoMem) {
+                      donor = aIsNoMem ? panel.primaryEntity : panel.secondaryEntity;
+                      survivor = aIsNoMem ? panel.secondaryEntity : panel.primaryEntity;
+                    }
+                    if (panel.swapUsawDirection) {
+                      const tmp = donor;
+                      donor = survivor;
+                      survivor = tmp;
+                    }
+                    return { donor, survivor };
+                  })();
+
+                  return (
+                    <div className="pt-3 border-t border-app-primary/40 dark:border-white/5 space-y-3">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-app-secondary">
+                            <Wrench className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>Identity Review Dashboard Actions</span>
+                          </span>
+                          {stagedReviews.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30">
+                              {stagedReviews.length} staged
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => toggleStagePanel(ticket)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                            panel?.open
+                              ? 'bg-indigo-600 text-white border-indigo-500'
+                              : 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 border-indigo-500/35'
+                          }`}
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>
+                            {panel?.open
+                              ? 'Hide Review Push Panel'
+                              : 'Push to Identity Review Dashboard'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* Linked Staged Review Cards */}
+                      {stagedReviews.length > 0 && (
+                        <div className="space-y-1.5">
+                          {stagedReviews.map((rev) => {
+                            const statusStyle =
+                              rev.status === 'PENDING'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                : rev.status === 'APPROVED' || rev.status === 'RESOLVED'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                  : 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30';
+                            return (
+                              <div
+                                key={rev.id}
+                                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-indigo-500/[0.06] border border-indigo-500/25 text-xs flex-wrap"
+                              >
+                                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${statusStyle}`}>
+                                    {rev.status}
+                                  </span>
+                                  <span className="font-semibold text-app-primary">
+                                    {getReviewCategoryLabel(rev.category)}
+                                  </span>
+                                  <span className="text-[11px] text-app-secondary truncate max-w-[360px]" title={rev.title}>
+                                    {rev.title}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openStagedReviewCard(
+                                      rev.category,
+                                      ticket.ticket_number,
+                                      rev.status
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer shrink-0"
+                                >
+                                  <span>Open Review Card</span>
+                                  <ArrowRight className="w-3 h-3" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Expandable Push to Review Dashboard Panel */}
+                      {panel?.open && activeStreamMeta && (
+                        <div className="p-4 rounded-xl bg-white/[0.03] border border-indigo-500/35 space-y-3.5 text-xs">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {/* Target Dashboard Stream Selector */}
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-semibold text-app-secondary">
+                                Target Identity Review Dashboard Card
+                              </label>
+                              <select
+                                value={panel.category}
+                                onChange={(e) => {
+                                  const nextCat = e.target.value as StageableReviewCategory;
+                                  setStagePanels((prev) => ({
+                                    ...prev,
+                                    [ticket.id]: {
+                                      ...panel,
+                                      category: nextCat,
+                                      error: null,
+                                      ambiguity: null,
+                                    },
+                                  }));
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium bg-app-primary border border-app-secondary text-app-primary"
+                              >
+                                {STAGEABLE_REVIEW_STREAMS.map((stream) => (
+                                  <option key={stream.category} value={stream.category}>
+                                    {stream.label}
+                                    {stream.category === panel.recommendedCategory
+                                      ? ' (Recommended)'
+                                      : ''}
+                                  </option>
+                                ))}
+                              </select>
+                              <p className="text-[11px] text-app-muted leading-snug">
+                                {activeStreamMeta.shortDescription}
+                              </p>
+                            </div>
+
+                            {/* Flagged Item Selector (when multiple items exist) */}
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-semibold text-app-secondary">
+                                Source Flagged Item
+                              </label>
+                              {ticket.items.length > 1 ? (
+                                <select
+                                  value={panel.itemId}
+                                  onChange={(e) => {
+                                    const nextDraft = buildInitialStageDraft(
+                                      ticket,
+                                      e.target.value
+                                    );
+                                    setStagePanels((prev) => ({
+                                      ...prev,
+                                      [ticket.id]: nextDraft,
+                                    }));
+                                  }}
+                                  className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary"
+                                >
+                                  {ticket.items.map((it, idx) => (
+                                    <option key={it.id} value={it.id}>
+                                      #{idx + 1} — {ISSUE_CATEGORY_LABELS[it.issue_category] || it.issue_category}
+                                      {it.target_entity_id ? ` (#${it.target_entity_id})` : ''}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <div className="px-2.5 py-1.5 rounded-lg bg-app-primary/60 border border-app-primary text-app-secondary">
+                                  {ticket.items[0]
+                                    ? `#1 — ${ISSUE_CATEGORY_LABELS[ticket.items[0].issue_category] || ticket.items[0].issue_category}`
+                                    : 'Page-level ticket'}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Primary & Secondary Athlete Profile Pickers */}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div className="space-y-1.5 p-3 rounded-lg bg-app-primary/40 border border-app-primary">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-app-secondary">
+                                  Reported Athlete Profile
+                                </span>
+                                {panel.primaryEntity && (
+                                  <span className="text-[10px] font-mono text-app-muted">
+                                    {panel.primaryEntity.data_source.toUpperCase()} #{panel.primaryEntity.entity_id}
+                                  </span>
+                                )}
+                              </div>
+                              <OmnisearchEntityPicker
+                                allowedTypes={['athlete']}
+                                selected={panel.primaryEntity ? [panel.primaryEntity] : []}
+                                onChange={(next) => {
+                                  const picked = next.length > 0 ? next[next.length - 1] : null;
+                                  const nextRec = recommendReviewStream({
+                                    pageSource: picked?.data_source || ticket.page_data_source,
+                                    pageEntityType: 'athlete',
+                                    issueCategory: ticket.items.find((i) => i.id === panel.itemId)?.issue_category,
+                                    secondarySource: panel.secondaryEntity?.data_source || null,
+                                    hasMeetId: Boolean(panel.meetId.trim()),
+                                  });
+                                  setStagePanels((prev) => ({
+                                    ...prev,
+                                    [ticket.id]: {
+                                      ...panel,
+                                      primaryEntity: picked,
+                                      primaryExplicitDbId: null,
+                                      recommendedCategory: nextRec,
+                                      ambiguity: null,
+                                      error: null,
+                                    },
+                                  }));
+                                }}
+                                placeholder="Search to select or replace primary athlete..."
+                              />
+                            </div>
+
+                            {activeStreamMeta.supportsSecondAthlete && (
+                              <div className="space-y-1.5 p-3 rounded-lg bg-app-primary/40 border border-app-primary">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-semibold text-app-secondary">
+                                    {activeStreamMeta.requiresSecondAthlete
+                                      ? 'Second Athlete Profile (Required)'
+                                      : 'Second Athlete Profile (Optional)'}
+                                  </span>
+                                  {panel.secondaryEntity && (
+                                    <span className="text-[10px] font-mono text-app-muted">
+                                      {panel.secondaryEntity.data_source.toUpperCase()} #{panel.secondaryEntity.entity_id}
+                                    </span>
+                                  )}
+                                </div>
+                                <OmnisearchEntityPicker
+                                  allowedTypes={['athlete']}
+                                  selected={panel.secondaryEntity ? [panel.secondaryEntity] : []}
+                                  onChange={(next) => {
+                                    const picked = next.length > 0 ? next[next.length - 1] : null;
+                                    const nextRec = recommendReviewStream({
+                                      pageSource: panel.primaryEntity?.data_source || ticket.page_data_source,
+                                      pageEntityType: ticket.page_entity_type,
+                                      issueCategory: ticket.items.find((i) => i.id === panel.itemId)?.issue_category,
+                                      secondarySource: picked?.data_source || null,
+                                      hasMeetId: Boolean(panel.meetId.trim()),
+                                    });
+                                    setStagePanels((prev) => ({
+                                      ...prev,
+                                      [ticket.id]: {
+                                        ...panel,
+                                        secondaryEntity: picked,
+                                        secondaryExplicitDbId: null,
+                                        recommendedCategory: nextRec,
+                                        ambiguity: null,
+                                        error: null,
+                                      },
+                                    }));
+                                  }}
+                                  placeholder="Search OWLanalytics to attach second athlete..."
+                                />
+                              </div>
+                            )}
+                          </div>
+
+                          {/* USAW Consolidation Direction Preview & Swap */}
+                          {usawPreview && (
+                            <div className="p-2.5 px-3 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-3 flex-wrap">
+                              <div className="flex items-center gap-2 flex-wrap text-[11px] text-app-primary">
+                                <span className="text-app-secondary font-semibold">Default Direction:</span>
+                                <span className="px-2 py-0.5 rounded bg-app-primary/80 border border-app-primary font-mono">
+                                  Donor: {usawPreview.donor.label} (#{usawPreview.donor.entity_id})
+                                </span>
+                                <ArrowRight className="w-3.5 h-3.5 text-sky-400" />
+                                <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-mono font-semibold">
+                                  Surviving Primary: {usawPreview.survivor.label} (#{usawPreview.survivor.entity_id})
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setStagePanels((prev) => ({
+                                    ...prev,
+                                    [ticket.id]: {
+                                      ...panel,
+                                      swapUsawDirection: !panel.swapUsawDirection,
+                                    },
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-app-secondary hover:bg-app-hover border border-app-primary text-app-primary transition cursor-pointer"
+                                title="Reverse donor and surviving primary direction (also swappable on the Review Dashboard card)"
+                              >
+                                <Repeat className="w-3 h-3" />
+                                <span>Swap Direction</span>
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Optional IWF Same-Meet ID input when no second IWF athlete is attached */}
+                          {panel.category === 'iwf_duplicate' && !panel.secondaryEntity && (
+                            <div className="space-y-1 max-w-xs">
+                              <label className="block text-[11px] font-semibold text-app-secondary">
+                                IWF Database Meet ID (for same-meet duplicate review)
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                value={panel.meetId}
+                                onChange={(e) =>
+                                  setStagePanels((prev) => ({
+                                    ...prev,
+                                    [ticket.id]: { ...panel, meetId: e.target.value, error: null },
+                                  }))
+                                }
+                                placeholder="e.g. 656 (leave blank if attaching 2nd IWF athlete)"
+                                className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary"
+                              />
+                            </div>
+                          )}
+
+                          {/* Optional Staging Note */}
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-semibold text-app-secondary">
+                              Optional Review Context Note (attached to review card evidence)
+                            </label>
+                            <input
+                              type="text"
+                              value={panel.notes}
+                              onChange={(e) =>
+                                setStagePanels((prev) => ({
+                                  ...prev,
+                                  [ticket.id]: { ...panel, notes: e.target.value },
+                                }))
+                              }
+                              placeholder="Optional reviewer context..."
+                              className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-muted"
+                            />
+                          </div>
+
+                          {/* Ambiguous Database Record Disambiguation Picker */}
+                          {panel.ambiguity && panel.ambiguity.candidates.length > 0 && (
+                            <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/40 space-y-2">
+                              <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300 font-semibold text-[11px]">
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  Select the exact {panel.ambiguity.source.toUpperCase()} database row for #{panel.ambiguity.rawEntityId}:
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {panel.ambiguity.candidates.map((cand) => {
+                                  const selectedId =
+                                    panel.ambiguity?.slot === 'secondary'
+                                      ? panel.secondaryExplicitDbId
+                                      : panel.primaryExplicitDbId;
+                                  const isPicked = selectedId === cand.db_id;
+                                  return (
+                                    <button
+                                      key={cand.db_id}
+                                      type="button"
+                                      onClick={() =>
+                                        setStagePanels((prev) => ({
+                                          ...prev,
+                                          [ticket.id]: {
+                                            ...panel,
+                                            ...(panel.ambiguity?.slot === 'secondary'
+                                              ? { secondaryExplicitDbId: cand.db_id }
+                                              : { primaryExplicitDbId: cand.db_id }),
+                                            error: null,
+                                          },
+                                        }))
+                                      }
+                                      className={`text-left p-2.5 rounded-lg border transition cursor-pointer ${
+                                        isPicked
+                                          ? 'bg-indigo-600/20 border-indigo-400 text-app-primary'
+                                          : 'bg-app-primary/60 border-app-primary hover:border-indigo-400/60 text-app-secondary'
+                                      }`}
+                                    >
+                                      <div className="font-semibold text-app-primary">
+                                        {cand.athlete_name}
+                                      </div>
+                                      <div className="text-[10px] font-mono text-app-muted mt-0.5">
+                                        DB #{cand.db_id}
+                                        {cand.membership_number ? ` • Member #${cand.membership_number}` : ''}
+                                        {cand.internal_id ? ` • Sport80 #${cand.internal_id}` : ''}
+                                        {cand.iwf_lifter_id ? ` • IWF #${cand.iwf_lifter_id}` : ''}
+                                        {cand.result_count != null ? ` • ${cand.result_count} results` : ''}
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {panel.error && (
+                            <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-[11px] flex items-center gap-2">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              <span>{panel.error}</span>
+                            </div>
+                          )}
+
+                          {panel.lastResult && (
+                            <div className="p-2.5 px-3 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] flex items-center justify-between gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-1.5 font-medium">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {panel.lastResult.alreadyStaged
+                                    ? `Linked to existing pending card in ${getReviewCategoryLabel(panel.lastResult.review.category)}.`
+                                    : `Pushed to ${getReviewCategoryLabel(panel.lastResult.review.category)} (ticket set to Under Review).`}
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openStagedReviewCard(
+                                    panel.lastResult!.review.category,
+                                    panel.lastResult!.searchHint,
+                                    panel.lastResult!.review.status
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
+                              >
+                                <span>Open Review Card</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+                            <span className="text-[11px] text-app-muted">
+                              Pushing transitions an Open ticket to Under Review; final Resolved status remains manual.
+                            </span>
+                            <button
+                              type="button"
+                              disabled={
+                                panel.submitting ||
+                                !panel.primaryEntity ||
+                                (activeStreamMeta.requiresSecondAthlete && !panel.secondaryEntity)
+                              }
+                              onClick={() => handlePushToReviewDashboard(ticket)}
+                              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50 transition cursor-pointer shadow"
+                            >
+                              {panel.submitting ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Send className="w-3.5 h-3.5" />
+                              )}
+                              <span>Push to {activeStreamMeta.label}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}

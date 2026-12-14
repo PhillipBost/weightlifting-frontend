@@ -377,6 +377,7 @@ export async function GET(request: Request) {
         `evidence->>item_notes.ilike.${pattern}`,
         `evidence->>shard_key.ilike.${pattern}`,
         `evidence->>conflict_reason.ilike.${pattern}`,
+        `evidence->>issue_ticket_number.ilike.${pattern}`,
       ];
 
       // Also match linked usaw_lifters by athlete_name / membership_number / IDs
@@ -1188,26 +1189,45 @@ export async function GET(request: Request) {
       });
     }
 
-    // Enrich cross_federation items with live IWF & USAW/OWLCMS profiles and meet results
+    // Enrich cross_federation items with live IWF, USAW, and OWLCMS profiles and meet results (supporting all 3 pairings)
     const crossFedItems = items.filter((item: any) => item.category === 'cross_federation');
     if (crossFedItems.length > 0) {
       const cfIwfIds = new Set<number>();
       const cfUsawIds = new Set<number>();
       const cfOwlcmsIds = new Set<number>();
 
-      crossFedItems.forEach((item: any) => {
+      const extractCrossFedIds = (item: any) => {
         const ev = item.evidence || {};
-        const iwfId = Number(ev.iwf_athlete?.db_lifter_id || item.primary_entity_id);
-        if (!isNaN(iwfId) && iwfId > 0) cfIwfIds.add(iwfId);
+        const pType = String(item.primary_entity_type || '').toLowerCase();
+        const cType = String(item.candidate_entity_type || '').toLowerCase();
+        const pId = Number(item.primary_entity_id);
+        const cId = Number(item.candidate_entity_id);
 
-        const candId = Number(ev.usaw_athlete?.lifter_id || ev.owlcms_athlete?.lifter_id || item.candidate_entity_id);
-        if (!isNaN(candId) && candId > 0) {
-          if (item.candidate_entity_type === 'owlcms_lifter' || ev.owlcms_athlete) {
-            cfOwlcmsIds.add(candId);
-          } else {
-            cfUsawIds.add(candId);
-          }
+        let iwfId: number | null = ev.iwf_athlete?.db_lifter_id ? Number(ev.iwf_athlete.db_lifter_id) : null;
+        let usawId: number | null = ev.usaw_athlete?.lifter_id ? Number(ev.usaw_athlete.lifter_id) : null;
+        let owlcmsId: number | null = ev.owlcms_athlete?.lifter_id ? Number(ev.owlcms_athlete.lifter_id) : null;
+
+        if (!isNaN(pId) && pId > 0) {
+          if (pType === 'iwf_lifters' || pType === 'iwf_lifter') iwfId = iwfId || pId;
+          else if (pType === 'usaw_lifters' || pType === 'usaw_lifter') usawId = usawId || pId;
+          else if (pType === 'owlcms_lifters' || pType === 'owlcms_lifter') owlcmsId = owlcmsId || pId;
+          else if (!iwfId && !usawId && !owlcmsId) iwfId = pId;
         }
+        if (!isNaN(cId) && cId > 0) {
+          if (cType === 'iwf_lifters' || cType === 'iwf_lifter') iwfId = iwfId || cId;
+          else if (cType === 'usaw_lifters' || cType === 'usaw_lifter') usawId = usawId || cId;
+          else if (cType === 'owlcms_lifters' || cType === 'owlcms_lifter') owlcmsId = owlcmsId || cId;
+          else if (!usawId && !owlcmsId) usawId = cId;
+        }
+
+        return { iwfId, usawId, owlcmsId };
+      };
+
+      crossFedItems.forEach((item: any) => {
+        const { iwfId, usawId, owlcmsId } = extractCrossFedIds(item);
+        if (iwfId && !isNaN(iwfId)) cfIwfIds.add(iwfId);
+        if (usawId && !isNaN(usawId)) cfUsawIds.add(usawId);
+        if (owlcmsId && !isNaN(owlcmsId)) cfOwlcmsIds.add(owlcmsId);
       });
 
       const [
@@ -1290,46 +1310,62 @@ export async function GET(request: Request) {
       items = items.map((item: any) => {
         if (item.category !== 'cross_federation') return item;
         const ev = item.evidence || {};
-        const iwfId = Number(ev.iwf_athlete?.db_lifter_id || item.primary_entity_id);
-        const candId = Number(ev.usaw_athlete?.lifter_id || ev.owlcms_athlete?.lifter_id || item.candidate_entity_id);
-        const isOwlcms = item.candidate_entity_type === 'owlcms_lifter' || Boolean(ev.owlcms_athlete);
+        const { iwfId, usawId, owlcmsId } = extractCrossFedIds(item);
 
-        const liveIwf = cfIwfMap.get(iwfId);
-        const liveUsaw = !isOwlcms ? cfUsawMap.get(candId) : null;
-        const liveOwlcms = isOwlcms ? cfOwlcmsMap.get(candId) : null;
-        const iwfResults = cfIwfResultsMap.get(iwfId) || [];
-        const candResults = isOwlcms ? (cfOwlcmsResultsMap.get(candId) || []) : (cfUsawResultsMap.get(candId) || []);
+        const liveIwf = iwfId ? cfIwfMap.get(iwfId) : null;
+        const liveUsaw = usawId ? cfUsawMap.get(usawId) : null;
+        const liveOwlcms = owlcmsId ? cfOwlcmsMap.get(owlcmsId) : null;
 
-        const firstUsawWithMeta = candResults.find((r: any) => r.gender || r.birth_year || r.wso || r.club_name) || candResults[0];
+        const iwfResults = iwfId ? (cfIwfResultsMap.get(iwfId) || []) : [];
+        const usawResults = usawId ? (cfUsawResultsMap.get(usawId) || []) : [];
+        const owlcmsResults = owlcmsId ? (cfOwlcmsResultsMap.get(owlcmsId) || []) : [];
+        const firstUsawWithMeta = usawResults.find((r: any) => r.gender || r.birth_year || r.wso || r.club_name) || usawResults[0];
+
+        const hasIwf = Boolean(iwfId);
+        const hasUsaw = Boolean(usawId);
+        const hasOwlcms = Boolean(owlcmsId);
+
+        const nextEvidence: Record<string, any> = {
+          ...ev,
+          ...(hasIwf
+            ? {
+                iwf_athlete: {
+                  ...(ev.iwf_athlete || {}),
+                  ...(liveIwf || {}),
+                },
+                iwf_results: iwfResults,
+              }
+            : {}),
+          ...(hasUsaw
+            ? {
+                usaw_athlete: {
+                  ...(ev.usaw_athlete || {}),
+                  ...(liveUsaw || {}),
+                  gender: ev.usaw_athlete?.gender || firstUsawWithMeta?.gender || null,
+                  birth_year: ev.usaw_athlete?.birth_year || firstUsawWithMeta?.birth_year || null,
+                  wso: ev.usaw_athlete?.wso || firstUsawWithMeta?.wso || null,
+                  club_name: ev.usaw_athlete?.club_name || firstUsawWithMeta?.club_name || null,
+                },
+                usaw_results: usawResults,
+              }
+            : {}),
+          ...(hasOwlcms
+            ? {
+                owlcms_athlete: {
+                  ...(ev.owlcms_athlete || {}),
+                  ...(liveOwlcms || {}),
+                },
+                owlcms_results: owlcmsResults,
+              }
+            : {}),
+          candidate_results: hasIwf
+            ? (hasOwlcms ? owlcmsResults : usawResults)
+            : owlcmsResults,
+        };
 
         return {
           ...item,
-          evidence: {
-            ...ev,
-            iwf_athlete: {
-              ...(ev.iwf_athlete || {}),
-              ...(liveIwf || {}),
-            },
-            ...(isOwlcms
-              ? {
-                  owlcms_athlete: {
-                    ...(ev.owlcms_athlete || {}),
-                    ...(liveOwlcms || {}),
-                  },
-                }
-              : {
-                  usaw_athlete: {
-                    ...(ev.usaw_athlete || {}),
-                    ...(liveUsaw || {}),
-                    gender: ev.usaw_athlete?.gender || firstUsawWithMeta?.gender || null,
-                    birth_year: ev.usaw_athlete?.birth_year || firstUsawWithMeta?.birth_year || null,
-                    wso: ev.usaw_athlete?.wso || firstUsawWithMeta?.wso || null,
-                    club_name: ev.usaw_athlete?.club_name || firstUsawWithMeta?.club_name || null,
-                  },
-                }),
-            iwf_results: iwfResults,
-            candidate_results: candResults,
-          },
+          evidence: nextEvidence,
         };
       });
     }
@@ -1507,22 +1543,66 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. If cross_federation and APPROVED, insert pairwise alias into athlete_aliases
+    // 2. If cross_federation and APPROVED, insert pairwise alias into athlete_aliases (strictly obeying check_alias_type = 2)
     if (currentItem.category === 'cross_federation' && resolution === 'APPROVED') {
       const ev = currentItem.evidence || {};
-      const usawId = ev.usaw_athlete?.lifter_id || (currentItem.primary_entity_type === 'usaw_lifters' ? currentItem.primary_entity_id : null);
-      const iwfId = ev.iwf_athlete?.db_lifter_id || (currentItem.candidate_entity_type === 'iwf_lifters' ? currentItem.candidate_entity_id : null);
+      const pType = String(currentItem.primary_entity_type || '').toLowerCase();
+      const cType = String(currentItem.candidate_entity_type || '').toLowerCase();
+      const pId = Number(currentItem.primary_entity_id);
+      const cId = Number(currentItem.candidate_entity_id);
 
-      if (usawId && iwfId) {
-        await supabaseAdmin
-          .from('athlete_aliases')
-          .insert({
-            usaw_lifter_id: Number(usawId),
-            iwf_db_lifter_id: Number(iwfId),
-            match_confidence: currentItem.confidence_score || 100,
-            manual_override: true,
-            updated_at: new Date().toISOString()
-          });
+      let iwfId: number | null = ev.iwf_athlete?.db_lifter_id ? Number(ev.iwf_athlete.db_lifter_id) : null;
+      let usawId: number | null = ev.usaw_athlete?.lifter_id ? Number(ev.usaw_athlete.lifter_id) : null;
+      let owlcmsId: number | null = ev.owlcms_athlete?.lifter_id ? Number(ev.owlcms_athlete.lifter_id) : null;
+
+      if (!isNaN(pId) && pId > 0) {
+        if (pType === 'iwf_lifters' || pType === 'iwf_lifter') iwfId = iwfId || pId;
+        else if (pType === 'usaw_lifters' || pType === 'usaw_lifter') usawId = usawId || pId;
+        else if (pType === 'owlcms_lifters' || pType === 'owlcms_lifter') owlcmsId = owlcmsId || pId;
+      }
+      if (!isNaN(cId) && cId > 0) {
+        if (cType === 'iwf_lifters' || cType === 'iwf_lifter') iwfId = iwfId || cId;
+        else if (cType === 'usaw_lifters' || cType === 'usaw_lifter') usawId = usawId || cId;
+        else if (cType === 'owlcms_lifters' || cType === 'owlcms_lifter') owlcmsId = owlcmsId || cId;
+      }
+
+      const aliasPayload: Record<string, any> = {
+        match_confidence: currentItem.confidence_score ? Math.round(Number(currentItem.confidence_score)) : 100,
+        manual_override: true,
+        updated_at: new Date().toISOString(),
+      };
+
+      let validPair = false;
+      if (usawId && iwfId && !owlcmsId) {
+        aliasPayload.usaw_lifter_id = usawId;
+        aliasPayload.iwf_db_lifter_id = iwfId;
+        validPair = true;
+      } else if (iwfId && owlcmsId && !usawId) {
+        aliasPayload.iwf_db_lifter_id = iwfId;
+        aliasPayload.owlcms_lifter_id = owlcmsId;
+        validPair = true;
+      } else if (usawId && owlcmsId && !iwfId) {
+        aliasPayload.usaw_lifter_id = usawId;
+        aliasPayload.owlcms_lifter_id = owlcmsId;
+        validPair = true;
+      }
+
+      if (!validPair) {
+        return NextResponse.json(
+          { success: false, error: 'Cannot approve cross-federation link: missing a valid pairwise athlete ID combination.' },
+          { status: 400 }
+        );
+      }
+
+      const { error: aliasInsertErr } = await supabaseAdmin
+        .from('athlete_aliases')
+        .insert(aliasPayload);
+
+      if (aliasInsertErr && aliasInsertErr.code !== '23505') {
+        return NextResponse.json(
+          { success: false, error: `Failed to insert cross-federation alias: ${aliasInsertErr.message}` },
+          { status: 500 }
+        );
       }
     }
 

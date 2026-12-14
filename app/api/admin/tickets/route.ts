@@ -3,6 +3,7 @@ import {
   TICKET_STATUS_META,
   TICKET_STATUS_VALUES,
   type AdminTicketCounts,
+  type StagedReviewSummary,
   type TicketStatus,
 } from '@/lib/reporting/types';
 import {
@@ -66,6 +67,63 @@ async function fetchStatusCounts(supabaseAdmin: ReturnType<typeof getSupabaseAdm
 
   counts.active_total = counts.open + counts.under_review + counts.needs_info;
   return counts;
+}
+
+async function fetchStagedReviewsMap(
+  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
+  ticketIds: string[]
+): Promise<Map<string, StagedReviewSummary[]>> {
+  const map = new Map<string, StagedReviewSummary[]>();
+  if (ticketIds.length === 0) return map;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('admin_review_queue')
+      .select(
+        'id, category, status, title, primary_entity_type, primary_entity_id, candidate_entity_type, candidate_entity_id, created_at, resolved_at, evidence'
+      )
+      .in('evidence->>issue_ticket_id', ticketIds)
+      .order('created_at', { ascending: false });
+
+    if (error || !data) return map;
+
+    for (const row of data) {
+      const ev =
+        row.evidence && typeof row.evidence === 'object' ? row.evidence : {};
+      const tid =
+        typeof ev.issue_ticket_id === 'string' ? ev.issue_ticket_id : null;
+      if (!tid) continue;
+      const summary: StagedReviewSummary = {
+        id: String(row.id),
+        category: String(row.category),
+        status: String(row.status),
+        title: String(row.title || ''),
+        issue_ticket_item_id:
+          typeof ev.issue_ticket_item_id === 'string'
+            ? ev.issue_ticket_item_id
+            : null,
+        primary_entity_type: String(row.primary_entity_type || ''),
+        primary_entity_id:
+          row.primary_entity_id != null ? Number(row.primary_entity_id) : null,
+        candidate_entity_type: row.candidate_entity_type
+          ? String(row.candidate_entity_type)
+          : null,
+        candidate_entity_id:
+          row.candidate_entity_id != null
+            ? Number(row.candidate_entity_id)
+            : null,
+        created_at: String(row.created_at),
+        resolved_at: row.resolved_at ? String(row.resolved_at) : null,
+      };
+      const arr = map.get(tid) || [];
+      arr.push(summary);
+      map.set(tid, arr);
+    }
+  } catch (err) {
+    console.error('[API /api/admin/tickets] Failed to load staged reviews:', err);
+  }
+
+  return map;
 }
 
 export async function GET(request: Request) {
@@ -160,23 +218,25 @@ export async function GET(request: Request) {
 
     const ticketIds = tickets.map((t) => t.id);
 
-    const [itemsRes, eventsRes, annotationsRes] = await Promise.all([
-      supabaseAdmin
-        .from('issue_ticket_items')
-        .select('*')
-        .in('ticket_id', ticketIds)
-        .order('created_at', { ascending: true }),
-      supabaseAdmin
-        .from('issue_ticket_events')
-        .select('*')
-        .in('ticket_id', ticketIds)
-        .order('created_at', { ascending: true }),
-      supabaseAdmin
-        .from('public_record_annotations')
-        .select('*')
-        .in('ticket_id', ticketIds)
-        .order('created_at', { ascending: false }),
-    ]);
+    const [itemsRes, eventsRes, annotationsRes, stagedReviewsMap] =
+      await Promise.all([
+        supabaseAdmin
+          .from('issue_ticket_items')
+          .select('*')
+          .in('ticket_id', ticketIds)
+          .order('created_at', { ascending: true }),
+        supabaseAdmin
+          .from('issue_ticket_events')
+          .select('*')
+          .in('ticket_id', ticketIds)
+          .order('created_at', { ascending: true }),
+        supabaseAdmin
+          .from('public_record_annotations')
+          .select('*')
+          .in('ticket_id', ticketIds)
+          .order('created_at', { ascending: false }),
+        fetchStagedReviewsMap(supabaseAdmin, ticketIds),
+      ]);
 
     const itemsMap = new Map<string, any[]>();
     for (const item of itemsRes.data || []) {
@@ -205,6 +265,7 @@ export async function GET(request: Request) {
       items: itemsMap.get(t.id) || [],
       events: eventsMap.get(t.id) || [],
       annotations: annotationsMap.get(t.id) || [],
+      staged_reviews: stagedReviewsMap.get(t.id) || [],
     }));
 
     return NextResponse.json({
@@ -361,7 +422,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    const [ticketRes, itemsRes, eventsRes, annotationsRes, counts] =
+    const [ticketRes, itemsRes, eventsRes, annotationsRes, counts, stagedReviewsMap] =
       await Promise.all([
         supabaseAdmin
           .from('issue_tickets')
@@ -386,6 +447,7 @@ export async function PATCH(request: Request) {
           .eq('ticket_id', ticketId)
           .order('created_at', { ascending: false }),
         fetchStatusCounts(supabaseAdmin),
+        fetchStagedReviewsMap(supabaseAdmin, [ticketId]),
       ]);
 
     return NextResponse.json({
@@ -395,6 +457,7 @@ export async function PATCH(request: Request) {
         items: itemsRes.data || [],
         events: eventsRes.data || [],
         annotations: annotationsRes.data || [],
+        staged_reviews: stagedReviewsMap.get(ticketId) || [],
       },
       counts,
     });

@@ -5,15 +5,49 @@ import Link from 'next/link';
 import { ArrowLeft, Shield, Users, ShieldAlert, Flag } from 'lucide-react';
 import { AuthGuard } from '../../components/AuthGuard';
 import { ROLES } from '../../../lib/roles';
-import { AthleteReviewQueue } from '../../components/owlcms/AthleteReviewQueue';
+import {
+  AthleteReviewQueue,
+  type ReviewCategory,
+  type ReviewStatus,
+} from '../../components/owlcms/AthleteReviewQueue';
 import { QuarantineReviewQueue } from '../../components/owlcms/QuarantineReviewQueue';
 import { IssueTicketsQueue } from '../../components/reporting/IssueTicketsQueue';
+
+const VALID_REVIEW_CATEGORIES = new Set<string>([
+  'all',
+  'homonym_split',
+  'name_change_merge',
+  'duplicate_profile',
+  'data_hygiene_typo',
+  'cross_federation',
+  'iwf_duplicate',
+  'alias_decouple',
+  'identity_conflict',
+]);
+
+const VALID_REVIEW_STATUSES = new Set<string>([
+  'PENDING',
+  'APPROVED',
+  'RESOLVED',
+  'REJECTED',
+  'ALL',
+]);
 
 export default function AdminReviewSuitePage() {
   const [activeTab, setActiveTab] = useState<'athlete_review' | 'meet_review' | 'issue_tickets'>('athlete_review');
   const [athleteReviewCount, setAthleteReviewCount] = useState<number>(0);
   const [meetReviewCount, setMeetReviewCount] = useState<number>(0);
   const [issueTicketsCount, setIssueTicketsCount] = useState<number>(0);
+  const [reviewNavTarget, setReviewNavTarget] = useState<{
+    category: ReviewCategory;
+    search?: string;
+    status?: ReviewStatus;
+    nonce: number;
+  } | null>(null);
+  const [ticketSearchTarget, setTicketSearchTarget] = useState<{
+    query: string;
+    nonce: number;
+  } | null>(null);
 
   const fetchCounts = async () => {
     try {
@@ -46,12 +80,39 @@ export default function AdminReviewSuitePage() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab');
+      const categoryParam = params.get('category');
+      const statusParam = params.get('status')?.toUpperCase();
+      const searchParam = params.get('search') || '';
+
       if (tab === 'meet_review' || tab === 'meets') {
         setActiveTab('meet_review');
       } else if (tab === 'issue_tickets' || tab === 'tickets') {
         setActiveTab('issue_tickets');
-      } else if (tab === 'athlete_review' || tab === 'athletes') {
-        setActiveTab('athlete_review');
+        if (searchParam) {
+          setTicketSearchTarget({ query: searchParam, nonce: Date.now() });
+        }
+      } else {
+        if (tab === 'athlete_review' || tab === 'athletes') {
+          setActiveTab('athlete_review');
+        }
+        if (
+          (categoryParam && VALID_REVIEW_CATEGORIES.has(categoryParam)) ||
+          searchParam ||
+          (statusParam && VALID_REVIEW_STATUSES.has(statusParam))
+        ) {
+          setReviewNavTarget({
+            category:
+              categoryParam && VALID_REVIEW_CATEGORIES.has(categoryParam)
+                ? (categoryParam as ReviewCategory)
+                : 'all',
+            status:
+              statusParam && VALID_REVIEW_STATUSES.has(statusParam)
+                ? (statusParam as ReviewStatus)
+                : 'PENDING',
+            search: searchParam,
+            nonce: Date.now(),
+          });
+        }
       }
     }
   }, []);
@@ -155,6 +216,11 @@ export default function AdminReviewSuitePage() {
             <div className={activeTab === 'athlete_review' ? 'block' : 'hidden'}>
               <AthleteReviewQueue
                 onCountChange={(newCount) => setAthleteReviewCount(newCount)}
+                navigationTarget={reviewNavTarget}
+                onOpenTicket={(ticketNumber) => {
+                  setActiveTab('issue_tickets');
+                  setTicketSearchTarget({ query: ticketNumber, nonce: Date.now() });
+                }}
               />
             </div>
             <div className={activeTab === 'meet_review' ? 'block' : 'hidden'}>
@@ -165,6 +231,13 @@ export default function AdminReviewSuitePage() {
             <div className={activeTab === 'issue_tickets' ? 'block' : 'hidden'}>
               <IssueTicketsQueue
                 onCountChange={(newCount) => setIssueTicketsCount(newCount)}
+                externalSearch={ticketSearchTarget}
+                onReviewStaged={fetchCounts}
+                onOpenReviewCard={(target) => {
+                  setActiveTab('athlete_review');
+                  setReviewNavTarget({ ...target, nonce: Date.now() });
+                  fetchCounts();
+                }}
               />
             </div>
           </div>
