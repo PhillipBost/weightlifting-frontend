@@ -3,6 +3,11 @@ import { revalidatePath } from 'next/cache';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient } from '@supabase/supabase-js';
 import zlib from 'zlib';
+import {
+  buildOwlcmsCategoryMap,
+  enrichOwlcmsParticipations,
+  resolveOwlcmsAthleteCategory,
+} from '@/lib/owlcms/categoryResolver';
 
 export const dynamic = 'force-dynamic';
 
@@ -247,6 +252,7 @@ export async function POST(req: NextRequest) {
     const organizer = comp.competitionOrganizer || comp.federation || json.organizer || null;
     const formatVersion = (json.formatVersion || json.version || '1.0').toString();
     const athletes = Array.isArray(json.athletes) ? json.athletes : (Array.isArray(json.competitors) ? json.competitors : []);
+    const categoryMap = buildOwlcmsCategoryMap(json);
 
     const saveHistoryManifest = async (payload: Record<string, any>) => {
       const manifestName = `${Date.now()}_${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`;
@@ -272,7 +278,7 @@ export async function POST(req: NextRequest) {
               athletes_preview: athletes.slice(0, 50).map((a: any) => ({
                 name: `${a.firstName || ''} ${a.lastName || ''}`.trim() || 'Unknown Athlete',
                 gender: a.gender || null,
-                category: a.categoryCode || a.categoryName || null,
+                category: resolveOwlcmsAthleteCategory(a, categoryMap, '') || null,
                 birthYear: a.isoBirthDate ? a.isoBirthDate.split('-')[0] : (a.yearOfBirth || a.birthYear || null),
               })),
               ...payload,
@@ -430,7 +436,7 @@ export async function POST(req: NextRequest) {
           }
 
           // Enrich results if category was missing
-          const category = (ath.categoryCode || ath.categoryName || '').toString().trim();
+          const category = resolveOwlcmsAthleteCategory(ath, categoryMap, '');
           if (category && !matched.category) {
             enrichRollback.results.push({ result_id: matched.result_id, prior: { category: matched.category ?? null } });
             await supabaseAdmin.from('owlcms_meet_results').update({ category }).eq('result_id', matched.result_id);
@@ -551,7 +557,7 @@ export async function POST(req: NextRequest) {
           birth_year: birthYear,
           body_weight_kg: normalizeNumber(ath.bodyWeight ?? ath.presumedBodyWeight),
           scale_weight_kg: normalizeNumber(ath.scaleWeight),
-          category: (ath.categoryCode || ath.categoryName || ath.category || 'OPEN').toString().trim(),
+          category: resolveOwlcmsAthleteCategory(ath, categoryMap, 'OPEN'),
           session_name: ath.sessionName || ath.sessionPattern || null,
           lot_number: ath.lotNumber ? parseInt(String(ath.lotNumber), 10) : null,
           start_number: ath.startNumber ? parseInt(String(ath.startNumber), 10) : null,
@@ -565,6 +571,7 @@ export async function POST(req: NextRequest) {
           best_cj: cjVal,
           total,
           eligible_for_individual_ranking: ath.eligibleForIndividualRanking !== false,
+          participations: enrichOwlcmsParticipations(ath, categoryMap),
           raw_payload: ath
         };
       });

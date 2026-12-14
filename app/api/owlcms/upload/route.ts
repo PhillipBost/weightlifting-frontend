@@ -5,6 +5,11 @@ import { createClient } from '@supabase/supabase-js';
 import zlib from 'zlib';
 import crypto from 'crypto';
 import { promisify } from 'util';
+import {
+  buildOwlcmsCategoryMap,
+  enrichOwlcmsParticipations,
+  resolveOwlcmsAthleteCategory,
+} from '@/lib/owlcms/categoryResolver';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -589,6 +594,7 @@ export async function POST(req: NextRequest) {
       }
 
       // 6. Bulk Insert Platform Results (Mapped directly to inserted lifter IDs)
+      const categoryMap = buildOwlcmsCategoryMap(payload);
       results = athletes.map((ath: any, i: number) => {
         const exactBirthDate = normalizeDate(ath.isoBirthDate || ath.fullBirthDate || ath.birthDate);
         const birthYear = exactBirthDate
@@ -610,7 +616,7 @@ export async function POST(req: NextRequest) {
           total = bestSnatch + bestCj;
         }
 
-        const category = (ath.categoryCode || ath.categoryName || ath.category || 'OPEN').toString().trim();
+        const category = resolveOwlcmsAthleteCategory(ath, categoryMap, 'OPEN');
         const sessionName = ath.sessionName || ath.sessionPattern || null;
 
         return {
@@ -641,7 +647,7 @@ export async function POST(req: NextRequest) {
           total,
           eligible_for_individual_ranking: ath.eligibleForIndividualRanking !== false,
           ranking_status_reason: ath.rankingStatusReason || null,
-          participations: Array.isArray(ath.participations) ? ath.participations : [],
+          participations: enrichOwlcmsParticipations(ath, categoryMap),
           raw_payload: ath
         };
       });

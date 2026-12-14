@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient } from '@supabase/supabase-js';
 import zlib from 'zlib';
+import {
+  buildOwlcmsCategoryMap,
+  resolveOwlcmsAthleteCategory,
+} from '@/lib/owlcms/categoryResolver';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,6 +93,7 @@ export async function GET(req: NextRequest) {
       const athletes = Array.isArray(json.athletes)
         ? json.athletes
         : (Array.isArray(json.competitors) ? json.competitors : []);
+      const categoryMap = buildOwlcmsCategoryMap(json);
 
       const parts = fileName.split('_');
       let parentMeetId: number | null = null;
@@ -127,7 +132,7 @@ export async function GET(req: NextRequest) {
         athletes_preview: athletes.slice(0, 50).map((a: any) => ({
           name: `${a.firstName || ''} ${a.lastName || ''}`.trim() || 'Unknown Athlete',
           gender: a.gender || null,
-          category: a.categoryCode || a.categoryName || null,
+          category: resolveOwlcmsAthleteCategory(a, categoryMap, '') || null,
           birthYear: a.isoBirthDate ? a.isoBirthDate.split('-')[0] : (a.yearOfBirth || a.birthYear || null)
         }))
       };
