@@ -48,7 +48,9 @@ function mapRpcError(error: { code?: string; message?: string }) {
   if (code === 'P0002') {
     return {
       status: 404,
-      message: error.message || 'Review item or selected alias was not found.',
+      message:
+        error.message ||
+        'Review item or one or more selected profile links were not found.',
     };
   }
   if (code === '23514') {
@@ -56,7 +58,7 @@ function mapRpcError(error: { code?: string; message?: string }) {
       status: 409,
       message:
         error.message ||
-        'This review is no longer pending, the linked ticket is closed, or the selected alias has changed.',
+        'This review is no longer pending, the linked ticket is closed, or one or more selected profile links have changed since staging.',
     };
   }
   if (code === '42883' || code === 'PGRST202') {
@@ -121,6 +123,24 @@ export async function POST(request: Request) {
         : body.selectedAliasId != null
           ? String(body.selectedAliasId).trim()
           : '';
+    const rawSelectedAliasIds: string[] = Array.isArray(body.selectedAliasIds)
+      ? body.selectedAliasIds
+          .map((id: unknown) =>
+            typeof id === 'string'
+              ? id.trim()
+              : id != null
+                ? String(id).trim()
+                : ''
+          )
+          .filter((id: string) => id.length > 0)
+      : [];
+
+    const dedupedSelectedAliasIds = Array.from(
+      new Set([
+        ...rawSelectedAliasIds,
+        ...(rawSelectedAliasId ? [rawSelectedAliasId] : []),
+      ])
+    );
 
     if (!reviewId) {
       return NextResponse.json(
@@ -146,25 +166,30 @@ export async function POST(request: Request) {
       );
     }
 
-    if (action === 'APPROVE_SEPARATION' && !rawSelectedAliasId) {
+    if (action === 'APPROVE_SEPARATION' && dedupedSelectedAliasIds.length === 0) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Select an alias edge before approving separation.',
+          error: 'Select at least one profile link before approving separation.',
         },
         { status: 400 }
       );
     }
 
-    const selectedAliasId =
-      action === 'APPROVE_SEPARATION' ? rawSelectedAliasId : null;
+    const rpcSelectedAliasId =
+      action === 'APPROVE_SEPARATION' && dedupedSelectedAliasIds.length === 1
+        ? dedupedSelectedAliasIds[0]
+        : null;
+    const rpcSelectedAliasIds =
+      action === 'APPROVE_SEPARATION' ? dedupedSelectedAliasIds : null;
 
     const { data, error } = await supabaseAdmin.rpc(RESOLVE_ALIAS_REVIEW_RPC, {
       p_review_id: reviewId,
       p_action: action,
-      p_selected_alias_id: selectedAliasId,
+      p_selected_alias_id: rpcSelectedAliasId,
       p_reason: reason,
       p_actor_id: user.id,
+      p_selected_alias_ids: rpcSelectedAliasIds,
     });
 
     if (error) {

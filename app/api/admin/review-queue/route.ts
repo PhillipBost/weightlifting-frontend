@@ -10,6 +10,10 @@ import {
   IDENTITY_CONFLICT_CATEGORIES,
   IDENTITY_CONFLICT_FILTER,
   isAliasReviewCategory,
+  makeAliasNodeKey,
+  type HydratedAliasMeetLink,
+  type HydratedAliasNode,
+  type HydratedAliasProfiles,
 } from '@/lib/admin/aliasReview';
 
 export const dynamic = 'force-dynamic';
@@ -1366,6 +1370,293 @@ export async function GET(request: Request) {
         return {
           ...item,
           evidence: nextEvidence,
+        };
+      });
+    }
+
+    // Enrich alias separation reviews (alias_decouple_review, usaw_transitive_collision) with live USAW, IWF, and OWLCMS profile metadata
+    const aliasReviewItems = items.filter((item: any) => isAliasReviewCategory(item.category));
+    if (aliasReviewItems.length > 0) {
+      const arUsawIds = new Set<number>();
+      const arIwfDbIds = new Set<number>();
+      const arOwlcmsIds = new Set<number>();
+
+      const addPositiveId = (set: Set<number>, raw: unknown) => {
+        if (raw === null || raw === undefined || raw === '') return;
+        const n = Number(raw);
+        if (Number.isInteger(n) && n > 0) set.add(n);
+      };
+
+      const addTypedEntity = (entityType: unknown, entityId: unknown) => {
+        const t = String(entityType || '').toLowerCase();
+        if (t.includes('usaw')) addPositiveId(arUsawIds, entityId);
+        else if (t.includes('iwf')) addPositiveId(arIwfDbIds, entityId);
+        else if (t.includes('owlcms')) addPositiveId(arOwlcmsIds, entityId);
+      };
+
+      aliasReviewItems.forEach((item: any) => {
+        const ev = item.evidence || {};
+        addTypedEntity(item.primary_entity_type, item.primary_entity_id);
+        addTypedEntity(item.candidate_entity_type, item.candidate_entity_id);
+        addPositiveId(arUsawIds, ev.existing_usaw_lifter_id);
+        addPositiveId(arUsawIds, ev.incoming_usaw_lifter_id);
+        addTypedEntity(ev.bridge_entity_type, ev.bridge_entity_id);
+
+        if (Array.isArray(ev.usaw_profiles)) {
+          ev.usaw_profiles.forEach((p: any) => {
+            if (p && typeof p === 'object') {
+              addPositiveId(arUsawIds, p.lifter_id ?? p.usaw_lifter_id);
+            }
+          });
+        }
+        if (Array.isArray(ev.alias_edges)) {
+          ev.alias_edges.forEach((edge: any) => {
+            if (!edge || typeof edge !== 'object') return;
+            addPositiveId(arUsawIds, edge.usaw_lifter_id);
+            addPositiveId(arIwfDbIds, edge.iwf_db_lifter_id);
+            addPositiveId(arIwfDbIds, edge.iwf_db_lifter_id_2);
+            addPositiveId(arOwlcmsIds, edge.owlcms_lifter_id);
+            addPositiveId(arOwlcmsIds, edge.owlcms_lifter_id_2);
+          });
+        }
+      });
+
+      const [
+        arUsawLiftersRes,
+        arUsawResultsRes,
+        arIwfLiftersRes,
+        arIwfResultsRes,
+        arOwlcmsLiftersRes,
+        arOwlcmsResultsRes,
+      ] = await Promise.all([
+        arUsawIds.size > 0
+          ? supabaseAdmin
+              .from('usaw_lifters')
+              .select('lifter_id, athlete_name, membership_number, internal_id')
+              .in('lifter_id', Array.from(arUsawIds))
+          : Promise.resolve({ data: [] }),
+        arUsawIds.size > 0
+          ? supabaseAdmin
+              .from('usaw_meet_results')
+              .select('lifter_id, gender, birth_year, wso, club_name, date')
+              .in('lifter_id', Array.from(arUsawIds))
+              .order('date', { ascending: false })
+          : Promise.resolve({ data: [] }),
+        arIwfDbIds.size > 0
+          ? supabaseAdmin
+              .from('iwf_lifters')
+              .select('db_lifter_id, iwf_lifter_id, athlete_name, gender, birth_year, country_code, country_name, iwf_athlete_url')
+              .in('db_lifter_id', Array.from(arIwfDbIds))
+          : Promise.resolve({ data: [] }),
+        arIwfDbIds.size > 0
+          ? supabaseAdmin
+              .from('iwf_meet_results')
+              .select('db_lifter_id')
+              .in('db_lifter_id', Array.from(arIwfDbIds))
+          : Promise.resolve({ data: [] }),
+        arOwlcmsIds.size > 0
+          ? supabaseAdmin
+              .from('owlcms_lifters')
+              .select('lifter_id, athlete_name, gender, birth_year, club_name, membership_number')
+              .in('lifter_id', Array.from(arOwlcmsIds))
+          : Promise.resolve({ data: [] }),
+        arOwlcmsIds.size > 0
+          ? supabaseAdmin
+              .from('owlcms_meet_results')
+              .select('result_id, lifter_id, meet_id, owlcms_meets(meet_name, start_date)')
+              .in('lifter_id', Array.from(arOwlcmsIds))
+              .order('result_id', { ascending: false })
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const usawMetaMap = new Map<
+        number,
+        { count: number; gender: string | null; birthYear: number | null; wso: string | null; clubName: string | null }
+      >();
+      for (const r of arUsawResultsRes.data || []) {
+        const lid = Number(r.lifter_id);
+        if (!lid) continue;
+        const cur = usawMetaMap.get(lid) || {
+          count: 0,
+          gender: null,
+          birthYear: null,
+          wso: null,
+          clubName: null,
+        };
+        cur.count += 1;
+        if (!cur.gender && r.gender) cur.gender = String(r.gender);
+        if (!cur.birthYear && r.birth_year) cur.birthYear = Number(r.birth_year);
+        if (!cur.wso && r.wso) cur.wso = String(r.wso);
+        if (!cur.clubName && r.club_name) cur.clubName = String(r.club_name);
+        usawMetaMap.set(lid, cur);
+      }
+
+      const iwfCountMap = new Map<number, number>();
+      for (const r of arIwfResultsRes.data || []) {
+        const lid = Number(r.db_lifter_id);
+        if (lid) iwfCountMap.set(lid, (iwfCountMap.get(lid) || 0) + 1);
+      }
+
+      const owlcmsCountMap = new Map<number, number>();
+      const owlcmsMeetsByLifter = new Map<number, Map<number, HydratedAliasMeetLink>>();
+      for (const r of arOwlcmsResultsRes.data || []) {
+        const lid = Number(r.lifter_id);
+        if (!lid) continue;
+        owlcmsCountMap.set(lid, (owlcmsCountMap.get(lid) || 0) + 1);
+        const meetId = Number((r as any).meet_id);
+        if (Number.isInteger(meetId) && meetId > 0) {
+          let lifterMeets = owlcmsMeetsByLifter.get(lid);
+          if (!lifterMeets) {
+            lifterMeets = new Map<number, HydratedAliasMeetLink>();
+            owlcmsMeetsByLifter.set(lid, lifterMeets);
+          }
+          if (!lifterMeets.has(meetId)) {
+            const rawMeet = Array.isArray((r as any).owlcms_meets)
+              ? (r as any).owlcms_meets[0]
+              : (r as any).owlcms_meets;
+            lifterMeets.set(meetId, {
+              meetId,
+              meetName: rawMeet?.meet_name ? String(rawMeet.meet_name).trim() : null,
+              date: rawMeet?.start_date ? String(rawMeet.start_date).trim() : null,
+              url: `/meet/owlcms/${encodeURIComponent(String(meetId))}`,
+            });
+          }
+        }
+      }
+
+      const hydratedUsawMap = new Map<number, HydratedAliasNode>();
+      for (const l of arUsawLiftersRes.data || []) {
+        const dbId = Number(l.lifter_id);
+        if (!dbId) continue;
+        const meta = usawMetaMap.get(dbId);
+        const internalId = l.internal_id != null ? String(l.internal_id).trim() : null;
+        hydratedUsawMap.set(dbId, {
+          key: makeAliasNodeKey('usaw', dbId),
+          source: 'usaw',
+          dbId,
+          name: l.athlete_name ? String(l.athlete_name).trim() : null,
+          membershipNumber: l.membership_number ? String(l.membership_number).trim() : null,
+          internalId,
+          sport80Url: internalId
+            ? `https://usaweightlifting.sport80.com/public/rankings/member/${encodeURIComponent(internalId)}`
+            : null,
+          birthYear: meta?.birthYear ?? null,
+          gender: meta?.gender ?? null,
+          clubName: meta?.clubName ?? null,
+          wso: meta?.wso ?? null,
+          meetCount: meta?.count ?? 0,
+          profileUrl: `/athlete/u-${encodeURIComponent(String(dbId))}`,
+        });
+      }
+
+      const hydratedIwfMap = new Map<number, HydratedAliasNode>();
+      for (const l of arIwfLiftersRes.data || []) {
+        const dbId = Number(l.db_lifter_id);
+        if (!dbId) continue;
+        const iwfPublicId = l.iwf_lifter_id != null && !Number.isNaN(Number(l.iwf_lifter_id))
+          ? Number(l.iwf_lifter_id)
+          : null;
+        hydratedIwfMap.set(dbId, {
+          key: makeAliasNodeKey('iwf', dbId),
+          source: 'iwf',
+          dbId,
+          name: l.athlete_name ? String(l.athlete_name).trim() : null,
+          iwfLifterId: iwfPublicId,
+          birthYear: l.birth_year != null && !Number.isNaN(Number(l.birth_year)) ? Number(l.birth_year) : null,
+          gender: l.gender ? String(l.gender) : null,
+          countryCode: l.country_code ? String(l.country_code).trim() : null,
+          countryName: l.country_name ? String(l.country_name).trim() : null,
+          meetCount: iwfCountMap.get(dbId) ?? 0,
+          profileUrl: iwfPublicId ? `/athlete/iwf/${encodeURIComponent(String(iwfPublicId))}` : null,
+          officialBioUrl: l.iwf_athlete_url ? String(l.iwf_athlete_url).trim() : null,
+        });
+      }
+
+      const hydratedOwlcmsMap = new Map<number, HydratedAliasNode>();
+      for (const l of arOwlcmsLiftersRes.data || []) {
+        const dbId = Number(l.lifter_id);
+        if (!dbId) continue;
+        const recentMeets = Array.from(owlcmsMeetsByLifter.get(dbId)?.values() || []).sort((a, b) => {
+          const tA = a.date ? new Date(a.date).getTime() : 0;
+          const tB = b.date ? new Date(b.date).getTime() : 0;
+          if (tA !== tB) return tB - tA;
+          return b.meetId - a.meetId;
+        });
+        hydratedOwlcmsMap.set(dbId, {
+          key: makeAliasNodeKey('owlcms', dbId),
+          source: 'owlcms',
+          dbId,
+          name: l.athlete_name ? String(l.athlete_name).trim() : null,
+          membershipNumber: l.membership_number ? String(l.membership_number).trim() : null,
+          birthYear: l.birth_year != null && !Number.isNaN(Number(l.birth_year)) ? Number(l.birth_year) : null,
+          gender: l.gender ? String(l.gender) : null,
+          clubName: l.club_name ? String(l.club_name).trim() : null,
+          meetCount: owlcmsCountMap.get(dbId) ?? 0,
+          recentMeets,
+          profileUrl: `/athlete/owlcms/${encodeURIComponent(String(dbId))}`,
+        });
+      }
+
+      items = items.map((item: any) => {
+        if (!isAliasReviewCategory(item.category)) return item;
+        const ev = item.evidence || {};
+        const itemUsawIds = new Set<number>();
+        const itemIwfIds = new Set<number>();
+        const itemOwlcmsIds = new Set<number>();
+
+        const addItemTyped = (entityType: unknown, entityId: unknown) => {
+          const t = String(entityType || '').toLowerCase();
+          if (t.includes('usaw')) addPositiveId(itemUsawIds, entityId);
+          else if (t.includes('iwf')) addPositiveId(itemIwfIds, entityId);
+          else if (t.includes('owlcms')) addPositiveId(itemOwlcmsIds, entityId);
+        };
+
+        addItemTyped(item.primary_entity_type, item.primary_entity_id);
+        addItemTyped(item.candidate_entity_type, item.candidate_entity_id);
+        addPositiveId(itemUsawIds, ev.existing_usaw_lifter_id);
+        addPositiveId(itemUsawIds, ev.incoming_usaw_lifter_id);
+        addItemTyped(ev.bridge_entity_type, ev.bridge_entity_id);
+
+        if (Array.isArray(ev.usaw_profiles)) {
+          ev.usaw_profiles.forEach((p: any) => {
+            if (p && typeof p === 'object') addPositiveId(itemUsawIds, p.lifter_id ?? p.usaw_lifter_id);
+          });
+        }
+        if (Array.isArray(ev.alias_edges)) {
+          ev.alias_edges.forEach((edge: any) => {
+            if (!edge || typeof edge !== 'object') return;
+            addPositiveId(itemUsawIds, edge.usaw_lifter_id);
+            addPositiveId(itemIwfIds, edge.iwf_db_lifter_id);
+            addPositiveId(itemIwfIds, edge.iwf_db_lifter_id_2);
+            addPositiveId(itemOwlcmsIds, edge.owlcms_lifter_id);
+            addPositiveId(itemOwlcmsIds, edge.owlcms_lifter_id_2);
+          });
+        }
+
+        const hydratedProfiles: HydratedAliasProfiles = {
+          usaw: {},
+          iwf: {},
+          owlcms: {},
+        };
+        itemUsawIds.forEach((id) => {
+          const node = hydratedUsawMap.get(id);
+          if (node) hydratedProfiles.usaw[String(id)] = node;
+        });
+        itemIwfIds.forEach((id) => {
+          const node = hydratedIwfMap.get(id);
+          if (node) hydratedProfiles.iwf[String(id)] = node;
+        });
+        itemOwlcmsIds.forEach((id) => {
+          const node = hydratedOwlcmsMap.get(id);
+          if (node) hydratedProfiles.owlcms[String(id)] = node;
+        });
+
+        return {
+          ...item,
+          evidence: {
+            ...ev,
+            hydrated_profiles: hydratedProfiles,
+          },
         };
       });
     }

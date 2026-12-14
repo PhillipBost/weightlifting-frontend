@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -11,12 +12,20 @@ import {
   FileText,
   GitFork,
   Loader2,
+  Scissors,
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
 import {
+  analyzeAliasGraph,
+  simulateAliasRemoval,
   type AliasEdgeSnapshot,
+  type AliasGraphAnalysis,
+  type AliasNodeSource,
   type AliasReviewAction,
+  type AnalyzedAliasEdge,
+  type HydratedAliasNode,
+  type HydratedAliasProfiles,
   type ResolveAliasReviewResult,
 } from '@/lib/admin/aliasReview';
 
@@ -94,48 +103,464 @@ function formatEasternDateTime(dateStr?: string | null): string {
   }).format(date);
 }
 
-function getProfileName(profile: Record<string, unknown>): string {
-  return (
-    readText(profile, 'athlete_name') ||
-    readText(profile, 'usaw_athlete_name') ||
-    readText(profile, 'name') ||
-    'USAW Athlete'
-  );
+function formatSourceLabel(source: AliasNodeSource): string {
+  if (source === 'usaw') return 'USAW';
+  if (source === 'iwf') return 'IWF';
+  return 'OWLCMS';
 }
 
-function getProfileHref(profile: Record<string, unknown>): string | null {
-  const lifterId = readEntityId(profile, 'lifter_id', 'usaw_lifter_id');
-  if (lifterId) {
-    return `/athlete/u-${encodeURIComponent(lifterId)}`;
+function sourceBadgeClasses(source: AliasNodeSource): string {
+  if (source === 'usaw') {
+    return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
   }
-  const membershipNumber = readEntityId(
-    profile,
-    'membership_number',
-    'membershipNumber'
-  );
-  return membershipNumber
-    ? `/athlete/${encodeURIComponent(membershipNumber)}`
-    : null;
+  if (source === 'iwf') {
+    return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+  }
+  return 'bg-violet-500/15 text-violet-300 border-violet-500/30';
 }
 
-function endpointLabels(edge: AliasEdgeSnapshot): string[] {
-  return [
-    edge.usaw_lifter_id != null
-      ? `USAW #${edge.usaw_lifter_id}`
-      : null,
-    edge.iwf_db_lifter_id != null
-      ? `IWF database lifter #${edge.iwf_db_lifter_id}`
-      : null,
-    edge.iwf_db_lifter_id_2 != null
-      ? `IWF database lifter #${edge.iwf_db_lifter_id_2}`
-      : null,
-    edge.owlcms_lifter_id != null
-      ? `OWLCMS lifter #${edge.owlcms_lifter_id}`
-      : null,
-    edge.owlcms_lifter_id_2 != null
-      ? `OWLCMS lifter #${edge.owlcms_lifter_id_2}`
-      : null,
-  ].filter((label): label is string => Boolean(label));
+function formatNodeIdentifier(node: HydratedAliasNode): string {
+  if (node.source === 'usaw') {
+    return node.membershipNumber
+      ? `Member #${node.membershipNumber}`
+      : `u-${node.dbId}`;
+  }
+  if (node.source === 'iwf') {
+    return node.iwfLifterId ? `ID #${node.iwfLifterId}` : `db #${node.dbId}`;
+  }
+  return `owlcms/${node.dbId}`;
+}
+
+function formatNodeBadgeLabel(node: HydratedAliasNode): string {
+  return `${formatSourceLabel(node.source)} • ${formatNodeIdentifier(node)}`;
+}
+
+function formatNodeInlineLabel(node: HydratedAliasNode): string {
+  const badge = formatNodeBadgeLabel(node);
+  if (node.name) {
+    return `${node.name} (${badge})`;
+  }
+  return badge;
+}
+
+function getSport80ProfileUrl(node: HydratedAliasNode): string | null {
+  if (node.sport80Url) return safeHttpUrl(node.sport80Url);
+  if (node.source === 'usaw' && node.internalId) {
+    return `https://usaweightlifting.sport80.com/public/rankings/member/${encodeURIComponent(node.internalId)}`;
+  }
+  return null;
+}
+
+function formatShortDate(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return trimmed;
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(parsed);
+}
+
+function formatConflictCategoryLabel(raw?: string | null): string {
+  if (raw === 'shared_membership_number') {
+    return 'Shared Membership Number Alert';
+  }
+  if (raw === 'conflicting_shard_write') {
+    return 'Conflicting Profile Build Alert';
+  }
+  return raw ? raw.replace(/_/g, ' ') : 'Membership & Profile Conflict Alert';
+}
+
+function shortAliasId(aliasId: string): string {
+  return aliasId.length > 12 ? `${aliasId.slice(0, 8)}…` : aliasId;
+}
+
+interface ConnectionMapProps {
+  analysis: AliasGraphAnalysis;
+  selectedAliasIds: string[];
+  isPending: boolean;
+  onToggleAlias: (aliasId: string) => void;
+}
+
+function ProfileConnectionMap({
+  analysis,
+  selectedAliasIds,
+  isPending,
+  onToggleAlias,
+}: ConnectionMapProps) {
+  const [hoveredAliasId, setHoveredAliasId] = useState<string | null>(null);
+  const selectedSet = useMemo(() => new Set(selectedAliasIds), [selectedAliasIds]);
+
+  const layout = useMemo(() => {
+    const activeSources = (['usaw', 'iwf', 'owlcms'] as const).filter(
+      (source) => analysis.nodesBySource[source].length > 0
+    );
+
+    // Align IWF & OWLCMS nodes to the same row as their associated USAW profile
+    // by checking components after removing the sole/first bridge edge (if any).
+    const usawRowIndex = new Map<string, number>();
+    analysis.nodesBySource.usaw.forEach((n, idx) => usawRowIndex.set(n.key, idx));
+
+    const preferredRowByNode = new Map<string, number>();
+    const splitEdgeId =
+      analysis.soleBridgeAliasId || analysis.singleCutAliasIds[0] || null;
+    if (splitEdgeId && analysis.nodesBySource.usaw.length >= 2) {
+      const sim = simulateAliasRemoval(analysis, [splitEdgeId]);
+      sim.groups.forEach((group) => {
+        const anchorUsaw = group.usaw[0];
+        if (!anchorUsaw) return;
+        const rowIdx = usawRowIndex.get(anchorUsaw.key);
+        if (rowIdx === undefined) return;
+        group.nodes.forEach((n) => preferredRowByNode.set(n.key, rowIdx));
+      });
+    }
+
+    const columns: Array<{
+      source: AliasNodeSource;
+      nodes: HydratedAliasNode[];
+    }> = activeSources.map((source) => {
+      const list = [...analysis.nodesBySource[source]];
+      if (source !== 'usaw' && preferredRowByNode.size > 0) {
+        list.sort((a, b) => {
+          const rA = preferredRowByNode.get(a.key) ?? 999;
+          const rB = preferredRowByNode.get(b.key) ?? 999;
+          if (rA !== rB) return rA - rB;
+          return a.dbId - b.dbId;
+        });
+      }
+      return { source, nodes: list };
+    });
+
+    const width = 860;
+    const nodeW = 216;
+    const nodeH = 58;
+    const headerH = 32;
+    const rowGap = 36;
+    const padX = 24;
+    const padBottom = 38;
+    const maxRows = Math.max(1, ...columns.map((c) => c.nodes.length));
+    const height = headerH + maxRows * (nodeH + rowGap) + padBottom;
+
+    const colCenters: number[] =
+      columns.length === 1
+        ? [width / 2]
+        : columns.length === 2
+          ? [padX + nodeW / 2, width - padX - nodeW / 2]
+          : [padX + nodeW / 2, width / 2, width - padX - nodeW / 2];
+
+    const positions = new Map<
+      string,
+      { x: number; y: number; colIdx: number; rowIdx: number; node: HydratedAliasNode }
+    >();
+
+    columns.forEach((col, colIdx) => {
+      const cx = colCenters[colIdx];
+      const totalColHeight =
+        col.nodes.length * nodeH + Math.max(0, col.nodes.length - 1) * rowGap;
+      const availableHeight = maxRows * nodeH + Math.max(0, maxRows - 1) * rowGap;
+      const offsetY = headerH + 14 + (availableHeight - totalColHeight) / 2;
+
+      col.nodes.forEach((node, rowIdx) => {
+        const cy = offsetY + rowIdx * (nodeH + rowGap) + nodeH / 2;
+        positions.set(node.key, { x: cx, y: cy, colIdx, rowIdx, node });
+      });
+    });
+
+    return { width, height, nodeW, nodeH, columns, colCenters, positions };
+  }, [analysis]);
+
+  const edgePaths = useMemo(() => {
+    const { positions, nodeW, nodeH } = layout;
+    return analysis.edges
+      .map((analyzed) => {
+        if (analyzed.nodeKeys.length < 2) return null;
+        const pA = positions.get(analyzed.nodeKeys[0]);
+        const pB = positions.get(analyzed.nodeKeys[1]);
+        if (!pA || !pB) return null;
+
+        // Order left-to-right for clean anchor points
+        const [left, right] = pA.x <= pB.x ? [pA, pB] : [pB, pA];
+        const sameCol = left.colIdx === right.colIdx;
+        const skipsMiddleCol = Math.abs(right.colIdx - left.colIdx) >= 2;
+
+        let x1: number;
+        let y1: number;
+        let x2: number;
+        let y2: number;
+        let cx: number;
+        let cy: number;
+
+        if (sameCol) {
+          x1 = left.x + nodeW / 2;
+          y1 = left.y;
+          x2 = right.x + nodeW / 2;
+          y2 = right.y;
+          cx = x1 + 48;
+          cy = (y1 + y2) / 2;
+        } else if (skipsMiddleCol) {
+          // Arc USAW <-> OWLCMS gently above Row 0 or below lower rows so it doesn't cross through IWF boxes
+          const bowUp = left.rowIdx === 0 && right.rowIdx === 0;
+          const bowDir = bowUp ? -1 : 1;
+          x1 = left.x + nodeW / 2;
+          y1 = left.y + bowDir * (nodeH * 0.28);
+          x2 = right.x - nodeW / 2;
+          y2 = right.y + bowDir * (nodeH * 0.28);
+          cx = (x1 + x2) / 2;
+          cy =
+            Math.abs(y1 - y2) < 10
+              ? y1 + bowDir * 52
+              : (y1 + y2) / 2 + bowDir * 24;
+        } else {
+          x1 = left.x + nodeW / 2;
+          y1 = left.y;
+          x2 = right.x - nodeW / 2;
+          y2 = right.y;
+          cx = (x1 + x2) / 2;
+          cy = (y1 + y2) / 2;
+        }
+
+        const d = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
+        // Midpoint of quadratic Bezier at t = 0.5
+        const midX = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
+        const midY = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+
+        return { analyzed, d, midX, midY };
+      })
+      .filter(
+        (
+          entry
+        ): entry is {
+          analyzed: AnalyzedAliasEdge;
+          d: string;
+          midX: number;
+          midY: number;
+        } => Boolean(entry)
+      );
+  }, [analysis.edges, layout]);
+
+  if (edgePaths.length === 0) return null;
+
+  return (
+    <section className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-2.5">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <h3 className="text-xs font-bold text-app-primary">
+            Profile Connection Map
+          </h3>
+          <p className="text-[10px] text-app-muted mt-0.5">
+            Visual layout of how these profiles are currently linked into one combined athlete page.
+            {isPending ? ' Click any connection line to toggle it for removal.' : ''}
+          </p>
+        </div>
+        <div className="flex items-center gap-3 flex-wrap text-[10px] text-app-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-4 h-0.5 bg-slate-400/70" />
+            100% link
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-amber-300">
+            <span className="inline-block w-4 h-0.5 border-t-2 border-dashed border-amber-400" />
+            Bridge / Mismatch / &lt;100%
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-fuchsia-300">
+            <span className="inline-block w-4 h-0.5 border-t-2 border-dashed border-fuchsia-400" />
+            Selected to sever
+          </span>
+        </div>
+      </div>
+
+      <div className="w-full overflow-x-auto rounded-lg border border-white/5 bg-slate-950/50 p-2">
+        <svg
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          className="w-full min-w-[640px] h-auto select-none"
+          role="img"
+          aria-label="Profile connection map showing linked USAW, IWF, and OWLCMS profiles"
+        >
+          {/* Column headers */}
+          {layout.columns.map((col, idx) => (
+            <text
+              key={`col-header-${col.source}`}
+              x={layout.colCenters[idx]}
+              y={18}
+              textAnchor="middle"
+              className="fill-slate-400 text-[10px] font-bold uppercase tracking-wider"
+            >
+              {formatSourceLabel(col.source)} ({col.nodes.length})
+            </text>
+          ))}
+
+          {/* Connection lines (draw normal links first, highlighted/selected on top) */}
+          {[...edgePaths]
+            .sort((a, b) => {
+              const rank = (e: AnalyzedAliasEdge) =>
+                selectedSet.has(e.aliasId)
+                  ? 3
+                  : e.aliasId === hoveredAliasId
+                    ? 2
+                    : e.isSoleBridge ||
+                        e.separatesUsawProfiles ||
+                        e.hasNameMismatch ||
+                        (e.confidence !== null && e.confidence < 100)
+                      ? 1
+                      : 0;
+              return rank(a.analyzed) - rank(b.analyzed);
+            })
+            .map(({ analyzed, d, midX, midY }) => {
+              const isSelected = selectedSet.has(analyzed.aliasId);
+              const isHovered = analyzed.aliasId === hoveredAliasId;
+              const isSuspect =
+                analyzed.isSoleBridge ||
+                analyzed.separatesUsawProfiles ||
+                analyzed.hasNameMismatch ||
+                (analyzed.confidence !== null && analyzed.confidence < 100);
+
+              const stroke = isSelected
+                ? '#e879f9'
+                : isSuspect
+                  ? '#fbbf24'
+                  : '#64748b';
+              const strokeWidth = isSelected
+                ? 3.2
+                : isHovered
+                  ? 2.8
+                  : isSuspect
+                    ? 2.4
+                    : 1.6;
+              const dashArray = isSelected
+                ? '7 4'
+                : isSuspect
+                  ? '5 3'
+                  : undefined;
+
+              const pillLabel = analyzed.isSoleBridge
+                ? `${analyzed.confidence != null ? `${analyzed.confidence}% ` : ''}Bridge`
+                : analyzed.confidence != null
+                  ? `${analyzed.confidence}%`
+                  : 'Link';
+              const pillW = Math.max(38, pillLabel.length * 6.4 + 12);
+
+              return (
+                <g
+                  key={`svg-edge-${analyzed.aliasId}`}
+                  onClick={() => {
+                    if (isPending) onToggleAlias(analyzed.aliasId);
+                  }}
+                  onMouseEnter={() => setHoveredAliasId(analyzed.aliasId)}
+                  onMouseLeave={() => setHoveredAliasId(null)}
+                  className={isPending ? 'cursor-pointer' : 'cursor-default'}
+                >
+                  {/* Wide invisible hit target for easy clicking */}
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth={14}
+                  />
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={stroke}
+                    strokeWidth={strokeWidth}
+                    strokeDasharray={dashArray}
+                    strokeOpacity={isSelected || isHovered || isSuspect ? 0.95 : 0.55}
+                  />
+                  <rect
+                    x={midX - pillW / 2}
+                    y={midY - 9}
+                    width={pillW}
+                    height={18}
+                    rx={9}
+                    fill={
+                      isSelected
+                        ? '#4a044e'
+                        : isSuspect
+                          ? '#451a03'
+                          : '#0f172a'
+                    }
+                    stroke={stroke}
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={midX}
+                    y={midY + 3.5}
+                    textAnchor="middle"
+                    fill={
+                      isSelected
+                        ? '#f5d0fe'
+                        : isSuspect
+                          ? '#fde68a'
+                          : '#cbd5e1'
+                    }
+                    fontSize={9.5}
+                    fontWeight={700}
+                  >
+                    {pillLabel}
+                  </text>
+                </g>
+              );
+            })}
+
+          {/* Profile node cards */}
+          {Array.from(layout.positions.values()).map(({ x, y, node }) => {
+            const borderColor =
+              node.source === 'usaw'
+                ? '#38bdf8'
+                : node.source === 'iwf'
+                  ? '#34d399'
+                  : '#a78bfa';
+            const displayName = node.name || formatNodeBadgeLabel(node);
+            const truncatedName =
+              displayName.length > 25
+                ? `${displayName.slice(0, 24)}…`
+                : displayName;
+            const subParts: string[] = [formatNodeIdentifier(node)];
+            if (node.birthYear) subParts.push(`b.${node.birthYear}`);
+            if (node.meetCount != null) {
+              subParts.push(
+                `${node.meetCount} ${node.meetCount === 1 ? 'meet' : 'meets'}`
+              );
+            }
+
+            return (
+              <g key={`svg-node-${node.key}`}>
+                <rect
+                  x={x - layout.nodeW / 2}
+                  y={y - layout.nodeH / 2}
+                  width={layout.nodeW}
+                  height={layout.nodeH}
+                  rx={10}
+                  fill="#0f172a"
+                  stroke={borderColor}
+                  strokeOpacity={0.55}
+                  strokeWidth={1.5}
+                />
+                <text
+                  x={x - layout.nodeW / 2 + 12}
+                  y={y - 6}
+                  fill="#f8fafc"
+                  fontSize={11.5}
+                  fontWeight={700}
+                >
+                  {truncatedName}
+                </text>
+                <text
+                  x={x - layout.nodeW / 2 + 12}
+                  y={y + 13}
+                  fill="#94a3b8"
+                  fontSize={9.5}
+                >
+                  {subParts.join(' • ')}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </section>
+  );
 }
 
 export function AliasDecoupleReviewCard({
@@ -147,12 +572,26 @@ export function AliasDecoupleReviewCard({
   const targetSnapshot = isRecord(evidence.target_snapshot)
     ? evidence.target_snapshot
     : {};
-  const profiles = useMemo(
+  const fallbackUsawProfiles = useMemo(
     () =>
       Array.isArray(evidence.usaw_profiles)
         ? evidence.usaw_profiles.filter(isRecord)
         : [],
     [evidence.usaw_profiles]
+  );
+  const fallbackIwfProfiles = useMemo(
+    () =>
+      Array.isArray(evidence.iwf_profiles)
+        ? evidence.iwf_profiles.filter(isRecord)
+        : [],
+    [evidence.iwf_profiles]
+  );
+  const fallbackOwlcmsProfiles = useMemo(
+    () =>
+      Array.isArray(evidence.owlcms_profiles)
+        ? evidence.owlcms_profiles.filter(isRecord)
+        : [],
+    [evidence.owlcms_profiles]
   );
   const aliasEdges = useMemo(
     () =>
@@ -164,20 +603,54 @@ export function AliasDecoupleReviewCard({
         : [],
     [evidence.alias_edges]
   );
+  const hydratedProfiles = useMemo(() => {
+    const raw = evidence.hydrated_profiles;
+    if (!isRecord(raw)) return null;
+    return {
+      usaw: isRecord(raw.usaw)
+        ? (raw.usaw as Record<string, HydratedAliasNode>)
+        : {},
+      iwf: isRecord(raw.iwf)
+        ? (raw.iwf as Record<string, HydratedAliasNode>)
+        : {},
+      owlcms: isRecord(raw.owlcms)
+        ? (raw.owlcms as Record<string, HydratedAliasNode>)
+        : {},
+    } satisfies HydratedAliasProfiles;
+  }, [evidence.hydrated_profiles]);
+
+  const analysis = useMemo(
+    () =>
+      analyzeAliasGraph(
+        aliasEdges,
+        hydratedProfiles,
+        fallbackUsawProfiles,
+        fallbackIwfProfiles,
+        fallbackOwlcmsProfiles
+      ),
+    [
+      aliasEdges,
+      hydratedProfiles,
+      fallbackUsawProfiles,
+      fallbackIwfProfiles,
+      fallbackOwlcmsProfiles,
+    ]
+  );
+
   const candidateAliasId = readEntityId(
     evidence,
     'candidate_alias_id',
     'alias_id'
   );
   const edgeIds = useMemo(
-    () => aliasEdges.map((edge) => String(edge.alias_id)),
-    [aliasEdges]
+    () => analysis.edges.map((edge) => edge.aliasId),
+    [analysis.edges]
   );
-  const [selectedAliasId, setSelectedAliasId] = useState(() => {
+  const [selectedAliasIds, setSelectedAliasIds] = useState<string[]>(() => {
     if (candidateAliasId && edgeIds.includes(candidateAliasId)) {
-      return candidateAliasId;
+      return [candidateAliasId];
     }
-    return edgeIds.length === 1 ? edgeIds[0] : '';
+    return edgeIds.length === 1 ? [edgeIds[0]] : [];
   });
   const [reason, setReason] = useState('');
   const [submittingAction, setSubmittingAction] =
@@ -189,17 +662,34 @@ export function AliasDecoupleReviewCard({
   const [showRawEvidence, setShowRawEvidence] = useState(false);
 
   useEffect(() => {
-    setSelectedAliasId((current) => {
-      if (current && edgeIds.includes(current)) return current;
+    setSelectedAliasIds((current) => {
+      const valid = current.filter((id) => edgeIds.includes(id));
+      if (valid.length > 0) return valid;
       if (candidateAliasId && edgeIds.includes(candidateAliasId)) {
-        return candidateAliasId;
+        return [candidateAliasId];
       }
-      return edgeIds.length === 1 ? edgeIds[0] : '';
+      return edgeIds.length === 1 ? [edgeIds[0]] : [];
     });
   }, [candidateAliasId, edgeIds]);
 
-  const isReportedProfile =
-    item.category === 'alias_decouple_review';
+  const toggleAliasId = (aliasId: string) => {
+    setSelectedAliasIds((current) =>
+      current.includes(aliasId)
+        ? current.filter((id) => id !== aliasId)
+        : [...current, aliasId]
+    );
+  };
+
+  const simulation = useMemo(() => {
+    if (selectedAliasIds.length === 0) return null;
+    return simulateAliasRemoval(analysis, selectedAliasIds);
+  }, [analysis, selectedAliasIds]);
+
+  const isTransitiveCollision = item.category === 'usaw_transitive_collision';
+  const sourceType = readText(evidence, 'source_type');
+  const isConflictAlertPromotion =
+    !isTransitiveCollision && sourceType === 'conflict_alert';
+  const sourceConflictCategory = readText(evidence, 'source_conflict_category');
   const identityUnresolved = Boolean(evidence.identity_unresolved);
   const issueTicketId = readText(evidence, 'issue_ticket_id');
   const issueTicketItemId = readText(evidence, 'issue_ticket_item_id');
@@ -243,12 +733,17 @@ export function AliasDecoupleReviewCard({
     'attempted_match_confidence'
   );
 
+  const selectedAnalyzedEdges = useMemo(
+    () => analysis.edges.filter((e) => selectedAliasIds.includes(e.aliasId)),
+    [analysis.edges, selectedAliasIds]
+  );
+
   const isPending = item.status === 'PENDING' && !resolutionSummary;
   const trimmedReason = reason.trim();
   const canApproveSeparation =
     isPending &&
-    aliasEdges.length > 0 &&
-    Boolean(selectedAliasId) &&
+    analysis.edges.length > 0 &&
+    selectedAliasIds.length > 0 &&
     Boolean(trimmedReason) &&
     submittingAction === null;
   const canVerifyNoChange =
@@ -259,8 +754,8 @@ export function AliasDecoupleReviewCard({
       setErrorMessage('Enter a brief resolution reason before continuing.');
       return;
     }
-    if (action === 'APPROVE_SEPARATION' && !selectedAliasId) {
-      setErrorMessage('Select the alias edge to separate first.');
+    if (action === 'APPROVE_SEPARATION' && selectedAliasIds.length === 0) {
+      setErrorMessage('Select at least one profile link to sever first.');
       return;
     }
 
@@ -273,8 +768,8 @@ export function AliasDecoupleReviewCard({
         body: JSON.stringify({
           reviewId: item.id,
           action,
-          selectedAliasId:
-            action === 'APPROVE_SEPARATION' ? selectedAliasId : null,
+          selectedAliasIds:
+            action === 'APPROVE_SEPARATION' ? selectedAliasIds : [],
           reason: trimmedReason,
         }),
       });
@@ -288,12 +783,25 @@ export function AliasDecoupleReviewCard({
         );
       }
 
+      const removedCount =
+        typeof payload.removed_count === 'number'
+          ? payload.removed_count
+          : selectedAliasIds.length;
+      const singleLabel =
+        selectedAnalyzedEdges.length === 1
+          ? selectedAnalyzedEdges[0].nodes.map(formatNodeInlineLabel).join(' ↔ ')
+          : null;
       const parts: string[] = [
         action === 'APPROVE_SEPARATION'
-          ? `Alias ${selectedAliasId} separated`
-          : 'Verified no change (all aliases preserved)',
+          ? singleLabel
+            ? `Link severed (${singleLabel})`
+            : `${removedCount} profile link${removedCount === 1 ? '' : 's'} severed atomically`
+          : 'Verified no change (all profile links preserved)',
       ];
-      if (typeof payload.shards_enqueued === 'number' && payload.shards_enqueued > 0) {
+      if (
+        typeof payload.shards_enqueued === 'number' &&
+        payload.shards_enqueued > 0
+      ) {
         parts.push(
           `${payload.shards_enqueued} profile rebuild${payload.shards_enqueued === 1 ? '' : 's'} queued`
         );
@@ -323,18 +831,31 @@ export function AliasDecoupleReviewCard({
     }
   };
 
+  const profileSourceSections = (['usaw', 'iwf', 'owlcms'] as const).filter(
+    (source) => analysis.nodesBySource[source].length > 0
+  );
+
   return (
     <article className="card-primary space-y-4 p-5 rounded-2xl border-l-2 border-l-fuchsia-500 shadow-lg hover:shadow-xl dark:shadow-2xl dark:shadow-black/60">
+      {/* Header */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="space-y-1.5 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-bold text-app-primary">
               {item.title}
             </span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30">
-              {isReportedProfile
-                ? 'Reported Combined Profile'
-                : 'Automatic Transitive Collision'}
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                isConflictAlertPromotion
+                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  : 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30'
+              }`}
+            >
+              {isTransitiveCollision
+                ? 'Automatic Transitive Collision'
+                : isConflictAlertPromotion
+                  ? 'Promoted from Conflict Alert'
+                  : 'Reported Combined Profile'}
             </span>
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
@@ -353,7 +874,15 @@ export function AliasDecoupleReviewCard({
           <p className="text-[11px] text-app-muted flex items-center gap-2 flex-wrap">
             <span>Staged {formatEasternDateTime(item.created_at)}</span>
             <span>•</span>
-            <span>{aliasEdges.length} alias edge snapshot(s)</span>
+            <span>
+              {analysis.nodes.length} connected profile
+              {analysis.nodes.length === 1 ? '' : 's'}
+            </span>
+            <span>•</span>
+            <span>
+              {analysis.edges.length} cross-federation link
+              {analysis.edges.length === 1 ? '' : 's'}
+            </span>
             {item.confidence_score !== null && (
               <>
                 <span>•</span>
@@ -386,37 +915,59 @@ export function AliasDecoupleReviewCard({
         </div>
       </div>
 
+      {/* 3-Column Operational Brief */}
       <div className="p-3.5 rounded-xl bg-fuchsia-500/[0.03] border border-fuchsia-500/20">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <section className="p-3 rounded-lg bg-white/[0.03] border border-white/5 space-y-2">
             <h3 className="text-[10px] uppercase font-bold text-sky-400 tracking-wider">
               1. Current Profile State
             </h3>
-            {isReportedProfile ? (
+            {!isTransitiveCollision ? (
               <div className="space-y-2 text-app-secondary leading-relaxed">
                 {identityUnresolved ? (
                   <p className="text-amber-300">
                     The reported identifiers could not be uniquely matched to a
-                    single USAW lifter record at staging, so no alias edges were
-                    snapshotted. Inspect the report manually or mark Verify No
-                    Change.
+                    single USAW lifter record at staging, so no profile links
+                    were snapshotted. Inspect manually or mark Verify No Change.
                   </p>
                 ) : (
                   <p>
-                    The report snapshot contains{' '}
+                    Currently merging{' '}
                     <strong className="text-app-primary">
-                      {profiles.length}
-                    </strong>{' '}
-                    USAW profile record
-                    {profiles.length === 1 ? '' : 's'} connected through the
-                    aliases shown below.
+                      {analysis.nodesBySource.usaw.length} USAW
+                    </strong>
+                    {analysis.nodesBySource.iwf.length > 0 ? (
+                      <>
+                        ,{' '}
+                        <strong className="text-app-primary">
+                          {analysis.nodesBySource.iwf.length} IWF
+                        </strong>
+                      </>
+                    ) : null}
+                    {analysis.nodesBySource.owlcms.length > 0 ? (
+                      <>
+                        , and{' '}
+                        <strong className="text-app-primary">
+                          {analysis.nodesBySource.owlcms.length} OWLCMS
+                        </strong>
+                      </>
+                    ) : null}{' '}
+                    profile record{analysis.nodes.length === 1 ? '' : 's'} via{' '}
+                    {analysis.edges.length} link
+                    {analysis.edges.length === 1 ? '' : 's'}.
+                  </p>
+                )}
+                {analysis.soleBridgeAliasId && (
+                  <p className="text-emerald-300">
+                    A single bridge link connects the conflicting USAW profiles.
+                    Severing it cleanly separates them into independent athletes.
                   </p>
                 )}
                 {targetLifterId || targetMembershipNumber || targetInternalId ? (
                   <p>
                     Reported profile evidence: lifter #{targetLifterId || 'unknown'},
-                    membership #{targetMembershipNumber || 'unassigned'}, and
-                    Sport80 profile #{targetInternalId || 'unknown'}.
+                    membership #{targetMembershipNumber || 'unassigned'}, Sport80
+                    profile #{targetInternalId || 'unknown'}.
                   </p>
                 ) : null}
               </div>
@@ -430,7 +981,7 @@ export function AliasDecoupleReviewCard({
                   </strong>{' '}
                   already connects through{' '}
                   <strong className="text-app-primary">
-                    {bridgeEntityType || 'a bridge entity'}
+                    {bridgeEntityType || 'a bridge profile'}
                     {bridgeEntityId ? ` #${bridgeEntityId}` : ''}
                   </strong>
                   .
@@ -452,13 +1003,32 @@ export function AliasDecoupleReviewCard({
             <h3 className="text-[10px] uppercase font-bold text-amber-400 tracking-wider">
               2. Why This Was Flagged
             </h3>
-            {isReportedProfile ? (
+            {isConflictAlertPromotion ? (
               <div className="space-y-2 text-app-secondary leading-relaxed">
                 <p>
-                  {issueTicketId ? `Issue ticket ${issueTicketId}` : 'A user report'}
-                  {issueTicketItemId ? `, item ${issueTicketItemId},` : ''} reports
-                  that the selected official profile does not belong to this
-                  combined athlete.
+                  Promoted by an administrator from a{' '}
+                  <strong className="text-app-primary">
+                    {formatConflictCategoryLabel(sourceConflictCategory)}
+                  </strong>{' '}
+                  to inspect and untangle cross-federation profile links.
+                </p>
+                {itemNotes && (
+                  <p className="text-app-primary border-l-2 border-amber-500/40 pl-2">
+                    &ldquo;{itemNotes}&rdquo;
+                  </p>
+                )}
+              </div>
+            ) : !isTransitiveCollision ? (
+              <div className="space-y-2 text-app-secondary leading-relaxed">
+                <p>
+                  {issueTicketNumber
+                    ? `Issue ticket ${issueTicketNumber}`
+                    : issueTicketId
+                      ? `Issue ticket ${issueTicketId}`
+                      : 'A user report'}
+                  {issueTicketItemId ? ` (item ${issueTicketItemId})` : ''} flagged
+                  that an official profile attached to this combined athlete page
+                  belongs to a different person.
                 </p>
                 {itemNotes && (
                   <p className="text-app-primary border-l-2 border-amber-500/40 pl-2">
@@ -521,123 +1091,330 @@ export function AliasDecoupleReviewCard({
                 <strong className="text-app-primary">
                   Approve Alias Separation
                 </strong>{' '}
-                removes only the selected alias edge, blocks future automatic
-                re-linking for that pair, queues affected athlete profiles for
-                rebuilding, and resolves this review and any linked issue
-                ticket together.
+                severs all selected link(s) in one atomic transaction, prevents
+                automatic re-linking for each severed pair, queues affected
+                athlete profiles for rebuilding, and closes this review (and any
+                linked issue ticket).
               </p>
               <p>
                 <strong className="text-app-primary">Verify No Change</strong>{' '}
-                keeps all existing aliases intact and closes this review (and
-                any linked issue ticket) without separating the profiles.
+                keeps all existing profile links intact and closes this review
+                without separating the athletes.
               </p>
             </div>
           </section>
         </div>
       </div>
 
-      {profiles.length > 0 && (
+      {/* All Connected Profiles Across Federations */}
+      {profileSourceSections.length > 0 && (
         <section className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h3 className="text-xs font-bold text-app-primary">
-              USAW Profiles Captured at Staging
-            </h3>
-            <span className="text-[10px] text-app-muted">
-              Snapshot captured when staged
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {profiles.map((profile, index) => {
-              const href = getProfileHref(profile);
-              const lifterId = readEntityId(
-                profile,
-                'lifter_id',
-                'usaw_lifter_id'
-              );
-              const membershipNumber = readEntityId(
-                profile,
-                'membership_number',
-                'membershipNumber'
-              );
-              const internalId = readEntityId(profile, 'internal_id');
-              return (
-                <div
-                  key={`${lifterId || internalId || index}`}
-                  className="p-3 rounded-lg border border-app-primary bg-white/[0.02] space-y-1.5"
+            <div>
+              <h3 className="text-xs font-bold text-app-primary">
+                Connected Profiles Across Federations
+              </h3>
+              <p className="text-[10px] text-app-muted mt-0.5">
+                Live athlete records across USAW, IWF, and OWLCMS currently tied together in this link graph.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px]">
+              {profileSourceSections.map((source) => (
+                <span
+                  key={`count-${source}`}
+                  className={`px-2 py-0.5 rounded font-semibold border ${sourceBadgeClasses(source)}`}
                 >
-                  <div className="font-semibold text-app-primary text-xs">
-                    {getProfileName(profile)}
-                  </div>
-                  <dl className="text-[10px] grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-                    <dt className="text-app-muted">Lifter</dt>
-                    <dd className="text-app-secondary">
-                      #{lifterId || 'unknown'}
-                    </dd>
-                    <dt className="text-app-muted">Membership</dt>
-                    <dd className="text-app-secondary">
-                      {membershipNumber || 'Unassigned'}
-                    </dd>
-                    <dt className="text-app-muted">Sport80 ID</dt>
-                    <dd className="text-app-secondary">
-                      {internalId || 'Unavailable'}
-                    </dd>
-                  </dl>
-                  {href && (
-                    <Link
-                      href={href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-400 hover:text-indigo-300"
-                    >
-                      <span>Open OWLanalytics profile</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
-                  )}
+                  {analysis.nodesBySource[source].length} {formatSourceLabel(source)}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div
+            className={`grid grid-cols-1 gap-3 ${
+              profileSourceSections.length >= 3
+                ? 'lg:grid-cols-3'
+                : profileSourceSections.length === 2
+                  ? 'md:grid-cols-2'
+                  : ''
+            }`}
+          >
+            {profileSourceSections.map((source) => (
+              <div key={`group-${source}`} className="space-y-2">
+                <div className="text-[10px] uppercase font-bold tracking-wider text-app-muted">
+                  {formatSourceLabel(source)} Profiles
                 </div>
-              );
-            })}
+                <div className="space-y-2">
+                  {analysis.nodesBySource[source].map((node) => {
+                    const sport80Url = getSport80ProfileUrl(node);
+                    const officialBioUrl = safeHttpUrl(node.officialBioUrl);
+                    const recentMeets = node.recentMeets || [];
+                    return (
+                    <div
+                      key={node.key}
+                      className="p-3 rounded-lg border border-app-primary bg-white/[0.02] space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-app-primary text-xs truncate">
+                          {node.name || formatNodeBadgeLabel(node)}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border shrink-0 ${sourceBadgeClasses(node.source)}`}
+                        >
+                          {formatNodeBadgeLabel(node)}
+                        </span>
+                      </div>
+
+                      <dl className="text-[10px] grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5">
+                        {node.birthYear && (
+                          <>
+                            <dt className="text-app-muted">Birth Year</dt>
+                            <dd className="text-app-secondary">
+                              {node.birthYear}
+                              {node.gender ? ` • ${node.gender}` : ''}
+                            </dd>
+                          </>
+                        )}
+                        {!node.birthYear && node.gender && (
+                          <>
+                            <dt className="text-app-muted">Gender</dt>
+                            <dd className="text-app-secondary">{node.gender}</dd>
+                          </>
+                        )}
+                        {node.source === 'usaw' && (
+                          <>
+                            <dt className="text-app-muted">Membership</dt>
+                            <dd className="text-app-secondary">
+                              {node.membershipNumber || 'Unassigned'}
+                            </dd>
+                            <dt className="text-app-muted">Sport80</dt>
+                            <dd className="text-app-secondary">
+                              {node.internalId && sport80Url ? (
+                                <a
+                                  href={sport80Url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-semibold text-sky-400 hover:text-sky-300"
+                                >
+                                  <span>#{node.internalId}</span>
+                                  <ExternalLink className="w-2.5 h-2.5" />
+                                </a>
+                              ) : (
+                                node.internalId || 'Unavailable'
+                              )}
+                            </dd>
+                          </>
+                        )}
+                        {node.source === 'iwf' && (
+                          <>
+                            {node.iwfLifterId && (
+                              <>
+                                <dt className="text-app-muted">IWF Registry ID</dt>
+                                <dd className="text-app-secondary">
+                                  #{node.iwfLifterId}
+                                </dd>
+                              </>
+                            )}
+                            {(node.countryName || node.countryCode) && (
+                              <>
+                                <dt className="text-app-muted">Country</dt>
+                                <dd className="text-app-secondary">
+                                  {node.countryName
+                                    ? node.countryCode
+                                      ? `${node.countryName} (${node.countryCode})`
+                                      : node.countryName
+                                    : node.countryCode}
+                                </dd>
+                              </>
+                            )}
+                          </>
+                        )}
+                        {node.source === 'owlcms' && node.membershipNumber && (
+                          <>
+                            <dt className="text-app-muted">Membership</dt>
+                            <dd className="text-app-secondary">
+                              {node.membershipNumber}
+                            </dd>
+                          </>
+                        )}
+                        {node.clubName && (
+                          <>
+                            <dt className="text-app-muted">Club</dt>
+                            <dd className="text-app-secondary truncate">
+                              {node.clubName}
+                            </dd>
+                          </>
+                        )}
+                        {node.meetCount != null && (
+                          <>
+                            <dt className="text-app-muted">Results</dt>
+                            <dd className="text-app-secondary">
+                              {node.meetCount} meet{node.meetCount === 1 ? '' : 's'}
+                            </dd>
+                          </>
+                        )}
+                      </dl>
+
+                      {node.source === 'owlcms' && recentMeets.length > 0 && (
+                        <div className="pt-1 border-t border-white/5 space-y-1">
+                          <div className="text-[9px] uppercase font-bold tracking-wider text-app-muted">
+                            OWLCMS Meets
+                          </div>
+                          <ul className="space-y-0.5">
+                            {recentMeets.slice(0, 3).map((meet) => {
+                              const dateLabel = formatShortDate(meet.date);
+                              return (
+                                <li key={`${node.key}-meet-${meet.meetId}`}>
+                                  <Link
+                                    href={meet.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[10px] font-medium text-violet-300 hover:text-violet-200 max-w-full"
+                                  >
+                                    <span className="truncate">
+                                      {meet.meetName || `OWLCMS Meet #${meet.meetId}`}
+                                      {dateLabel ? ` (${dateLabel})` : ''}
+                                    </span>
+                                    <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                                  </Link>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                          {recentMeets.length > 3 && (
+                            <p className="text-[9px] text-app-muted">
+                              +{recentMeets.length - 3} more OWLCMS meet
+                              {recentMeets.length - 3 === 1 ? '' : 's'}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-3 flex-wrap pt-0.5">
+                        {node.profileUrl && (
+                          <Link
+                            href={node.profileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-400 hover:text-indigo-300"
+                          >
+                            <span>OWLanalytics: {node.profileUrl}</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </Link>
+                        )}
+                        {sport80Url && (
+                          <a
+                            href={sport80Url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-400 hover:text-sky-300"
+                          >
+                            <span>Official Sport80 Profile</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                        {officialBioUrl && (
+                          <a
+                            href={officialBioUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-400 hover:text-emerald-300"
+                          >
+                            <span>Official IWF Bio</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       )}
 
+      {/* Visual Connection Map */}
+      {analysis.edges.length > 0 && analysis.nodes.length >= 2 && (
+        <ProfileConnectionMap
+          analysis={analysis}
+          selectedAliasIds={selectedAliasIds}
+          isPending={isPending}
+          onToggleAlias={toggleAliasId}
+        />
+      )}
+
+      {/* Prioritized Plain-English Link Selector */}
       <section className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 className="text-xs font-bold text-app-primary">
-              Select the Alias Edge to Separate
+              Cross-Federation Profile Links
             </h3>
             <p className="text-[10px] text-app-muted mt-0.5">
-              Choose the specific link that should be removed. The server
-              revalidates that this alias is still active before decoupling.
+              Each link merges two federation or competition-system profiles onto
+              the same combined athlete page. Check one or more incorrect links
+              to sever them together (ordered with bridge and mismatched links
+              first).
             </p>
           </div>
-          <span className="px-2 py-0.5 rounded text-[10px] font-semibold border border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-300">
-            {aliasEdges.length} edge{aliasEdges.length === 1 ? '' : 's'}
-          </span>
+          <div className="flex items-center gap-2">
+            {isPending && selectedAliasIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedAliasIds([])}
+                className="px-2 py-0.5 rounded text-[10px] font-semibold border border-app-primary bg-app-secondary text-app-secondary hover:bg-app-hover transition cursor-pointer"
+              >
+                Clear selection ({selectedAliasIds.length})
+              </button>
+            )}
+            <span className="px-2 py-0.5 rounded text-[10px] font-semibold border border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-300">
+              {analysis.edges.length} link{analysis.edges.length === 1 ? '' : 's'}
+            </span>
+          </div>
         </div>
 
-        {aliasEdges.length === 0 ? (
+        {analysis.requiresMultipleCuts && (
+          <div className="p-3 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-200 text-xs flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+            <div className="space-y-0.5">
+              <p className="font-semibold">
+                Multiple links currently bridge these USAW profiles.
+              </p>
+              <p className="text-[11px] text-amber-200/90">
+                Check 2 or more links below until the After-Separation Preview
+                confirms a clean split, then approve once to sever them
+                atomically.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {analysis.edges.length === 0 ? (
           <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold">No actionable alias edges staged.</p>
+              <p className="font-semibold">No actionable profile links staged.</p>
               <p className="text-[11px] mt-0.5">
                 {identityUnresolved
                   ? 'The reported profile could not be uniquely matched to a USAW lifter. You can still finalize this review with Verify No Change after investigating.'
                   : candidateAliasId
-                    ? `Evidence references alias ${candidateAliasId}, but its edge details were not snapshotted.`
-                    : 'No active cross-federation alias edges were found for this profile when staged.'}
+                    ? `Evidence references link ${candidateAliasId}, but its details were not snapshotted.`
+                    : 'No active cross-federation profile links were found when staged.'}
               </p>
             </div>
           </div>
         ) : (
           <div className="space-y-2">
-            {aliasEdges.map((edge) => {
-              const aliasId = String(edge.alias_id);
-              const selected = selectedAliasId === aliasId;
+            {analysis.edges.map((analyzed) => {
+              const { aliasId, edge, nodes, confidence } = analyzed;
+              const selected = selectedAliasIds.includes(aliasId);
               const evaluations = Array.isArray(edge.matching_evaluations)
                 ? edge.matching_evaluations
                 : [];
+              const isLowConfidence = confidence !== null && confidence < 100;
+
               return (
                 <label
                   key={aliasId}
@@ -645,31 +1422,78 @@ export function AliasDecoupleReviewCard({
                     isPending ? 'cursor-pointer' : 'cursor-default opacity-80'
                   } ${
                     selected
-                      ? 'border-fuchsia-500/60 bg-fuchsia-500/10'
-                      : 'border-app-primary bg-white/[0.02] hover:bg-white/[0.04]'
+                      ? 'border-fuchsia-500/70 bg-fuchsia-500/10'
+                      : analyzed.isSoleBridge || analyzed.hasNameMismatch
+                        ? 'border-amber-500/40 bg-amber-500/[0.05] hover:bg-amber-500/[0.08]'
+                        : 'border-app-primary bg-white/[0.02] hover:bg-white/[0.04]'
                   }`}
                 >
                   <input
-                    type="radio"
+                    type="checkbox"
                     name={`alias-edge-${item.id}`}
                     value={aliasId}
                     checked={selected}
                     disabled={!isPending}
-                    onChange={() => setSelectedAliasId(aliasId)}
-                    className="mt-0.5 accent-fuchsia-500"
+                    onChange={() => toggleAliasId(aliasId)}
+                    className="mt-1 accent-fuchsia-500 rounded"
                   />
                   <div className="min-w-0 flex-1 space-y-1.5">
+                    {/* Human-readable endpoint pair */}
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-app-primary break-all">
-                        Alias #{aliasId}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {nodes.map((node, index) => (
+                          <React.Fragment key={`${aliasId}-${node.key}`}>
+                            {index > 0 && (
+                              <ArrowLeftRight className="w-3.5 h-3.5 text-app-muted shrink-0" />
+                            )}
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-xs">
+                              <span
+                                className={`px-1 py-0.2 rounded text-[9px] font-bold border ${sourceBadgeClasses(node.source)}`}
+                              >
+                                {formatSourceLabel(node.source)}
+                              </span>
+                              <span className="font-semibold text-app-primary">
+                                {node.name || formatNodeIdentifier(node)}
+                              </span>
+                              {node.name && (
+                                <span className="text-[10px] text-app-muted">
+                                  {formatNodeIdentifier(node)}
+                                </span>
+                              )}
+                            </span>
+                          </React.Fragment>
+                        ))}
+                      </div>
+
+                      {/* Diagnostic badges */}
                       <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
-                        {edge.match_confidence !== null &&
-                          edge.match_confidence !== undefined && (
-                            <span className="px-1.5 py-0.5 rounded border border-app-primary bg-app-secondary text-app-secondary">
-                              Confidence {edge.match_confidence}%
+                        {analyzed.isSoleBridge && (
+                          <span className="px-1.5 py-0.5 rounded font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">
+                            Sole Bridge Link
+                          </span>
+                        )}
+                        {!analyzed.isSoleBridge &&
+                          analyzed.fullySeparatesAllUsaw && (
+                            <span className="px-1.5 py-0.5 rounded font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">
+                              Separates USAW Profiles
                             </span>
                           )}
+                        {analyzed.hasNameMismatch && (
+                          <span className="px-1.5 py-0.5 rounded font-semibold border border-rose-500/40 bg-rose-500/15 text-rose-300">
+                            Name Mismatch
+                          </span>
+                        )}
+                        {confidence !== null && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded font-semibold border ${
+                              isLowConfidence
+                                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                                : 'border-app-primary bg-app-secondary text-app-secondary'
+                            }`}
+                          >
+                            Confidence {confidence}%
+                          </span>
+                        )}
                         <span
                           className={`px-1.5 py-0.5 rounded border ${
                             edge.manual_override
@@ -679,32 +1503,37 @@ export function AliasDecoupleReviewCard({
                         >
                           {edge.manual_override
                             ? 'Manual override'
-                            : 'Automatic alias'}
+                            : 'Automatic link'}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded border border-app-primary bg-app-secondary text-app-muted">
-                          {evaluations.length} matching evaluation
-                          {evaluations.length === 1 ? '' : 's'}
-                        </span>
+                        {evaluations.length > 0 && (
+                          <span className="px-1.5 py-0.5 rounded border border-app-primary bg-app-secondary text-app-muted">
+                            {evaluations.length} matching evaluation
+                            {evaluations.length === 1 ? '' : 's'}
+                          </span>
+                        )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {endpointLabels(edge).map((label, index) => (
-                        <React.Fragment key={`${aliasId}-${label}`}>
-                          {index > 0 && (
-                            <GitFork className="w-3 h-3 text-app-muted rotate-90" />
-                          )}
-                          <code className="px-2 py-0.5 rounded bg-white/[0.04] text-[10px] text-app-secondary">
-                            {label}
-                          </code>
-                        </React.Fragment>
-                      ))}
-                    </div>
-                    <p className="text-[10px] text-app-muted">
-                      Created {formatEasternDateTime(edge.created_at)}
-                      {edge.updated_at
-                        ? ` • Updated ${formatEasternDateTime(edge.updated_at)}`
-                        : ''}
+
+                    {/* Subtle metadata footer */}
+                    <p
+                      className="text-[10px] text-app-muted flex items-center gap-2 flex-wrap"
+                      title={`Full link ID: ${aliasId}`}
+                    >
+                      <span>Created {formatEasternDateTime(edge.created_at)}</span>
+                      {edge.updated_at && edge.updated_at !== edge.created_at && (
+                        <>
+                          <span>•</span>
+                          <span>
+                            Updated {formatEasternDateTime(edge.updated_at)}
+                          </span>
+                        </>
+                      )}
+                      <span>•</span>
+                      <span className="font-mono opacity-75">
+                        ID {shortAliasId(aliasId)}
+                      </span>
                     </p>
+
                     {evaluations.length > 0 && (
                       <div className="mt-1.5 space-y-1">
                         {evaluations.map((evaluation, index) => {
@@ -773,6 +1602,92 @@ export function AliasDecoupleReviewCard({
         )}
       </section>
 
+      {/* Live After-Separation Preview */}
+      {isPending && simulation && selectedAnalyzedEdges.length > 0 && (
+        <section
+          className={`p-3.5 rounded-xl border space-y-2.5 ${
+            simulation.isCleanSeparation
+              ? 'border-emerald-500/35 bg-emerald-500/[0.06]'
+              : 'border-amber-500/35 bg-amber-500/[0.06]'
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            {simulation.isCleanSeparation ? (
+              <Scissors className="w-4 h-4 shrink-0 mt-0.5 text-emerald-300" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+            )}
+            <div className="space-y-0.5">
+              <h3
+                className={`text-xs font-bold ${
+                  simulation.isCleanSeparation
+                    ? 'text-emerald-200'
+                    : 'text-amber-200'
+                }`}
+              >
+                {simulation.isCleanSeparation
+                  ? `Preview After Separation: Splits cleanly into ${simulation.groups.length} separate athlete profile${simulation.groups.length === 1 ? '' : 's'}`
+                  : `Warning: Severing ${selectedAnalyzedEdges.length === 1 ? 'only this link' : `these ${selectedAnalyzedEdges.length} links`} will NOT separate the conflicting USAW profiles`}
+              </h3>
+              <p className="text-[11px] text-app-secondary">
+                {simulation.isCleanSeparation
+                  ? selectedAnalyzedEdges.length === 1
+                    ? `Removing ${selectedAnalyzedEdges[0].nodes.map(formatNodeInlineLabel).join(' ↔ ')} produces the independent athlete pages below.`
+                    : `Removing all ${selectedAnalyzedEdges.length} selected links atomically produces the independent athlete pages below.`
+                  : `Even after removing the selected link${selectedAnalyzedEdges.length === 1 ? '' : 's'}, ${simulation.conflictingGroups[0]?.usaw.map((u) => u.name || `USAW #${u.dbId}`).join(' and ')} remain connected through another link. Check additional bridge links above until the split is clean.`}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {simulation.groups.map((group, idx) => {
+              const primaryLabel =
+                group.usaw.length === 1
+                  ? group.usaw[0].name || `USAW #${group.usaw[0].dbId}`
+                  : group.usaw.length > 1
+                    ? `Still Merged (${group.usaw.map((u) => u.name || `USAW #${u.dbId}`).join(' + ')})`
+                    : group.nodes[0]?.name || `Standalone Profile ${idx + 1}`;
+              return (
+                <div
+                  key={group.id}
+                  className={`p-2.5 rounded-lg border text-[11px] space-y-1.5 ${
+                    group.hasUsawConflict
+                      ? 'border-amber-500/40 bg-amber-500/10'
+                      : 'border-white/10 bg-slate-950/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-app-primary">
+                      Athlete {idx + 1}: {primaryLabel}
+                    </span>
+                    {group.hasUsawConflict ? (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-500/40">
+                        Still Conflicting
+                      </span>
+                    ) : (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        Clean
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {group.nodes.map((node) => (
+                      <span
+                        key={`${group.id}-${node.key}`}
+                        className={`px-1.5 py-0.5 rounded text-[10px] border ${sourceBadgeClasses(node.source)}`}
+                      >
+                        {formatNodeInlineLabel(node)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Resolution Action Bar */}
       {resolutionSummary ? (
         <section className="p-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-200 text-xs flex items-start gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
@@ -793,7 +1708,7 @@ export function AliasDecoupleReviewCard({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               disabled={submittingAction !== null}
-              placeholder="Explain why this alias is being separated or verified as correct..."
+              placeholder="Explain why this profile link is being severed or verified as correct..."
               className="w-full px-3 py-2 rounded-lg text-xs bg-app-secondary border border-app-primary text-app-primary placeholder:text-app-muted focus:outline-none focus:ring-1 focus:ring-fuchsia-500"
             />
           </div>
@@ -807,9 +1722,11 @@ export function AliasDecoupleReviewCard({
 
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <p className="text-[11px] text-app-muted">
-              {selectedAliasId
-                ? `Selected alias edge: ${selectedAliasId}`
-                : 'Select an alias edge above to enable separation, or enter a reason to verify no change.'}
+              {selectedAnalyzedEdges.length === 1
+                ? `Selected to sever: ${selectedAnalyzedEdges[0].nodes.map(formatNodeInlineLabel).join(' ↔ ')}`
+                : selectedAnalyzedEdges.length > 1
+                  ? `${selectedAnalyzedEdges.length} profile links selected to sever atomically.`
+                  : 'Check one or more profile links above (or click lines in the map) to enable separation, or enter a reason to verify no change.'}
             </p>
             <div className="flex items-center gap-2">
               <button
@@ -836,13 +1753,18 @@ export function AliasDecoupleReviewCard({
                 ) : (
                   <GitFork className="w-3.5 h-3.5" />
                 )}
-                <span>Approve Alias Separation</span>
+                <span>
+                  {selectedAliasIds.length > 1
+                    ? `Sever ${selectedAliasIds.length} Selected Links`
+                    : 'Approve Alias Separation'}
+                </span>
               </button>
             </div>
           </div>
         </section>
       ) : null}
 
+      {/* Raw Evidence Drawer */}
       <section className="rounded-xl border border-app-primary overflow-hidden">
         <button
           type="button"
