@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { supabaseIWF } from '../../../lib/supabaseIWF';
 import {
@@ -58,8 +58,73 @@ interface FilterState {
     endDate?: string;
 }
 
+const ARCHIVE_STORAGE_KEY = 'owlanalytics_archive_state_v1';
+
+const DEFAULT_FILTERS: FilterState = {
+    searchTerm: '',
+    selectedSources: [],
+    selectedYears: [],
+    selectedWSO: [],
+    selectedStates: [],
+    selectedCountries: [],
+    selectedLevels: [],
+    startDate: '',
+    endDate: ''
+};
+
+const DEFAULT_VISIBLE_COLUMNS = {
+    date: true,
+    name: true,
+    location: true,
+    federation: true,
+    state: true,
+    wso: true,
+    level: true,
+    athleteCount: true,
+    link: false
+};
+
+const ARCHIVE_URL_KEYS = [
+    'q',
+    'sources',
+    'years',
+    'wso',
+    'states',
+    'countries',
+    'levels',
+    'start',
+    'end',
+    'sort',
+    'dir',
+    'page',
+    'limit',
+    'filters'
+] as const;
+
+const VALID_SORT_KEYS = new Set<keyof Meet>([
+    'date',
+    'name',
+    'location',
+    'federation',
+    'state',
+    'wso',
+    'level',
+    'athleteCount'
+]);
+
+const VALID_PAGE_SIZES = new Set([25, 50, 100, 200]);
+
+function parseCsvList(raw: string | null): string[] {
+    if (!raw) return [];
+    return raw
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+}
+
 export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Meet[] }) {
     const supabase = createClient();
+    const hasHydratedRef = useRef(false);
 
     // State
     const [loading, setLoading] = useState(false);
@@ -72,17 +137,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
     const [countryOptions, setCountryOptions] = useState<string[]>([]);
 
     // Filters
-    const [filters, setFilters] = useState<FilterState>({
-        searchTerm: '',
-        selectedSources: [],
-        selectedYears: [],
-        selectedWSO: [],
-        selectedStates: [],
-        selectedCountries: [],
-        selectedLevels: [],
-        startDate: '',
-        endDate: ''
-    });
+    const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
 
     const [showFilters, setShowFilters] = useState(false);
     const [showYearDropdown, setShowYearDropdown] = useState(false);
@@ -96,17 +151,159 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
 
     // Column Visibility State
     const [showColumnVisibility, setShowColumnVisibility] = useState(false);
-    const [visibleColumns, setVisibleColumns] = useState({
-        date: true,
-        name: true,
-        location: true,
-        federation: true,
-        state: true,
-        wso: true,
-        level: true,
-        athleteCount: true,
-        link: false
-    });
+    const [visibleColumns, setVisibleColumns] = useState(DEFAULT_VISIBLE_COLUMNS);
+
+    // Hydrate persisted state from URL query params (priority) or localStorage fallback
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        let savedState: any = null;
+        try {
+            const raw = window.localStorage.getItem(ARCHIVE_STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    savedState = parsed;
+                }
+            }
+        } catch {
+            // Ignore storage read errors (e.g. private browsing)
+        }
+
+        // Always restore column visibility preferences from localStorage if present
+        if (savedState?.visibleColumns && typeof savedState.visibleColumns === 'object') {
+            setVisibleColumns({
+                ...DEFAULT_VISIBLE_COLUMNS,
+                ...savedState.visibleColumns
+            });
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        const hasArchiveUrlParams = ARCHIVE_URL_KEYS.some(key => params.has(key));
+
+        if (hasArchiveUrlParams) {
+            const parsedYears = parseCsvList(params.get('years'))
+                .map(y => Number(y))
+                .filter(y => Number.isInteger(y) && y > 1900 && y < 2200);
+
+            setFilters({
+                searchTerm: params.get('q') || '',
+                selectedSources: parseCsvList(params.get('sources')),
+                selectedYears: parsedYears,
+                selectedWSO: parseCsvList(params.get('wso')),
+                selectedStates: parseCsvList(params.get('states')),
+                selectedCountries: parseCsvList(params.get('countries')),
+                selectedLevels: parseCsvList(params.get('levels')),
+                startDate: params.get('start') || '',
+                endDate: params.get('end') || ''
+            });
+
+            if (params.get('filters') === '1') {
+                setShowFilters(true);
+            }
+
+            const sortKey = params.get('sort') as keyof Meet | null;
+            const sortDir = params.get('dir');
+            if (sortKey && VALID_SORT_KEYS.has(sortKey)) {
+                setSortConfig({
+                    key: sortKey,
+                    direction: sortDir === 'asc' ? 'asc' : 'desc'
+                });
+            } else if (sortDir === 'asc' || sortDir === 'desc') {
+                setSortConfig({ key: 'date', direction: sortDir });
+            }
+
+            const parsedPage = Number(params.get('page'));
+            if (Number.isInteger(parsedPage) && parsedPage >= 1) {
+                setCurrentPage(parsedPage);
+            }
+
+            const parsedLimit = Number(params.get('limit'));
+            if (VALID_PAGE_SIZES.has(parsedLimit)) {
+                setItemsPerPage(parsedLimit);
+            }
+        } else if (savedState) {
+            if (savedState.filters && typeof savedState.filters === 'object') {
+                setFilters({
+                    ...DEFAULT_FILTERS,
+                    ...savedState.filters,
+                    selectedSources: Array.isArray(savedState.filters.selectedSources) ? savedState.filters.selectedSources : [],
+                    selectedYears: Array.isArray(savedState.filters.selectedYears) ? savedState.filters.selectedYears : [],
+                    selectedWSO: Array.isArray(savedState.filters.selectedWSO) ? savedState.filters.selectedWSO : [],
+                    selectedStates: Array.isArray(savedState.filters.selectedStates) ? savedState.filters.selectedStates : [],
+                    selectedCountries: Array.isArray(savedState.filters.selectedCountries) ? savedState.filters.selectedCountries : [],
+                    selectedLevels: Array.isArray(savedState.filters.selectedLevels) ? savedState.filters.selectedLevels : []
+                });
+            }
+            if (typeof savedState.showFilters === 'boolean') {
+                setShowFilters(savedState.showFilters);
+            }
+            if (
+                savedState.sortConfig &&
+                typeof savedState.sortConfig === 'object' &&
+                VALID_SORT_KEYS.has(savedState.sortConfig.key)
+            ) {
+                setSortConfig({
+                    key: savedState.sortConfig.key,
+                    direction: savedState.sortConfig.direction === 'asc' ? 'asc' : 'desc'
+                });
+            }
+            if (Number.isInteger(savedState.currentPage) && savedState.currentPage >= 1) {
+                setCurrentPage(savedState.currentPage);
+            }
+            if (VALID_PAGE_SIZES.has(savedState.itemsPerPage)) {
+                setItemsPerPage(savedState.itemsPerPage);
+            }
+        }
+
+        hasHydratedRef.current = true;
+    }, []);
+
+    // Persist state to localStorage and sync non-default values to URL query params
+    useEffect(() => {
+        if (!hasHydratedRef.current || typeof window === 'undefined') return;
+
+        try {
+            window.localStorage.setItem(
+                ARCHIVE_STORAGE_KEY,
+                JSON.stringify({
+                    filters,
+                    showFilters,
+                    sortConfig,
+                    currentPage,
+                    itemsPerPage,
+                    visibleColumns
+                })
+            );
+        } catch {
+            // Ignore storage write errors
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        ARCHIVE_URL_KEYS.forEach(key => params.delete(key));
+
+        if (filters.searchTerm.trim()) params.set('q', filters.searchTerm.trim());
+        if (filters.selectedSources.length > 0) params.set('sources', filters.selectedSources.join(','));
+        if (filters.selectedYears.length > 0) params.set('years', filters.selectedYears.join(','));
+        if (filters.selectedWSO.length > 0) params.set('wso', filters.selectedWSO.join(','));
+        if (filters.selectedStates.length > 0) params.set('states', filters.selectedStates.join(','));
+        if (filters.selectedCountries.length > 0) params.set('countries', filters.selectedCountries.join(','));
+        if (filters.selectedLevels.length > 0) params.set('levels', filters.selectedLevels.join(','));
+        if (filters.startDate) params.set('start', filters.startDate);
+        if (filters.endDate) params.set('end', filters.endDate);
+        if (sortConfig.key !== 'date') params.set('sort', String(sortConfig.key));
+        if (sortConfig.direction !== 'desc') params.set('dir', sortConfig.direction);
+        if (currentPage > 1) params.set('page', String(currentPage));
+        if (itemsPerPage !== 50) params.set('limit', String(itemsPerPage));
+        if (showFilters) params.set('filters', '1');
+
+        const queryString = params.toString();
+        const nextUrl = `${window.location.pathname}${queryString ? `?${queryString}` : ''}${window.location.hash}`;
+        const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+        if (nextUrl !== currentUrl) {
+            window.history.replaceState(null, '', nextUrl);
+        }
+    }, [filters, showFilters, sortConfig, currentPage, itemsPerPage, visibleColumns]);
 
     // Extract filter options when meets data changes
     useEffect(() => {
@@ -157,15 +354,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
     };
 
     const clearFilters = () => {
-        setFilters({
-            searchTerm: '',
-            selectedSources: [],
-            selectedYears: [],
-            selectedWSO: [],
-            selectedStates: [],
-            selectedCountries: [],
-            selectedLevels: []
-        });
+        setFilters(DEFAULT_FILTERS);
         setCurrentPage(1);
     };
 
