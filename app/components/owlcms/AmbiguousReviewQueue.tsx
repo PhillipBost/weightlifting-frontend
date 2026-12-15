@@ -362,7 +362,7 @@ export function AmbiguousReviewQueue({
                 </div>
 
                 {/* Side-by-Side Comparison Grid */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] items-stretch gap-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)_300px] items-stretch gap-3 text-xs">
                   {/* Left: Source Athlete */}
                   <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col justify-between space-y-3">
                     <div className="space-y-2">
@@ -379,28 +379,28 @@ export function AmbiguousReviewQueue({
                         {sAth?.name || 'Unknown Athlete'}
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5">
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
                           <span className="text-[10px] text-app-muted block">Division</span>
-                          <span className="font-semibold text-app-primary">
+                          <span className="font-semibold text-app-primary block break-words">
                             {formatDivisionFromGender(sAth?.gender)}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5">
+                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
                           <span className="text-[10px] text-app-muted block">Birth Year</span>
-                          <span className="font-semibold text-app-primary">
+                          <span className="font-semibold text-app-primary block break-words">
                             {sAth?.birthYear || '—'}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5">
+                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
                           <span className="text-[10px] text-app-muted block">Country / Club</span>
-                          <span className="font-semibold text-app-primary">
+                          <span className="font-semibold text-app-primary block break-words">
                             {sAth?.country || sAth?.clubName || '—'}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5">
+                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
                           <span className="text-[10px] text-app-muted block">Career Best Total</span>
-                          <span className="font-semibold text-emerald-400">
+                          <span className="font-semibold text-emerald-400 block break-words">
                             {sAth?.bestTotal ? `${sAth.bestTotal} kg` : '—'}
                           </span>
                         </div>
@@ -438,7 +438,7 @@ export function AmbiguousReviewQueue({
                   </div>
 
                   {/* Middle: Evidence Chips */}
-                  <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col items-center justify-center gap-2 min-w-[180px]">
+                  <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col items-center justify-center gap-2 min-w-0 w-full">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-app-muted">
                       Scoring Breakdown
                     </span>
@@ -448,7 +448,7 @@ export function AmbiguousReviewQueue({
                         return (
                           <span
                             key={idx}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border text-center w-full ${
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border text-center w-full break-words whitespace-normal leading-snug ${
                               isNegative
                                 ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                                 : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
@@ -480,28 +480,28 @@ export function AmbiguousReviewQueue({
                         {cAth?.name || 'Unknown Candidate'}
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5">
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
                           <span className="text-[10px] text-app-muted block">Division</span>
-                          <span className="font-semibold text-app-primary">
+                          <span className="font-semibold text-app-primary block break-words">
                             {formatDivisionFromGender(cAth?.gender)}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5">
+                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
                           <span className="text-[10px] text-app-muted block">Birth Year</span>
-                          <span className="font-semibold text-app-primary">
+                          <span className="font-semibold text-app-primary block break-words">
                             {cAth?.birthYear || '—'}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5">
+                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
                           <span className="text-[10px] text-app-muted block">Country / Club</span>
-                          <span className="font-semibold text-app-primary">
+                          <span className="font-semibold text-app-primary block break-words">
                             {cAth?.country || cAth?.clubName || '—'}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5">
+                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
                           <span className="text-[10px] text-app-muted block">Career Best Total</span>
-                          <span className="font-semibold text-emerald-400">
+                          <span className="font-semibold text-emerald-400 block break-words">
                             {cAth?.bestTotal ? `${cAth.bestTotal} kg` : '—'}
                           </span>
                         </div>
