@@ -3303,3 +3303,72 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: err.message || 'Server error' }, { status: 500 });
   }
 }
+
+export async function PATCH(request: Request) {
+  try {
+    const serverSupabase = await createServerClient();
+    const { data: { user }, error: userError } = await serverSupabase.auth.getUser();
+    if (userError || !user) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .single();
+
+    if (profile?.role !== 'admin') {
+      return NextResponse.json({ success: false, error: 'Admin access required' }, { status: 403 });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const { reviewId, notes } = body || {};
+
+    if (!reviewId || typeof reviewId !== 'string') {
+      return NextResponse.json({ success: false, error: 'Invalid parameters: reviewId required' }, { status: 400 });
+    }
+
+    const { data: existingRow, error: fetchError } = await supabaseAdmin
+      .from('admin_review_queue')
+      .select('id, evidence')
+      .eq('id', reviewId)
+      .single();
+
+    if (fetchError || !existingRow) {
+      return NextResponse.json({ success: false, error: fetchError?.message || 'Review item not found' }, { status: 404 });
+    }
+
+    const trimmedNotes = typeof notes === 'string' ? notes.trim() : '';
+    const nextEvidence: Record<string, any> = {
+      ...(existingRow.evidence && typeof existingRow.evidence === 'object' ? existingRow.evidence : {}),
+    };
+    if (trimmedNotes) {
+      nextEvidence.admin_notes = trimmedNotes;
+    } else {
+      delete nextEvidence.admin_notes;
+    }
+
+    const { error: updateError } = await supabaseAdmin
+      .from('admin_review_queue')
+      .update({
+        evidence: nextEvidence,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', reviewId);
+
+    if (updateError) {
+      return NextResponse.json({ success: false, error: updateError.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      reviewId,
+      admin_notes: trimmedNotes || null,
+      message: trimmedNotes ? 'Reviewer note saved.' : 'Reviewer note cleared.',
+    });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err.message || 'Server error' }, { status: 500 });
+  }
+}

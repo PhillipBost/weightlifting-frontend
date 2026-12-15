@@ -195,9 +195,47 @@ export function AthleteReviewQueue({
   // Staged in-line assignments for unassigned meets: itemId -> { [meetId]: personIdx (or empty string) }
   const [meetAssignments, setMeetAssignments] = useState<Record<string, Record<string | number, string | number>>>({});
 
-  // Notes Modal state
-  const [noteModalItem, setNoteModalItem] = useState<{ id: string; title: string; resolution: 'APPROVED' | 'REJECTED' } | null>(null);
+  // Notes Modal state (strictly non-destructive: saves evidence.admin_notes without resolving status)
+  const [noteModalItem, setNoteModalItem] = useState<{ id: string; title: string } | null>(null);
   const [modalNotesText, setModalNotesText] = useState<string>('');
+  const [isSavingNote, setIsSavingNote] = useState<boolean>(false);
+  const [noteModalError, setNoteModalError] = useState<string | null>(null);
+
+  const handleSaveNotes = async (reviewId: string, notesText: string) => {
+    if (isSavingNote) return;
+    setIsSavingNote(true);
+    setNoteModalError(null);
+    try {
+      const res = await fetch('/api/admin/review-queue', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reviewId, notes: notesText }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Failed to save note (HTTP ${res.status})`);
+      }
+
+      const savedNote: string | null = data.admin_notes ?? null;
+      setItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== reviewId) return it;
+          const nextEv = { ...(it.evidence || {}) };
+          if (savedNote) {
+            nextEv.admin_notes = savedNote;
+          } else {
+            delete nextEv.admin_notes;
+          }
+          return { ...it, evidence: nextEv };
+        })
+      );
+      setNoteModalItem(null);
+    } catch (err: any) {
+      setNoteModalError(err?.message || 'Failed to save reviewer note.');
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
 
   // Former Name Public Profile Display Overrides: itemId -> boolean
   const [formerNameDisplayMap, setFormerNameDisplayMap] = useState<Record<string, boolean>>({});
@@ -2678,11 +2716,12 @@ export function AthleteReviewQueue({
                     {/* Add Notes Button */}
                     <button
                       onClick={() => {
-                        setNoteModalItem({ id: item.id, title: item.title, resolution: 'APPROVED' });
+                        setNoteModalError(null);
+                        setNoteModalItem({ id: item.id, title: item.title });
                         setModalNotesText(ev.admin_notes || '');
                       }}
                       className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary transition"
-                      title="Add Reviewer Notes"
+                      title="Add or Edit Reviewer Notes (does not approve or reject)"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
                     </button>
@@ -5843,26 +5882,36 @@ export function AthleteReviewQueue({
             <p className="text-xs text-app-secondary">
               Attach administrative rationale or context to <strong>{noteModalItem.title}</strong>:
             </p>
+            <p className="text-[11px] text-app-muted">
+              Saving a note only attaches context to this card — it will not approve or reject the item.
+            </p>
 
             <textarea
               value={modalNotesText}
               onChange={(e) => setModalNotesText(e.target.value)}
+              disabled={isSavingNote}
               placeholder="e.g. Verified via official Sport80 rankings and birth year correlation..."
-              className="w-full h-24 p-2.5 rounded-xl bg-app-secondary border border-app-primary text-xs text-app-primary placeholder-app-muted focus:outline-none focus:border-indigo-500"
+              className="w-full h-24 p-2.5 rounded-xl bg-app-secondary border border-app-primary text-xs text-app-primary placeholder-app-muted focus:outline-none focus:border-indigo-500 disabled:opacity-50"
             />
+
+            {noteModalError && (
+              <p className="text-xs text-rose-400">{noteModalError}</p>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 onClick={() => setNoteModalItem(null)}
-                className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-xs text-app-secondary hover:text-app-primary transition"
+                disabled={isSavingNote}
+                className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-xs text-app-secondary hover:text-app-primary transition disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
-                onClick={() => handleResolve(noteModalItem.id, noteModalItem.resolution, modalNotesText)}
-                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition shadow"
+                onClick={() => handleSaveNotes(noteModalItem.id, modalNotesText)}
+                disabled={isSavingNote}
+                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition shadow disabled:opacity-50"
               >
-                Save & Confirm
+                {isSavingNote ? 'Saving...' : 'Save Note'}
               </button>
             </div>
           </div>
