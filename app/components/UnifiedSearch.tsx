@@ -349,33 +349,54 @@ export function UnifiedSearch({ placeholder, variant = 'hero' }: UnifiedSearchPr
                     const formattedCountries = Array.from(new Set(rawCountryCodes.map((code: string) => formatDefinedTeam(code)))).filter(Boolean);
                     const countryDisplay = formattedCountries.join(' • ');
 
-                    const rawClubs: string[] = Array.isArray(r.all_clubs) && r.all_clubs.length > 0
-                        ? r.all_clubs
-                        : (r.club_name ? [r.club_name] : []);
-                    const distinctClubs = rawClubs.filter((club: string) => {
-                        const upper = club.toUpperCase();
-                        const isCountryMatch = rawCountryCodes.some((code: string) => code.toUpperCase() === upper);
-                        const isCanonicalCountry = Boolean(CANONICAL_COUNTRY_NAMES[upper]);
-                        return !isCountryMatch && !isCanonicalCountry;
-                    });
-                    const clubDisplay = distinctClubs.join(' • ');
-                    const location = [clubDisplay, countryDisplay].filter(Boolean).join(' • ');
+                    const rawClubCandidate = typeof r.recent_club === 'string' && r.recent_club.trim()
+                        ? r.recent_club.trim()
+                        : (Array.isArray(r.all_clubs) && r.all_clubs.length > 0
+                            ? r.all_clubs[r.all_clubs.length - 1]
+                            : (r.club_name || ''));
+                    const upperClub = String(rawClubCandidate || '').toUpperCase();
+                    const isClubActuallyCountry =
+                        !rawClubCandidate ||
+                        rawCountryCodes.some((code: string) => code.toUpperCase() === upperClub) ||
+                        Boolean(CANONICAL_COUNTRY_NAMES[upperClub]);
+                    const clubDisplay = isClubActuallyCountry ? '' : `Club: ${rawClubCandidate}`;
+                    const membershipDisplay = r.membership_number
+                        ? `${r.membership_federation_code ? `${r.membership_federation_code} ` : ''}#${r.membership_number}`
+                        : '';
 
-                    const nameLower = (r.athlete_name || '').toLowerCase();
+                    const candidateNames: string[] = [
+                        r.athlete_name || '',
+                        ...(Array.isArray(r.alternate_names) ? r.alternate_names : [])
+                    ].filter(Boolean);
                     const queryLower = cleanedQuery.toLowerCase();
                     const queryTokens = queryLower.split(/\s+/).filter(Boolean);
-                    const allTokensMatch = queryTokens.length > 0 && queryTokens.every((tok: string) => nameLower.includes(tok));
 
                     let athleteScore = 25;
-                    if (nameLower === queryLower) athleteScore = 95;
-                    else if (nameLower.startsWith(queryLower)) athleteScore = 85;
-                    else if (allTokensMatch) athleteScore = 75;
-                    else if (nameLower.includes(queryLower)) athleteScore = 55;
+                    for (const candidateName of candidateNames) {
+                        const nameLower = candidateName.toLowerCase();
+                        const allTokensMatch = queryTokens.length > 0 && queryTokens.every((tok: string) => nameLower.includes(tok));
+                        let candidateScore = 25;
+                        if (nameLower === queryLower) candidateScore = 95;
+                        else if (nameLower.startsWith(queryLower)) candidateScore = 85;
+                        else if (allTokensMatch) candidateScore = 75;
+                        else if (nameLower.includes(queryLower)) candidateScore = 55;
+                        if (candidateScore > athleteScore) athleteScore = candidateScore;
+                    }
+
+                    const altNames: string[] = Array.isArray(r.alternate_names) ? r.alternate_names : [];
+                    const altLabel = altNames.length > 0 ? `Also competed as ${altNames.join(', ')}` : '';
+                    const subParts = [
+                        displayGender && displayGender !== 'N/A' ? displayGender : '',
+                        clubDisplay,
+                        countryDisplay,
+                        membershipDisplay,
+                        altLabel,
+                    ].filter(Boolean);
 
                     combinedAthletes.push({
                         id: `owlcms-${r.lifter_id}`,
                         label: r.athlete_name,
-                        subLabel: `${displayGender || ''}${displayGender && location ? ' • ' : ''}${location || 'N/A'} • #owlcms-${r.lifter_id}`,
+                        subLabel: subParts.join(' • ') || 'N/A',
                         category: 'Athletes',
                         icon: <User className="h-4 w-4" />,
                         data: { ...r, id: r.lifter_id, source: 'OWLCMS', type: 'athlete' },

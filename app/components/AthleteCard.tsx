@@ -64,8 +64,9 @@ interface CompetitionResult {
 interface AthleteCardProps {
   athleteName: string;
   birthYear?: number | null;
+  gender?: string | null;
   results: CompetitionResult[];
-  dataSource?: 'usaw' | 'iwf';
+  dataSource?: 'usaw' | 'iwf' | 'owlcms';
   population_percentiles?: Record<string, any>;
   historical_stats?: Record<string, any>;
 }
@@ -593,7 +594,7 @@ const getOrdinal = (n: number): string => {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
 
-export function AthleteCard({ athleteName, birthYear, results, dataSource, population_percentiles, historical_stats }: AthleteCardProps) {
+export function AthleteCard({ athleteName, birthYear, gender, results, dataSource, population_percentiles, historical_stats }: AthleteCardProps) {
   const [viewMode, setViewMode] = React.useState<'career' | 'recent'>('recent');
   const [selectedYear, setSelectedYear] = React.useState<string>('All-Time');
   const [perspective, setPerspective] = React.useState<string>('age_group');
@@ -626,7 +627,7 @@ export function AthleteCard({ athleteName, birthYear, results, dataSource, popul
   // Get demographic info from most recent result for population comparison
   const recentResult = results.length > 0 ? results[0] : null;
   const demographicFilter = recentResult ? {
-    gender: recentResult.gender as 'M' | 'F' | undefined,
+    gender: (recentResult.gender || gender) as 'M' | 'F' | undefined,
     ageCategory: recentResult.age_category || undefined,
     competitionLevel: recentResult.meets?.Level,
     dataSource
@@ -654,7 +655,7 @@ export function AthleteCard({ athleteName, birthYear, results, dataSource, popul
 
     const getAvailableDemographicKeys = (data: any, age: number | null) => {
       if (!data) return [];
-      const athleteGender = (results[0]?.gender || '').toString().toUpperCase().startsWith('F') ? 'F' : 'M';
+      const athleteGender = (results[0]?.gender || gender || '').toString().toUpperCase().startsWith('F') ? 'F' : 'M';
       
       const keys = Object.keys(data).filter(k => {
         const item = data[k];
@@ -722,7 +723,7 @@ export function AthleteCard({ athleteName, birthYear, results, dataSource, popul
       historicalYearData,
       contextData
     };
-  }, [results, selectedYear, dataSource, historical_stats, perspective, population_percentiles]);
+  }, [results, gender, selectedYear, dataSource, historical_stats, perspective, population_percentiles]);
 
   // Sync perspective state with resolved demographic context
   React.useEffect(() => {

@@ -254,7 +254,10 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
         : forceIwfMode 
           ? (athleteData.iwf_athlete_name || athleteData.iwf_name || athleteData.athlete_name) 
           : (athleteData.usaw_athlete_name || athleteData.usaw_name || athleteData.athlete_name),
-      membership_number: athleteData.linked_usaw_id || athleteData.membership_number,
+      membership_number: isOwlcmsMode
+        ? (athleteData.linked_usaw_id || null)
+        : (athleteData.linked_usaw_id || athleteData.membership_number),
+      memberships: Array.isArray(athleteData.memberships) ? athleteData.memberships : [],
       lifter_id: athleteData.lifter_id ?? null,
       linked_usaw_id: athleteData.linked_usaw_id,
       linked_iwf_id: athleteData.linked_iwf_id,
@@ -613,8 +616,9 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
                   <AthleteCard 
                     athleteName={athlete.athlete_name} 
                     birthYear={athlete.birthYear}
+                    gender={athlete.gender}
                     results={results} 
-                    dataSource={forceIwfMode ? 'iwf' : 'usaw'} 
+                    dataSource={pageDataSource} 
                     population_percentiles={athlete.population_percentiles}
                     historical_stats={athlete.historical_stats}
                   />
@@ -623,8 +627,9 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
                 <AthleteCard 
                   athleteName={athlete.athlete_name} 
                   birthYear={athlete.birthYear}
+                  gender={athlete.gender}
                   results={results} 
-                  dataSource={forceIwfMode ? 'iwf' : 'usaw'} 
+                  dataSource={pageDataSource} 
                   population_percentiles={athlete.population_percentiles}
                   historical_stats={athlete.historical_stats}
                 />

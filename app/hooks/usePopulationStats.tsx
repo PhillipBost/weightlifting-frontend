@@ -33,7 +33,7 @@ interface DemographicFilter {
   gender?: 'M' | 'F';
   competitionLevel?: string;
   weightClassRange?: string;
-  dataSource?: 'usaw' | 'iwf';
+  dataSource?: 'usaw' | 'iwf' | 'owlcms';
 }
 
 function normalizeAgeCategory(raw: string | null | undefined): string | null {
@@ -58,7 +58,7 @@ export function usePopulationStats(
   filter?: DemographicFilter, 
   precomputed?: any, 
   mode: 'career' | 'recent' = 'career',
-  federation: 'usaw' | 'iwf' = 'usaw',
+  federation: 'usaw' | 'iwf' | 'owlcms' = 'usaw',
   perspective: string = 'age_group'
 ) {
   const [stats, setStats] = useState<PopulationStats | null>(null);
@@ -167,6 +167,7 @@ export function usePopulationStats(
               .map((part: string) => {
                 if (part === 'usaw') return 'USAW';
                 if (part === 'iwf') return 'IWF';
+                if (part === 'owlcms') return 'OWLCMS';
                 if (part === 'M') return 'Male';
                 if (part === 'F') return 'Female';
                 return part;

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { User, MapPin, Dumbbell, ExternalLink, Globe, History } from 'lucide-react';
+import { User, Dumbbell, ExternalLink, Globe, History } from 'lucide-react';
 import { CANONICAL_COUNTRY_NAMES } from '@/types/federation';
 import { FlaggableTarget } from '@/app/components/reporting/FlaggableTarget';
 
@@ -26,6 +26,38 @@ interface HistoricalNameEntry {
   last_seen?: string | null;
   meet_count?: number | null;
   updated_year?: number | string | null;
+}
+
+interface FederationMembership {
+  federation_id?: string | null;
+  federation_name?: string | null;
+  federation_code?: string | null;
+  membership_number?: string | number | null;
+  status?: string | null;
+}
+
+function formatFederationMembership(m: FederationMembership): string | null {
+  const num =
+    m?.membership_number !== null && m?.membership_number !== undefined
+      ? String(m.membership_number).trim()
+      : '';
+  if (!num) return null;
+  const name = m?.federation_name?.trim() || '';
+  const code = m?.federation_code?.trim() || '';
+  if (name && code && !name.toUpperCase().includes(`(${code.toUpperCase()})`)) {
+    return `${name} (${code}) Membership #${num}`;
+  }
+  if (name) return `${name} Membership #${num}`;
+  if (code) return `${code} Membership #${num}`;
+  return `Membership #${num}`;
+}
+
+function isValidDisplayValue(val?: string | number | null): boolean {
+  if (val === null || val === undefined) return false;
+  const trimmed = String(val).trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  return lower !== '-' && lower !== '—' && lower !== 'n/a' && lower !== 'none' && lower !== 'null';
 }
 
 function normalizeNameKey(name?: string | null): string {
@@ -217,7 +249,7 @@ export function AthleteHeader({
     }
   }
 
-  const { sameFederationFormerNames, crossFederationNameGroups } = React.useMemo(() => {
+  const { sameFederationFormerNames, crossFederationNameGroups, hasToggleGatedAliases } = React.useMemo(() => {
     const rawEntries: HistoricalNameEntry[] =
       Array.isArray(athlete?.historical_names) && athlete.historical_names.length > 0
         ? athlete.historical_names
@@ -242,6 +274,7 @@ export function AthleteHeader({
       return true;
     };
 
+    let hasGated = false;
     const former: HistoricalNameEntry[] = [];
     const crossBySource = new Map<string, HistoricalNameEntry[]>();
     const seenKeys = new Set<string>();
@@ -256,6 +289,9 @@ export function AthleteHeader({
         typeof entry.source === 'string' && entry.source.trim()
           ? entry.source.trim().toLowerCase()
           : activeSource;
+      if (src !== activeSource && (src === 'usaw' || src === 'iwf' || src === 'owlcms')) {
+        hasGated = true;
+      }
       if (!isSourceVisible(src)) continue;
 
       const dedupeKey = `${src}:${nameKey}`;
@@ -286,7 +322,7 @@ export function AthleteHeader({
     const sourcePrefixes: Record<string, string> = {
       iwf: 'Competed in IWF as',
       usaw: 'Competed in USAW as',
-      owlcms: 'Listed in owlcms results as',
+      owlcms: 'Also competed as',
     };
     const crossGroups = Array.from(crossBySource.entries())
       .map(([src, entries]) => ({
@@ -304,6 +340,7 @@ export function AthleteHeader({
     return {
       sameFederationFormerNames: former,
       crossFederationNameGroups: crossGroups,
+      hasToggleGatedAliases: hasGated,
     };
   }, [
     athlete?.historical_names,
@@ -318,6 +355,10 @@ export function AthleteHeader({
   ]);
 
   if (!athlete) return null;
+
+  const owlcmsMembershipLabels = (Array.isArray(athlete.memberships) ? athlete.memberships : [])
+    .map(formatFederationMembership)
+    .filter((label: string | null): label is string => Boolean(label));
 
   const renderLegacyUsawLink = (
     internalId: string | number,
@@ -366,80 +407,275 @@ export function AthleteHeader({
     );
   };
 
+  const hasUsawInternalLink =
+    (forceIwfMode || forceOwlcmsMode) && Boolean(athlete.linked_usaw_id || athlete.membership_number);
+  const hasIwfInternalLink = !forceIwfMode && Boolean(athlete.linked_iwf_id);
+  const legacyIwfProfileLinks =
+    !forceIwfMode && !forceOwlcmsMode && !athlete.linked_iwf_id
+      ? iwfProfiles.filter((p) => {
+          const cleanCurrentId = currentIwfId?.replace('iwf-', '');
+          const cleanProfileId = String(p.id).replace('iwf-', '');
+          return !cleanCurrentId || cleanProfileId !== cleanCurrentId;
+        })
+      : [];
+  const hasFallbackIwfInternalLink =
+    !forceIwfMode &&
+    !forceOwlcmsMode &&
+    !athlete.linked_iwf_id &&
+    iwfProfiles.length === 0 &&
+    iwfResults.length > 0 &&
+    Boolean(iwfResults[0].iwf_lifter_id);
+  const hasOwlcmsInternalLink = !forceOwlcmsMode && Boolean(linkedOwlcmsId);
+  const hasInternalLinks =
+    hasUsawInternalLink ||
+    hasIwfInternalLink ||
+    legacyIwfProfileLinks.length > 0 ||
+    hasFallbackIwfInternalLink ||
+    hasOwlcmsInternalLink;
+
+  const hasUsawToggle =
+    (forceIwfMode || forceOwlcmsMode) &&
+    Boolean(
+      athlete.linked_usaw_id ||
+        athlete.membership_number ||
+        (athlete.usaw_results && athlete.usaw_results.length > 0)
+    ) &&
+    Boolean(setShowUsawResults);
+  const hasIwfToggle =
+    !forceIwfMode &&
+    Boolean(
+      athlete.linked_iwf_id ||
+        (athlete.iwf_results && athlete.iwf_results.length > 0) ||
+        iwfResults.length > 0
+    ) &&
+    Boolean(setShowIwfResults);
+  const hasOwlcmsToggle =
+    !forceOwlcmsMode &&
+    Boolean(owlcmsResults && owlcmsResults.length > 0) &&
+    Boolean(setShowOwlcmsResults);
+  const hasAnyToggle = hasUsawToggle || hasIwfToggle || hasOwlcmsToggle;
+
+  const hasExternalLinks =
+    validExternalLinks.length > 0 ||
+    Boolean(athlete.internal_id) ||
+    Boolean(athlete.internal_id_2) ||
+    Boolean(athlete.linked_iwf_id) ||
+    (!athlete.linked_iwf_id && iwfProfiles.some((p) => Boolean(p.url)));
+
+  const showAliasSlot =
+    sameFederationFormerNames.length > 0 ||
+    crossFederationNameGroups.length > 0 ||
+    hasToggleGatedAliases;
+
+  const demographicItems: Array<{ label: string; value: string; fullWidth?: boolean }> = [];
+  if (forceOwlcmsMode) {
+    owlcmsMembershipLabels.forEach((label: string) => {
+      const idx = label.lastIndexOf(' Membership #');
+      if (idx !== -1) {
+        demographicItems.push({
+          label: label.slice(0, idx),
+          value: `#${label.slice(idx + ' Membership #'.length)}`,
+          fullWidth: label.length > 34,
+        });
+      } else {
+        demographicItems.push({ label: 'Membership', value: label, fullWidth: label.length > 24 });
+      }
+    });
+  } else if (forceIwfMode) {
+    const cleanIwfId = currentIwfId?.replace('iwf-', '');
+    if (isValidDisplayValue(cleanIwfId)) {
+      demographicItems.push({ label: 'IWF Athlete ID', value: String(cleanIwfId) });
+    }
+  } else if (isValidDisplayValue(athlete.membership_number)) {
+    demographicItems.push({ label: 'USAW Membership', value: `#${athlete.membership_number}` });
+  }
+
+  if (athlete.gender) {
+    demographicItems.push({
+      label: 'Gender',
+      value: athlete.gender === 'M' ? 'Male' : athlete.gender === 'F' ? 'Female' : String(athlete.gender),
+    });
+  }
+  if (birthYear) {
+    demographicItems.push({ label: 'Birth Year', value: String(birthYear) });
+  }
+  if (currentCompetitionAge !== null) {
+    demographicItems.push({ label: 'Comp. Age', value: String(currentCompetitionAge) });
+  }
+
+  if (forceOwlcmsMode) {
+    if (isValidDisplayValue(athlete.club_name)) {
+      demographicItems.push({ label: 'Club', value: String(athlete.club_name).trim() });
+    }
+    if (representedCountries.length > 0) {
+      demographicItems.push({
+        label: representedCountries.length > 1 ? 'Countries' : 'Country',
+        value: representedCountries.join(' • '),
+        fullWidth: representedCountries.join(' • ').length > 26,
+      });
+    }
+  } else if (forceIwfMode) {
+    if (isValidDisplayValue(athlete.nation)) {
+      demographicItems.push({ label: 'Country', value: String(athlete.nation).trim() });
+    } else if (isValidDisplayValue(athlete.nation_code)) {
+      demographicItems.push({ label: 'Country Code', value: String(athlete.nation_code).trim() });
+    }
+  } else {
+    if (isValidDisplayValue(recentInfo.wso)) {
+      demographicItems.push({ label: 'WSO', value: String(recentInfo.wso).trim() });
+    }
+    if (isValidDisplayValue(recentInfo.club)) {
+      demographicItems.push({ label: 'Barbell Club', value: String(recentInfo.club).trim() });
+    }
+  }
+
+  demographicItems.push({ label: 'Participations', value: String(results.length) });
+
   return (
     <div className="card-primary mb-8">
-      <div className="flex flex-col md:flex-row md:items-start w-full">
-        {/* Athlete Info */}
-        <div className="flex items-start space-x-6 flex-1">
-          <div className="bg-app-tertiary rounded-full p-4 flex-shrink-0">
-            <User className="h-12 w-12 text-app-secondary" />
+      <div className="flex flex-col lg:flex-row lg:items-start gap-6 lg:gap-8 w-full">
+        {/* Left Group: Column 1 (Identity & Toggles) + Column 2 (Demographics) kept proximate */}
+        <div className="flex flex-col md:flex-row md:items-start gap-6 md:gap-8 min-w-0">
+          {/* Column 1: Athlete Identity, Alias Slot & Dataset Toggles */}
+          <div className="flex items-start space-x-4 shrink-0 md:w-[380px]">
+            <div className="bg-app-tertiary rounded-full p-4 flex-shrink-0">
+              <User className="h-12 w-12 text-app-secondary" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <FlaggableTarget
+                target={{
+                  key: `athlete_name:${pageDataSource}:${pageEntityId}`,
+                  target_data_source: pageDataSource,
+                  target_entity_type: 'athlete_name',
+                  target_entity_id: pageEntityId || null,
+                  label: `Athlete Name: ${athlete.displayName}`,
+                  sub_label: 'Name spelling, formatting, or identity',
+                  target_snapshot: {
+                    athlete_name: athlete.displayName,
+                    lifter_id: athlete.lifter_id ?? null,
+                    membership_number: athlete.membership_number ?? null,
+                    birth_year: birthYear ?? null,
+                    gender: athlete.gender ?? null,
+                  },
+                  issue_category: 'name_spelling',
+                }}
+              >
+                <h1 className="text-3xl font-bold text-app-primary mb-1.5">{athlete.displayName}</h1>
+              </FlaggableTarget>
+
+              {showAliasSlot && (
+                <div
+                  className={`flex flex-col gap-1 mb-2 ${
+                    hasToggleGatedAliases ? 'min-h-[20px]' : ''
+                  }`}
+                >
+                  {sameFederationFormerNames.length > 0 && (
+                    <div className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-400 font-medium">
+                      <History className="w-3.5 h-3.5 text-gray-600 dark:text-slate-400 flex-shrink-0" />
+                      <span>
+                        Formerly competed as{' '}
+                        <span className="text-gray-900 dark:text-slate-200 font-semibold">
+                          {sameFederationFormerNames.map((hn, idx) => (
+                            <span key={`${hn.name}-${idx}`}>
+                              {idx > 0 && ', '}
+                              {hn.name}
+                              {formatYearSpan(hn.start_year, hn.end_year, hn.updated_year)}
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                    </div>
+                  )}
+                  {crossFederationNameGroups.map((group) => (
+                    <div
+                      key={group.source}
+                      className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-400 font-medium"
+                    >
+                      {group.source === 'iwf' ? (
+                        <Globe className="w-3.5 h-3.5 text-gray-600 dark:text-slate-400 flex-shrink-0" />
+                      ) : (
+                        <History className="w-3.5 h-3.5 text-gray-600 dark:text-slate-400 flex-shrink-0" />
+                      )}
+                      <span>
+                        {group.prefix}{' '}
+                        <span className="text-gray-900 dark:text-slate-200 font-semibold">
+                          {group.entries.map((hn, idx) => (
+                            <span key={`${hn.name}-${idx}`}>
+                              {idx > 0 && ', '}
+                              {hn.name}
+                              {formatYearSpan(hn.start_year, hn.end_year, hn.updated_year)}
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Dataset Toggles directly under Athlete Name */}
+              {hasAnyToggle && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1">
+                  {hasUsawToggle && setShowUsawResults && (
+                    <label className="flex items-center space-x-2.5 cursor-pointer">
+                      <div className="relative">
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          checked={showUsawResults}
+                          onChange={(e) => setShowUsawResults(e.target.checked)}
+                        />
+                        <div className={`block w-9 h-5 rounded-full transition-colors ${showUsawResults ? 'bg-accent-primary' : 'bg-app-surface border border-app-secondary'}`}></div>
+                        <div className={`absolute left-0.5 top-0.5 bg-white w-4 h-4 rounded-full transition-transform ${showUsawResults ? 'transform translate-x-4' : ''}`}></div>
+                      </div>
+                      <span className="text-xs font-medium text-app-secondary select-none text-nowrap">
+                        Include USAW Results
+                      </span>
+                    </label>
+                  )}
+
+                  {hasIwfToggle && setShowIwfResults && (
+                    <label className="flex items-center space-x-2.5 cursor-pointer">
+                      <div className="relative">
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          checked={showIwfResults}
+                          onChange={(e) => setShowIwfResults(e.target.checked)}
+                        />
+                        <div className={`block w-9 h-5 rounded-full transition-colors ${showIwfResults ? 'bg-accent-primary' : 'bg-app-surface border border-app-secondary'}`}></div>
+                        <div className={`absolute left-0.5 top-0.5 bg-white w-4 h-4 rounded-full transition-transform ${showIwfResults ? 'transform translate-x-4' : ''}`}></div>
+                      </div>
+                      <span className="text-xs font-medium text-app-secondary select-none text-nowrap">
+                        Include IWF Results
+                      </span>
+                    </label>
+                  )}
+
+                  {hasOwlcmsToggle && setShowOwlcmsResults && (
+                    <label className="flex items-center space-x-2.5 cursor-pointer">
+                      <div className="relative">
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          checked={showOwlcmsResults}
+                          onChange={(e) => setShowOwlcmsResults(e.target.checked)}
+                        />
+                        <div className={`block w-9 h-5 rounded-full transition-colors ${showOwlcmsResults ? 'bg-accent-primary' : 'bg-app-surface border border-app-secondary'}`}></div>
+                        <div className={`absolute left-0.5 top-0.5 bg-white w-4 h-4 rounded-full transition-transform ${showOwlcmsResults ? 'transform translate-x-4' : ''}`}></div>
+                      </div>
+                      <span className="text-xs font-medium text-app-secondary select-none text-nowrap">
+                        Include owlcms Results
+                      </span>
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
-          <div className="flex flex-col flex-1 min-w-0">
-            <FlaggableTarget
-              target={{
-                key: `athlete_name:${pageDataSource}:${pageEntityId}`,
-                target_data_source: pageDataSource,
-                target_entity_type: 'athlete_name',
-                target_entity_id: pageEntityId || null,
-                label: `Athlete Name: ${athlete.displayName}`,
-                sub_label: 'Name spelling, formatting, or identity',
-                target_snapshot: {
-                  athlete_name: athlete.displayName,
-                  lifter_id: athlete.lifter_id ?? null,
-                  membership_number: athlete.membership_number ?? null,
-                  birth_year: birthYear ?? null,
-                  gender: athlete.gender ?? null,
-                },
-                issue_category: 'name_spelling',
-              }}
-            >
-              <h1 className="text-3xl font-bold text-app-primary mb-2">{athlete.displayName}</h1>
-            </FlaggableTarget>
-            {(sameFederationFormerNames.length > 0 || crossFederationNameGroups.length > 0) && (
-              <div className="flex flex-col gap-1 mb-2">
-                {sameFederationFormerNames.length > 0 && (
-                  <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-                    <History className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                    <span>
-                      Formerly competed as{' '}
-                      <span className="text-slate-200 font-semibold">
-                        {sameFederationFormerNames.map((hn, idx) => (
-                          <span key={`${hn.name}-${idx}`}>
-                            {idx > 0 && ', '}
-                            {hn.name}
-                            {formatYearSpan(hn.start_year, hn.end_year, hn.updated_year)}
-                          </span>
-                        ))}
-                      </span>
-                    </span>
-                  </div>
-                )}
-                {crossFederationNameGroups.map((group) => (
-                  <div
-                    key={group.source}
-                    className="flex items-center gap-1.5 text-xs text-slate-400 font-medium"
-                  >
-                    {group.source === 'iwf' ? (
-                      <Globe className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                    ) : (
-                      <History className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                    )}
-                    <span>
-                      {group.prefix}{' '}
-                      <span className="text-slate-200 font-semibold">
-                        {group.entries.map((hn, idx) => (
-                          <span key={`${hn.name}-${idx}`}>
-                            {idx > 0 && ', '}
-                            {hn.name}
-                            {formatYearSpan(hn.start_year, hn.end_year, hn.updated_year)}
-                          </span>
-                        ))}
-                      </span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+
+          {/* Column 2: Structured Demographic Information */}
+          <div className="min-w-0">
             <FlaggableTarget
               target={{
                 key: `athlete_metadata:${pageDataSource}:${pageEntityId}`,
@@ -461,263 +697,94 @@ export function AthleteHeader({
                 issue_category: 'other',
               }}
             >
-              <div className="flex flex-col gap-1 text-sm text-app-secondary">
-              {(forceOwlcmsMode || forceIwfMode || athlete.membership_number || athlete.gender) && (
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  {forceOwlcmsMode ? (
-                    <>
-                      <div className="flex items-center space-x-1">
-                        <span>owlcms Competitor #{currentOwlcmsId?.replace('owlcms-', '') || athlete.linked_owlcms_id || athlete.lifter_id}</span>
-                      </div>
-                      {athlete.gender && (
-                        <div className="flex items-center space-x-1">
-                          <span>{athlete.gender === 'M' ? 'Male' : 'Female'}</span>
-                        </div>
-                      )}
-                    </>
-                  ) : forceIwfMode ? (
-                    <>
-                      <div className="flex items-center space-x-1">
-                        <span>IWF Athlete ID: {currentIwfId?.replace('iwf-', '')}</span>
-                      </div>
-                      {athlete.gender && (
-                        <div className="flex items-center space-x-1">
-                          <span>{athlete.gender === 'M' ? 'Male' : 'Female'}</span>
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {athlete.membership_number && (
-                        <div className="flex items-center space-x-1">
-                          <span>USAW Membership #{athlete.membership_number}</span>
-                        </div>
-                      )}
-                      {athlete.gender && (
-                        <div className="flex items-center space-x-1">
-                          <span>{athlete.gender === 'M' ? 'Male' : 'Female'}</span>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-
-              {(birthYear || currentCompetitionAge !== null) && (
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  {birthYear && (
-                    <div className="flex items-center space-x-1">
-                      <span>Birth Year: {birthYear}</span>
-                    </div>
-                  )}
-                  {currentCompetitionAge !== null && (
-                    <div className="flex items-center space-x-1">
-                      <span>Current Competition Age: {currentCompetitionAge}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {((forceOwlcmsMode && (athlete.club_name || representedCountries.length > 0)) ||
-                (forceIwfMode && (athlete.nation_code || athlete.nation)) ||
-                (!forceOwlcmsMode && !forceIwfMode && (recentInfo.wso || recentInfo.club))) && (
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  {forceOwlcmsMode ? (
-                    <>
-                      {athlete.club_name && (
-                        <div className="flex items-center space-x-1">
-                          <Dumbbell className="h-4 w-4" />
-                          <span>Club: {athlete.club_name}</span>
-                        </div>
-                      )}
-                      {representedCountries.length > 0 && (
-                        <div className="flex items-center space-x-1">
-                          <MapPin className="h-4 w-4" />
-                          <span>
-                            {representedCountries.length > 1 ? 'Countries:' : 'Country:'}{' '}
-                            {representedCountries.join(' • ')}
-                          </span>
-                        </div>
-                      )}
-                    </>
-                  ) : forceIwfMode ? (
-                    <>
-                      {athlete.nation_code && (
-                        <div className="flex items-center space-x-1">
-                          <MapPin className="h-4 w-4" />
-                          <span>Country Code: {athlete.nation_code}</span>
-                        </div>
-                      )}
-                      {athlete.nation && (
-                        <div className="flex items-center space-x-1">
-                          <Dumbbell className="h-4 w-4" />
-                          <span>Country: {athlete.nation}</span>
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {recentInfo.wso && (
-                        <div className="flex items-center space-x-1">
-                          <MapPin className="h-4 w-4" />
-                          <span>WSO: {recentInfo.wso}</span>
-                        </div>
-                      )}
-                      {recentInfo.club && (
-                        <div className="flex items-center space-x-1">
-                          <Dumbbell className="h-4 w-4" />
-                          <span>Barbell Club: {recentInfo.club}</span>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-x-4 gap-y-1">
-                <div className="flex items-center space-x-1">
-                  <span>Total Participations: {results.length}</span>
-                </div>
-              </div>
-              </div>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-2">
+                {demographicItems.map((item, idx) => (
+                  <div
+                    key={`${item.label}-${idx}`}
+                    className={item.fullWidth ? 'col-span-2 min-w-0' : 'min-w-0'}
+                  >
+                    <dt className="text-[11px] uppercase tracking-wide text-gray-600 dark:text-slate-400 font-medium leading-tight">
+                      {item.label}
+                    </dt>
+                    <dd className="text-sm font-medium text-app-primary leading-snug break-words">
+                      {item.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </FlaggableTarget>
           </div>
         </div>
 
-        {/* Internal Navigation Links & Toggle */}
-        {(iwfProfiles.length > 0 || iwfResults.length > 0 || athlete.linked_usaw_id || athlete.linked_iwf_id || linkedOwlcmsId || (owlcmsResults && owlcmsResults.length > 0) || (forceOwlcmsMode && (athlete.linked_usaw_id || athlete.linked_iwf_id))) && (
-          <div className="flex flex-col gap-3 my-4 md:my-0 md:pt-2 items-start justify-center px-4">
-            {/* Profile Navigation Links */}
-            <div className="flex flex-col gap-2 items-start">
-              {/* Primary USAW Forward-Link */}
-              {(forceIwfMode || forceOwlcmsMode) && (athlete.linked_usaw_id || athlete.membership_number) && (
-                <Link
-                  href={`/athlete/${athlete.membership_number || `u-${athlete.linked_usaw_id}`}`}
-                  className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary rounded-md text-app-secondary hover:text-white transition-colors text-sm"
-                >
-                  <User className="h-3.5 w-3.5" />
-                  <span>View USAW Profile</span>
-                </Link>
-              )}
+        {/* Column 3 & 4: OWLanalytics Internal Links (when available) + Right-Aligned External Links */}
+        {(hasInternalLinks || hasExternalLinks) && (
+          <div className="flex flex-col sm:flex-row items-start gap-6 shrink-0 lg:ml-auto">
+            {hasInternalLinks && (
+              <div className="flex flex-col shrink-0">
+                <div className="flex flex-col gap-2 items-start lg:items-end">
+                  <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch lg:text-right whitespace-nowrap">
+                    OWLanalytics Internal Links
+                  </p>
+                  {hasUsawInternalLink && (
+                    <Link
+                      href={`/athlete/${athlete.membership_number || `u-${athlete.linked_usaw_id}`}`}
+                      className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+                    >
+                      <User className="h-3.5 w-3.5" />
+                      <span>USAW Profile</span>
+                    </Link>
+                  )}
 
-              {/* Primary IWF Forward-Link */}
-              {!forceIwfMode && athlete.linked_iwf_id && (
-                <Link
-                  href={`/athlete/iwf/${athlete.linked_iwf_id}`}
-                  className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary rounded-md text-app-secondary hover:text-white transition-colors text-sm"
-                >
-                  <Globe className="h-3.5 w-3.5" />
-                  <span>View IWF Profile</span>
-                </Link>
-              )}
+                  {hasIwfInternalLink && (
+                    <Link
+                      href={`/athlete/iwf/${athlete.linked_iwf_id}`}
+                      className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+                    >
+                      <Globe className="h-3.5 w-3.5" />
+                      <span>IWF Profile</span>
+                    </Link>
+                  )}
 
-              {/* Legacy IWF Profiles Array (if primary link is missing) */}
-              {!forceIwfMode && !forceOwlcmsMode && !athlete.linked_iwf_id && iwfProfiles
-                .filter(p => {
-                  const cleanCurrentId = currentIwfId?.replace('iwf-', '');
-                  const cleanProfileId = String(p.id).replace('iwf-', '');
-                  return !cleanCurrentId || cleanProfileId !== cleanCurrentId;
-                })
-                .map((p) => (
-                  <Link
-                    key={p.id}
-                    href={`/athlete/iwf/${p.id}`}
-                    className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary rounded-md text-app-secondary hover:text-white transition-colors text-sm"
-                  >
-                    <User className="h-3.5 w-3.5" />
-                    <span>View Linked IWF Results{iwfProfiles.length > 1 ? ` (${p.id})` : ''}</span>
-                  </Link>
-                ))}
-              
-              {/* Fallback link if results exist but profile metadata is missing */}
-              {!forceIwfMode && !forceOwlcmsMode && !athlete.linked_iwf_id && iwfProfiles.length === 0 && iwfResults.length > 0 && iwfResults[0].iwf_lifter_id && (
-                <Link
-                  href={`/athlete/iwf/${iwfResults[0].iwf_lifter_id}`}
-                  className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary rounded-md text-app-secondary hover:text-white transition-colors text-sm"
-                >
-                  <User className="h-3.5 w-3.5" />
-                  <span>View Linked IWF Results</span>
-                </Link>
-              )}
+                  {legacyIwfProfileLinks.map((p) => (
+                    <Link
+                      key={p.id}
+                      href={`/athlete/iwf/${p.id}`}
+                      className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+                    >
+                      <User className="h-3.5 w-3.5" />
+                      <span>IWF Results{iwfProfiles.length > 1 ? ` (${p.id})` : ''}</span>
+                    </Link>
+                  ))}
 
-              {/* Link to owlcms Profile */}
-              {!forceOwlcmsMode && linkedOwlcmsId && (
-                <Link
-                  href={`/athlete/owlcms/${linkedOwlcmsId}`}
-                  className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary rounded-md text-app-secondary hover:text-white transition-colors text-sm"
-                >
-                  <Dumbbell className="h-3.5 w-3.5" />
-                  <span>View owlcms Profile</span>
-                </Link>
-              )}
-            </div>
+                  {hasFallbackIwfInternalLink && (
+                    <Link
+                      href={`/athlete/iwf/${iwfResults[0].iwf_lifter_id}`}
+                      className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+                    >
+                      <User className="h-3.5 w-3.5" />
+                      <span>IWF Results</span>
+                    </Link>
+                  )}
 
-            {/* Dataset Toggles */}
-            <div className="flex flex-col gap-2 items-start">
-              {/* USAW Results Toggle (in IWF or OWLCMS mode) */}
-              {(forceIwfMode || forceOwlcmsMode) && (athlete.linked_usaw_id || athlete.membership_number || (athlete.usaw_results && athlete.usaw_results.length > 0)) && setShowUsawResults && (
-                <label className="flex items-center space-x-3 cursor-pointer">
-                  <div className="relative">
-                    <input 
-                      type="checkbox" 
-                      className="sr-only" 
-                      checked={showUsawResults}
-                      onChange={(e) => setShowUsawResults(e.target.checked)}
-                    />
-                    <div className={`block w-10 h-6 rounded-full transition-colors ${showUsawResults ? 'bg-accent-primary' : 'bg-app-surface border border-app-secondary'}`}></div>
-                    <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${showUsawResults ? 'transform translate-x-4' : ''}`}></div>
-                  </div>
-                  <span className="text-sm font-medium text-app-secondary select-none text-nowrap">
-                    Include USAW Results
-                  </span>
-                </label>
-              )}
+                  {hasOwlcmsInternalLink && (
+                    <Link
+                      href={`/athlete/owlcms/${linkedOwlcmsId}`}
+                      className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+                    >
+                      <Dumbbell className="h-3.5 w-3.5" />
+                      <span>OWLCMS Profile</span>
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )}
 
-              {/* IWF Results Toggle (in USAW or OWLCMS mode) */}
-              {!forceIwfMode && (athlete.linked_iwf_id || (athlete.iwf_results && athlete.iwf_results.length > 0) || iwfResults.length > 0) && setShowIwfResults && (
-                <label className="flex items-center space-x-3 cursor-pointer">
-                  <div className="relative">
-                    <input 
-                      type="checkbox" 
-                      className="sr-only" 
-                      checked={showIwfResults}
-                      onChange={(e) => setShowIwfResults(e.target.checked)}
-                    />
-                    <div className={`block w-10 h-6 rounded-full transition-colors ${showIwfResults ? 'bg-accent-primary' : 'bg-app-surface border border-app-secondary'}`}></div>
-                    <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${showIwfResults ? 'transform translate-x-4' : ''}`}></div>
-                  </div>
-                  <span className="text-sm font-medium text-app-secondary select-none text-nowrap">
-                    Include IWF Results
-                  </span>
-                </label>
-              )}
-
-              {/* owlcms Results Toggle (in USAW or IWF mode) */}
-              {!forceOwlcmsMode && owlcmsResults && owlcmsResults.length > 0 && setShowOwlcmsResults && (
-                <label className="flex items-center space-x-3 cursor-pointer">
-                  <div className="relative">
-                    <input 
-                      type="checkbox" 
-                      className="sr-only" 
-                      checked={showOwlcmsResults}
-                      onChange={(e) => setShowOwlcmsResults(e.target.checked)}
-                    />
-                    <div className={`block w-10 h-6 rounded-full transition-colors ${showOwlcmsResults ? 'bg-accent-primary' : 'bg-app-surface border border-app-secondary'}`}></div>
-                    <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${showOwlcmsResults ? 'transform translate-x-4' : ''}`}></div>
-                  </div>
-                  <span className="text-sm font-medium text-app-secondary select-none text-nowrap">
-                    Include owlcms Results
-                  </span>
-                </label>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* External Profile Links */}
-        <div className="flex flex-col mt-4 md:mt-0 md:items-end flex-1">
-          <div className="flex flex-col gap-2 items-end">
-            <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch text-right">External Links</p>
+            {hasExternalLinks && (
+              <div className="flex flex-col shrink-0 lg:items-end">
+                <div className="flex flex-col gap-2 items-start lg:items-end">
+                  <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch lg:text-right whitespace-nowrap">
+                    External Links
+                  </p>
             {validExternalLinks.length > 0 ? (
               validExternalLinks.map((link, idx) => {
                 const isUsawLink = link.type === 'usaw';
@@ -839,8 +906,11 @@ export function AthleteHeader({
                 ))}
               </>
             )}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

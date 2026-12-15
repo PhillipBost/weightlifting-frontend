@@ -527,18 +527,40 @@ body {
     background: linear-gradient(135deg, #FFD700 0%, #B8860B 100%);
     box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
   }
+
   .bg-medal-silver {
     background: linear-gradient(135deg, #C0C0C0 0%, #808080 100%);
     box-shadow: 0 0 15px rgba(192, 192, 192, 0.2);
   }
+
   .bg-medal-bronze {
     background: linear-gradient(135deg, #CD7F32 0%, #8B4513 100%);
     box-shadow: 0 0 15px rgba(205, 127, 50, 0.2);
   }
 
-  .text-medal-gold { color: #FFD700; }
-  .text-medal-silver { color: #C0C0C0; }
-  .text-medal-bronze { color: #CD7F32; }
+  .text-medal-gold {
+    color: #FFD700;
+  }
+
+  .text-medal-silver {
+    color: #C0C0C0;
+  }
+
+  .text-medal-bronze {
+    color: #CD7F32;
+  }
+
+  :root[data-theme="light"] .text-medal-gold {
+    color: #a16207;
+  }
+
+  :root[data-theme="light"] .text-medal-silver {
+    color: #475569;
+  }
+
+  :root[data-theme="light"] .text-medal-bronze {
+    color: #9a3412;
+  }
 
   .card-achievement {
     background: rgba(255, 255, 255, 0.03);
@@ -573,12 +595,19 @@ body {
   }
 
   @keyframes achievement-pop {
-    0% { transform: scale(0.8); opacity: 0; }
-    100% { transform: scale(1); opacity: 1; }
+    0% {
+      transform: scale(0.8);
+      opacity: 0;
+    }
+
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
   }
 }
 
 /* Dark mode filter for map tiles (applied when unauthenticated to avoid CARTO watermark) */
 .dark-tile-layer {
   filter: brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) brightness(0.7);
-}
+}
