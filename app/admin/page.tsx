@@ -232,7 +232,7 @@ export default function AdminPage() {
                       )}
                     </div>
                     <p className="text-xs text-app-secondary mt-0.5">
-                      Upload OWLCMS files, run IWF Results Pipeline, backfill USAW WSO &amp; membership records, and run Cross-Federation Athlete Matching
+                      Upload OWLCMS files, run IWF Results Pipeline, backfill USAW WSO &amp; membership records, run Cross-Federation Athlete Matching, and rebuild Athlete Shards
                     </p>
                   </div>
                 </div>
