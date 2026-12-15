@@ -8,6 +8,10 @@ import {
   enrichOwlcmsParticipations,
   resolveOwlcmsAthleteCategory,
 } from '@/lib/owlcms/categoryResolver';
+import {
+  resolveIssuingFederationId,
+  resolveOrInsertOwlcmsLifters,
+} from '@/lib/owlcms/lifterResolver';
 
 export const dynamic = 'force-dynamic';
 
@@ -504,34 +508,44 @@ export async function POST(req: NextRequest) {
 
       const newMeetId = newMeet.meet_id;
 
-      // 2. Bulk insert lifters
-      const liftersToInsert = athletes.map((ath: any) => {
-        const firstName = ath.firstName?.trim() || '';
-        const lastName = ath.lastName?.trim() || '';
-        const exactBirthDate = normalizeDate(ath.isoBirthDate || ath.fullBirthDate || ath.birthDate);
-        const birthYear = exactBirthDate ? parseInt(exactBirthDate.split('-')[0], 10) : (ath.yearOfBirth || ath.birthYear || null);
-        let clubName = ath.club || null;
-        if (!clubName && ath.team !== undefined && teamMap.has(String(ath.team))) clubName = teamMap.get(String(ath.team)) || null;
-
-        return {
-          athlete_name: `${firstName} ${lastName}`.trim() || 'Unknown Athlete',
-          first_name: firstName || null,
-          last_name: lastName || null,
-          gender: ath.gender?.trim().toUpperCase() || null,
-          birth_year: birthYear,
-          exact_birth_date: exactBirthDate,
-          country_code: ath.federationCodes?.trim() || ath.country?.trim() || null,
-          club_name: clubName,
-          membership_number: (ath.membership || ath.membershipNumber || '').toString().trim() || null,
-          raw_payload: ath
-        };
-      });
-
-      let insertedLifters: Array<{ lifter_id: number }> = [];
-      if (liftersToInsert.length > 0) {
-        const { data: lData } = await supabaseAdmin.from('owlcms_lifters').insert(liftersToInsert).select('lifter_id');
-        insertedLifters = lData || [];
+      // Resolve issuing federation from parent meet if present, or auto-resolve from comp.federation
+      let resolvedFedId: string | null = null;
+      let resolvedOrgFedId: string | null = null;
+      if (parentMeetId) {
+        const { data: pMeet } = await supabaseAdmin
+          .from('owlcms_meets')
+          .select('federation_id, organizer_federation_id')
+          .eq('meet_id', Number(parentMeetId))
+          .maybeSingle();
+        resolvedFedId = pMeet?.federation_id || null;
+        resolvedOrgFedId = pMeet?.organizer_federation_id || null;
       }
+      if (!resolvedFedId && comp.federation) {
+        try {
+          const { data: searchMatches } = await supabaseAdmin.rpc('search_federations', {
+            query_text: String(comp.federation).trim(),
+            as_of_date: startDate || null,
+          });
+          if (searchMatches && searchMatches.length > 0 && searchMatches[0].match_rank >= 80) {
+            resolvedFedId = searchMatches[0].id;
+          }
+        } catch {
+          // non-fatal
+        }
+      }
+      const membershipFederationId = await resolveIssuingFederationId(
+        supabaseAdmin,
+        resolvedFedId,
+        resolvedOrgFedId
+      );
+
+      // 2. Resolve or bulk insert lifters (federation-scoped membership + demographic + name guard)
+      const resolvedLifters = await resolveOrInsertOwlcmsLifters(supabaseAdmin, {
+        athletes,
+        teamMap,
+        membershipFederationId,
+        normalizeDate,
+      });
 
       // 3. Bulk insert results
       const resultsToInsert = athletes.map((ath: any, i: number) => {
@@ -552,7 +566,8 @@ export async function POST(req: NextRequest) {
 
         return {
           meet_id: newMeetId,
-          lifter_id: insertedLifters[i]?.lifter_id ?? null,
+          lifter_id: resolvedLifters.lifterIdsByIndex[i] ?? null,
+          country_code: resolvedLifters.countryCodesByIndex[i] ?? null,
           gender: ath.gender?.trim().toUpperCase() || null,
           birth_year: birthYear,
           body_weight_kg: normalizeNumber(ath.bodyWeight ?? ath.presumedBodyWeight),
@@ -590,7 +605,7 @@ export async function POST(req: NextRequest) {
         status: 'APPROVED',
         action: 'accept_upload',
         meet_id: newMeetId,
-        created_lifter_ids: insertedLifters.map((l) => l.lifter_id),
+        created_lifter_ids: resolvedLifters.createdLifterIds,
         archive_path: finalArchivePath,
       });
 

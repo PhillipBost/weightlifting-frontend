@@ -10,6 +10,10 @@ import {
   enrichOwlcmsParticipations,
   resolveOwlcmsAthleteCategory,
 } from '@/lib/owlcms/categoryResolver';
+import {
+  resolveIssuingFederationId,
+  resolveOrInsertOwlcmsLifters,
+} from '@/lib/owlcms/lifterResolver';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -533,56 +537,28 @@ export async function POST(req: NextRequest) {
     const storageDurationMs = Math.round(performance.now() - storageStartTime);
 
     const isQuarantined = Boolean(parentMeetId);
-    let insertedLifters: Array<{ lifter_id: number }> = [];
     let results: any[] = [];
     let liftersCreatedCount = 0;
+    let liftersReusedCount = 0;
 
     // If the meet is quarantined for review, DO NOT insert into lifters or meet_results.
     // The raw data is safely preserved in raw_payload and storage archives for admin curation.
     if (!isQuarantined) {
-      // 5. Bulk Insert Lifters for this meet (Single Array Batch)
-      const liftersToInsert = athletes.map((ath: any) => {
-        const firstName = ath.firstName?.trim() || '';
-        const lastName = ath.lastName?.trim() || '';
-        const athleteName = `${firstName} ${lastName}`.trim() || 'Unknown Athlete';
-        const exactBirthDate = normalizeDate(ath.isoBirthDate || ath.fullBirthDate || ath.birthDate);
-        const birthYear = exactBirthDate
-          ? parseInt(exactBirthDate.split('-')[0], 10)
-          : (ath.yearOfBirth || ath.birthYear || null);
+      // 5. Resolve or Bulk Insert Lifters (federation-scoped membership + demographic + name guard)
+      const membershipFederationId = await resolveIssuingFederationId(
+        supabaseAdmin,
+        resolvedFederationId,
+        organizerFederationId
+      );
 
-        let clubName = ath.club || null;
-        if (!clubName && ath.team !== undefined && teamMap.has(String(ath.team))) {
-          clubName = teamMap.get(String(ath.team)) || null;
-        }
-
-        const membership = (ath.membership || ath.membershipNumber || '').toString().trim() || null;
-
-        return {
-          athlete_name: athleteName,
-          first_name: firstName || null,
-          last_name: lastName || null,
-          gender: ath.gender?.trim().toUpperCase() || null,
-          birth_year: birthYear,
-          exact_birth_date: exactBirthDate,
-          country_code: ath.federationCodes?.trim() || ath.country?.trim() || null,
-          club_name: clubName,
-          membership_number: membership,
-          raw_payload: ath
-        };
+      const resolvedLifters = await resolveOrInsertOwlcmsLifters(supabaseAdmin, {
+        athletes,
+        teamMap,
+        membershipFederationId,
+        normalizeDate,
       });
-
-      if (liftersToInsert.length > 0) {
-        const { data: lData, error: lError } = await supabaseAdmin
-          .from('owlcms_lifters')
-          .insert(liftersToInsert)
-          .select('lifter_id');
-
-        if (lError) {
-          throw new Error(`Bulk lifters insert error: ${lError.message}`);
-        }
-        insertedLifters = lData || [];
-        liftersCreatedCount = insertedLifters.length;
-      }
+      liftersCreatedCount = resolvedLifters.liftersCreatedCount;
+      liftersReusedCount = resolvedLifters.liftersReusedCount;
 
       function resolveBestLift(provided: any, a1: number | null, a2: number | null, a3: number | null): number | null {
         const norm = normalizeNumber(provided);
@@ -593,7 +569,7 @@ export async function POST(req: NextRequest) {
         return anyAttempt ? 0 : null;
       }
 
-      // 6. Bulk Insert Platform Results (Mapped directly to inserted lifter IDs)
+      // 6. Bulk Insert Platform Results (Mapped directly to resolved lifter IDs)
       const categoryMap = buildOwlcmsCategoryMap(payload);
       results = athletes.map((ath: any, i: number) => {
         const exactBirthDate = normalizeDate(ath.isoBirthDate || ath.fullBirthDate || ath.birthDate);
@@ -621,7 +597,8 @@ export async function POST(req: NextRequest) {
 
         return {
           meet_id: meetId,
-          lifter_id: insertedLifters[i]?.lifter_id ?? null,
+          lifter_id: resolvedLifters.lifterIdsByIndex[i] ?? null,
+          country_code: resolvedLifters.countryCodesByIndex[i] ?? null,
           gender: ath.gender?.trim().toUpperCase() || null,
           birth_year: birthYear,
           body_weight_kg: normalizeNumber(ath.bodyWeight ?? ath.presumedBodyWeight),
@@ -714,7 +691,7 @@ export async function POST(req: NextRequest) {
       submitter_name: submitterName,
       submission_source: submissionSource,
       lifters_created: liftersCreatedCount,
-      lifters_reused: 0,
+      lifters_reused: liftersReusedCount,
       total_results_imported: results.length,
       raw_storage_path: storagePath,
       raw_storage_bytes: rawStorageBytes,
