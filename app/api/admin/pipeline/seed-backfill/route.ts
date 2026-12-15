@@ -143,13 +143,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: `Unrecognized source federation: ${sourceFederation}` }, { status: 400 });
     }
 
+    const allowSelfTarget = sFed.code === 'OWLCMS' || sFed.code === 'IWF';
     const tFeds = targetFederations
       .map((tf: string) => resolveFed(tf))
-      .filter((tf): tf is { id: string; code: string; name: string } => Boolean(tf) && tf!.id !== sFed.id);
+      .filter((tf): tf is { id: string; code: string; name: string } =>
+        Boolean(tf) && (tf!.id !== sFed.id || allowSelfTarget)
+      );
 
     if (tFeds.length === 0) {
       return NextResponse.json(
-        { success: false, error: 'Please select at least one target federation distinct from the source federation.' },
+        { success: false, error: 'Please select at least one valid target federation.' },
         { status: 400 }
       );
     }
@@ -342,15 +345,36 @@ export async function POST(request: Request) {
       const linkedSourceIds = new Set<number>();
 
       if (unlinkedOnly && sAliasCol && tAliasCol) {
-        const aliasRows = await fetchAllColumn(
-          supabaseAdmin,
-          'athlete_aliases',
-          `${sAliasCol}, ${tAliasCol}`,
-          (q) => q.not(sAliasCol, 'is', null).not(tAliasCol, 'is', null)
-        );
-        aliasRows.forEach((a: any) => {
-          if (a[sAliasCol]) linkedSourceIds.add(Number(a[sAliasCol]));
-        });
+        if (sFed.id === tFed.id) {
+          const secondCol =
+            sFed.code === 'OWLCMS'
+              ? 'owlcms_lifter_id_2'
+              : sFed.code === 'IWF'
+                ? 'iwf_db_lifter_id_2'
+                : null;
+          if (secondCol) {
+            const aliasRows = await fetchAllColumn(
+              supabaseAdmin,
+              'athlete_aliases',
+              `${sAliasCol}, ${secondCol}`,
+              (q) => q.not(sAliasCol, 'is', null).not(secondCol, 'is', null)
+            );
+            aliasRows.forEach((a: any) => {
+              if (a[sAliasCol]) linkedSourceIds.add(Number(a[sAliasCol]));
+              if (a[secondCol]) linkedSourceIds.add(Number(a[secondCol]));
+            });
+          }
+        } else {
+          const aliasRows = await fetchAllColumn(
+            supabaseAdmin,
+            'athlete_aliases',
+            `${sAliasCol}, ${tAliasCol}`,
+            (q) => q.not(sAliasCol, 'is', null).not(tAliasCol, 'is', null)
+          );
+          aliasRows.forEach((a: any) => {
+            if (a[sAliasCol]) linkedSourceIds.add(Number(a[sAliasCol]));
+          });
+        }
       }
 
       // Fetch existing evaluations for (source_federation_id, target_federation_id)

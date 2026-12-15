@@ -141,19 +141,23 @@ export function HistoricalBackfillDialog({
 
   if (!inline && !isOpen) return null;
 
+  const supportsSelfTarget = (code: string) => code === 'OWLCMS' || code === 'IWF';
+
   const handleSourceChange = (newSource: string) => {
     setSourceFederation(newSource);
     setTargetFederations((prev) => {
-      const filtered = prev.filter((f) => f !== newSource);
+      const filtered = prev.filter((f) => f !== newSource || supportsSelfTarget(newSource));
       if (filtered.length > 0) return filtered;
-      return FEDERATION_OPTIONS.map((o) => o.code).filter((c) => c !== newSource);
+      return FEDERATION_OPTIONS.map((o) => o.code).filter(
+        (c) => c !== newSource || supportsSelfTarget(newSource)
+      );
     });
     setPreviewResult(null);
     setError(null);
   };
 
   const toggleTargetFed = (code: string) => {
-    if (code === sourceFederation) return;
+    if (code === sourceFederation && !supportsSelfTarget(sourceFederation)) return;
     setTargetFederations((prev) =>
       prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
     );
@@ -291,8 +295,11 @@ export function HistoricalBackfillDialog({
             2. Target Federation(s) to Match Against
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {FEDERATION_OPTIONS.filter((f) => f.code !== sourceFederation).map((fed) => {
+            {FEDERATION_OPTIONS.filter(
+              (f) => f.code !== sourceFederation || supportsSelfTarget(sourceFederation)
+            ).map((fed) => {
               const checked = targetFederations.includes(fed.code);
+              const isSelf = fed.code === sourceFederation;
               return (
                 <label
                   key={fed.code}
@@ -308,7 +315,14 @@ export function HistoricalBackfillDialog({
                     onChange={() => toggleTargetFed(fed.code)}
                     className="rounded border-app-primary bg-app-secondary text-indigo-600 focus:ring-0"
                   />
-                  <span className="font-medium leading-snug">{fed.name}</span>
+                  <span className="font-medium leading-snug">
+                    {fed.name}
+                    {isSelf && (
+                      <span className="ml-1.5 text-[10px] font-semibold text-indigo-400">
+                        (Intra-Federation Duplicates)
+                      </span>
+                    )}
+                  </span>
                 </label>
               );
             })}

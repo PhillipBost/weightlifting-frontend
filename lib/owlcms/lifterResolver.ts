@@ -432,6 +432,48 @@ export async function resolveOrInsertOwlcmsLifters(
       .eq('lifter_id', item.lifter_id);
   }
 
+  // Non-fatally enqueue newly created OWLCMS lifters for symmetrical evaluation
+  // against USAW, IWF, and intra-OWLCMS peers
+  if (createdLifterIds.length > 0) {
+    try {
+      const OWLCMS_FED_ID = 'd3eeeb41-1eb5-43e9-89cc-80eba58c2bf5';
+      const TARGET_FED_IDS = [
+        '558e6d2b-e5a9-4503-a9f0-2ea2336d70c9', // USAW
+        '754a4b29-bdea-4754-8b00-01a7a46bc58d', // IWF
+        OWLCMS_FED_ID,                          // OWLCMS (intra-OWLCMS)
+      ];
+      const evalRows: Array<{
+        source_federation_id: string;
+        source_athlete_id: number;
+        target_federation_id: string;
+        status: string;
+        algorithm_version: string;
+      }> = [];
+      for (const lid of createdLifterIds) {
+        for (const targetFedId of TARGET_FED_IDS) {
+          evalRows.push({
+            source_federation_id: OWLCMS_FED_ID,
+            source_athlete_id: lid,
+            target_federation_id: targetFedId,
+            status: 'PENDING',
+            algorithm_version: 'v3.0-strict-physics-symmetrical',
+          });
+        }
+      }
+      const EVAL_CHUNK = 500;
+      for (let i = 0; i < evalRows.length; i += EVAL_CHUNK) {
+        await supabaseAdmin
+          .from('athlete_linking_evaluations')
+          .upsert(evalRows.slice(i, i + EVAL_CHUNK), {
+            onConflict: 'source_federation_id,source_athlete_id,target_federation_id',
+            ignoreDuplicates: true,
+          });
+      }
+    } catch (evalErr: any) {
+      console.warn(`[OWLCMS_LIFTER_RESOLVER] Non-fatal evaluation enqueue warning: ${evalErr?.message || evalErr}`);
+    }
+  }
+
   return {
     lifterIdsByIndex,
     countryCodesByIndex,
