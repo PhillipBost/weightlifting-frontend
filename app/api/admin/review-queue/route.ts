@@ -152,6 +152,7 @@ export async function GET(request: Request) {
     const subsegment = searchParams.get('subsegment') || 'all';
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '10', 10)));
+    const rawCursor = (searchParams.get('cursor') || '').trim();
     const offset = (page - 1) * limit;
     const sport80Status = (searchParams.get('sport80Status') || 'all').trim();
     const needHomonymSubCounts = category === 'all' || category === 'homonym_split';
@@ -330,39 +331,39 @@ export async function GET(request: Request) {
         identityConflictCount
     };
 
-    // Query builder for items
-    let query = supabaseAdmin
-      .from('admin_review_queue')
-      .select('*', { count: 'exact' });
+    const isResolvedSort = status === 'APPROVED' || status === 'REJECTED' || status === 'RESOLVED';
+    const expectedCursorMode = isResolvedSort ? 'resolved' : 'pending';
 
-    if (category === ALIAS_REVIEW_FILTER) {
-      query = query.in('category', [...ALIAS_REVIEW_CATEGORIES]);
-    } else if (category === IDENTITY_CONFLICT_FILTER) {
-      query = query.in('category', [...IDENTITY_CONFLICT_CATEGORIES]);
-    } else if (category !== 'all') {
-      query = query.eq('category', category);
-    }
-    if (category === 'homonym_split' && subsegment !== 'all') {
-      if (subsegment === 'clean') {
-        query = query.filter('evidence->split_plan->unidentifiedCompetitions', 'eq', '[]');
-      } else if (subsegment === 'contested') {
-        query = query.filter('evidence->split_plan->unidentifiedCompetitions', 'neq', '[]');
+    type QueueCursor = {
+      mode: 'resolved' | 'pending';
+      v1: string | number | null;
+      v2: string | null;
+      id: string;
+    };
+
+    let parsedCursor: QueueCursor | null = null;
+    if (rawCursor) {
+      try {
+        const decoded = JSON.parse(Buffer.from(rawCursor, 'base64url').toString('utf8'));
+        if (
+          decoded &&
+          decoded.mode === expectedCursorMode &&
+          typeof decoded.id === 'string' &&
+          decoded.id.length > 0
+        ) {
+          parsedCursor = {
+            mode: decoded.mode,
+            v1: decoded.v1 ?? null,
+            v2: decoded.v2 ?? null,
+            id: decoded.id,
+          };
+        }
+      } catch {
+        parsedCursor = null;
       }
     }
-    if (category === 'homonym_split' && sport80Status && sport80Status !== 'all') {
-      if (sport80Status === 'unverified') {
-        query = query.is('evidence->sport80_verification', null);
-      } else if (sport80Status === 'batch_approvable') {
-        query = query.filter('evidence->sport80_verification->>batch_approvable', 'eq', 'true');
-      } else if (sport80Status === 'errors') {
-        query = query.in('evidence->sport80_verification->>status', ['MISSING_INTERNAL_IDS', 'SCRAPE_ERROR']);
-      } else {
-        query = query.filter('evidence->sport80_verification->>status', 'eq', sport80Status);
-      }
-    }
-    if (status !== 'ALL') {
-      query = query.eq('status', status);
-    }
+
+    let searchOrFilter: string | null = null;
     if (search) {
       const safeSearch = search.replace(/[(),]/g, ' ').trim();
       const pattern = `%${safeSearch}%`;
@@ -405,27 +406,132 @@ export async function GET(request: Request) {
         }
       }
 
-      query = query.or(orClauses.join(','));
+      searchOrFilter = orClauses.join(',');
     }
 
-    if (status === 'APPROVED' || status === 'REJECTED' || status === 'RESOLVED') {
+    const applyQueueFilters = (q: any) => {
+      if (category === ALIAS_REVIEW_FILTER) {
+        q = q.in('category', [...ALIAS_REVIEW_CATEGORIES]);
+      } else if (category === IDENTITY_CONFLICT_FILTER) {
+        q = q.in('category', [...IDENTITY_CONFLICT_CATEGORIES]);
+      } else if (category !== 'all') {
+        q = q.eq('category', category);
+      }
+      if (category === 'homonym_split' && subsegment !== 'all') {
+        if (subsegment === 'clean') {
+          q = q.filter('evidence->split_plan->unidentifiedCompetitions', 'eq', '[]');
+        } else if (subsegment === 'contested') {
+          q = q.filter('evidence->split_plan->unidentifiedCompetitions', 'neq', '[]');
+        }
+      }
+      if (category === 'homonym_split' && sport80Status && sport80Status !== 'all') {
+        if (sport80Status === 'unverified') {
+          q = q.is('evidence->sport80_verification', null);
+        } else if (sport80Status === 'batch_approvable') {
+          q = q.filter('evidence->sport80_verification->>batch_approvable', 'eq', 'true');
+        } else if (sport80Status === 'errors') {
+          q = q.in('evidence->sport80_verification->>status', ['MISSING_INTERNAL_IDS', 'SCRAPE_ERROR']);
+        } else {
+          q = q.filter('evidence->sport80_verification->>status', 'eq', sport80Status);
+        }
+      }
+      if (status !== 'ALL') {
+        q = q.eq('status', status);
+      }
+      if (searchOrFilter) {
+        q = q.or(searchOrFilter);
+      }
+      return q;
+    };
+
+    // Query builder for items
+    let query = applyQueueFilters(
+      supabaseAdmin
+        .from('admin_review_queue')
+        .select('*', parsedCursor ? undefined : { count: 'exact' })
+    );
+
+    if (parsedCursor) {
+      const col1 = isResolvedSort ? 'resolved_at' : 'confidence_score';
+      const col2 = 'created_at';
+      const quotePg = (val: string | number) =>
+        typeof val === 'number'
+          ? String(val)
+          : `"${String(val).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+      const qId = quotePg(parsedCursor.id);
+
+      if (parsedCursor.v1 !== null) {
+        const q1 = quotePg(parsedCursor.v1);
+        const branches: string[] = [`${col1}.lt.${q1}`, `${col1}.is.null`];
+        if (parsedCursor.v2 !== null) {
+          const q2 = quotePg(parsedCursor.v2);
+          branches.push(`and(${col1}.eq.${q1},${col2}.lt.${q2})`);
+          branches.push(`and(${col1}.eq.${q1},${col2}.is.null)`);
+          branches.push(`and(${col1}.eq.${q1},${col2}.eq.${q2},id.gt.${qId})`);
+        } else {
+          branches.push(`and(${col1}.eq.${q1},${col2}.is.null,id.gt.${qId})`);
+        }
+        query = query.or(branches.join(','));
+      } else {
+        query = query.is(col1, null);
+        if (parsedCursor.v2 !== null) {
+          const q2 = quotePg(parsedCursor.v2);
+          query = query.or(
+            [`${col2}.lt.${q2}`, `${col2}.is.null`, `and(${col2}.eq.${q2},id.gt.${qId})`].join(',')
+          );
+        } else {
+          query = query.is(col2, null).gt('id', parsedCursor.id);
+        }
+      }
+    }
+
+    if (isResolvedSort) {
       query = query
         .order('resolved_at', { ascending: false, nullsFirst: false })
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: true });
     } else {
       query = query
         .order('confidence_score', { ascending: false, nullsFirst: false })
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: true });
     }
-    query = query.range(offset, offset + limit - 1);
 
-    const { data: rawItems, error, count } = await query;
+    query = parsedCursor
+      ? query.limit(limit + 1)
+      : query.range(offset, offset + limit);
+
+    const [dataRes, totalCountRes] = await Promise.all([
+      query,
+      parsedCursor
+        ? applyQueueFilters(
+            supabaseAdmin.from('admin_review_queue').select('id', { count: 'exact', head: true })
+          )
+        : Promise.resolve(null),
+    ]);
+
+    const { data: rawItems, error, count: queryCount } = dataRes;
 
     if (error) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
-    let items = rawItems ?? [];
+    const totalCount = parsedCursor ? (totalCountRes?.count ?? 0) : (queryCount ?? 0);
+    const fetchedRows = rawItems ?? [];
+    const hasMore = fetchedRows.length > limit;
+    let items = hasMore ? fetchedRows.slice(0, limit) : fetchedRows;
+    const lastRow = items.length > 0 ? items[items.length - 1] : null;
+    const nextCursor = lastRow
+      ? Buffer.from(
+          JSON.stringify({
+            mode: expectedCursorMode,
+            v1: isResolvedSort ? (lastRow.resolved_at ?? null) : (lastRow.confidence_score ?? null),
+            v2: lastRow.created_at ?? null,
+            id: String(lastRow.id),
+          }),
+          'utf8'
+        ).toString('base64url')
+      : null;
 
     // Enrich USAW consolidation items (name_change_merge, duplicate_profile, data_hygiene_typo) with live usaw_lifters roster names
     const consolidationCategories = ['name_change_merge', 'duplicate_profile', 'data_hygiene_typo'];
@@ -1665,9 +1771,11 @@ export async function GET(request: Request) {
       success: true,
       counts,
       items,
-      total: count ?? 0,
+      total: totalCount,
       page,
-      limit
+      limit,
+      hasMore,
+      nextCursor
     });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message || 'Server error' }, { status: 500 });

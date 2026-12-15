@@ -172,6 +172,11 @@ export function AthleteReviewQueue({
 
   const [items, setItems] = useState<AdminReviewItem[]>([]);
   const [totalItems, setTotalItems] = useState<number>(0);
+  const [loadedOnPageCount, setLoadedOnPageCount] = useState<number>(0);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const cursorStackRef = React.useRef<Array<string | null>>([null]);
+  const lastFilterKeyRef = React.useRef<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const currentRequestIdRef = React.useRef<number>(0);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
@@ -849,11 +854,24 @@ export function AthleteReviewQueue({
     page?: number;
     search?: string;
     preserveNotice?: boolean;
+    cursor?: string | null;
   }) => {
     const effCategory = overrides?.category ?? activeCategory;
     const effStatus = overrides?.status ?? selectedStatus;
     const effPage = overrides?.page ?? page;
     const effSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
+
+    const filterKey = `${effCategory}|${effStatus}|${homonymSubsegment}|${sport80Filter}|${effSearch.trim()}`;
+    if (lastFilterKeyRef.current !== filterKey) {
+      lastFilterKeyRef.current = filterKey;
+      cursorStackRef.current = [null];
+    }
+    const activeCursor =
+      effPage <= 1
+        ? null
+        : overrides?.cursor !== undefined
+          ? overrides.cursor
+          : (cursorStackRef.current[effPage - 1] ?? null);
 
     const requestId = ++currentRequestIdRef.current;
     setLoading(true);
@@ -876,13 +894,20 @@ export function AthleteReviewQueue({
       if (effSearch.trim()) {
         params.set('search', effSearch.trim());
       }
+      if (activeCursor) {
+        params.set('cursor', activeCursor);
+      }
 
       const res = await fetch(`/api/admin/review-queue?${params.toString()}`);
       const data = await res.json();
       if (currentRequestIdRef.current !== requestId) return;
       if (data.success) {
-        setItems(data.items || []);
+        const nextItems = data.items || [];
+        setItems(nextItems);
+        setLoadedOnPageCount(nextItems.length);
         setTotalItems(data.total || 0);
+        setHasMore(Boolean(data.hasMore));
+        setNextCursor(typeof data.nextCursor === 'string' ? data.nextCursor : null);
         if (data.counts) {
           setCounts(data.counts);
         }
@@ -4597,116 +4622,137 @@ export function AthleteReviewQueue({
                         )}
 
                         {item.status === 'PENDING' && (
-                          <div className="flex items-center gap-2.5 flex-wrap pt-1">
-                            {isSameDbProfile ? (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={actionInProgress === item.id}
-                                  onClick={() =>
-                                    handleResolve(item.id, 'APPROVED', undefined, {
-                                      repair_action: 'CONFIRM_SAME_PROFILE_UPDATE_NAME',
-                                    })
-                                  }
-                                  className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Confirm Same Athlete &amp; Update Name to &ldquo;{scrapedDisplayName}&rdquo;</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={actionInProgress === item.id}
-                                  onClick={() =>
-                                    handleResolve(item.id, 'APPROVED', undefined, {
-                                      repair_action: 'CONFIRM_SAME_PROFILE_KEEP_NAME',
-                                    })
-                                  }
-                                  className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Confirm Same Athlete (Keep &ldquo;{dbDisplayName}&rdquo;)</span>
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={actionInProgress === item.id}
-                                  onClick={() => handleResolve(item.id, 'APPROVED')}
-                                  className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Approve &amp; Link IWF ↔ IWF Pair</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={actionInProgress === item.id}
-                                  onClick={() =>
-                                    handleResolve(item.id, 'APPROVED', undefined, {
-                                      repair_action: 'MIGRATE_IWF_PROFILE',
-                                    })
-                                  }
-                                  className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-                                  title="Move all results onto the new IWF ID and keep both IWF bio URLs linked in athlete_aliases"
-                                >
-                                  <ArrowRight className="w-3.5 h-3.5" />
-                                  <span>Migrate Results to IWF #{scrapedIwfId} &amp; Link Both</span>
-                                </button>
-                                {primaryResults.length > 0 && (
-                                  <button
-                                    type="button"
-                                    disabled={actionInProgress === item.id || selectedSplitIds.length === 0}
-                                    onClick={() =>
-                                      handleResolve(item.id, 'APPROVED', undefined, {
-                                        repair_action: 'SPLIT_IWF_PROFILE',
-                                        split_direction: 'PRIMARY_TO_OTHER',
-                                        selected_result_ids: selectedSplitIds,
-                                        link_profiles: Boolean(bioSplitLinkMap[item.id]),
-                                      })
-                                    }
-                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-                                    title="Move selected results from stored profile onto IWF #scrapedIwfId"
-                                  >
-                                    <GitFork className="w-3.5 h-3.5" />
-                                    <span>
-                                      Move {selectedSplitIds.length} Result(s) → IWF #{scrapedIwfId}
-                                      {bioSplitLinkMap[item.id] ? ' & Link' : ''}
-                                    </span>
-                                  </button>
-                                )}
-                                {otherResults.length > 0 && (
-                                  <button
-                                    type="button"
-                                    disabled={actionInProgress === item.id || selectedOtherSplitIds.length === 0}
-                                    onClick={() =>
-                                      handleResolve(item.id, 'APPROVED', undefined, {
-                                        repair_action: 'SPLIT_IWF_PROFILE',
-                                        split_direction: 'OTHER_TO_PRIMARY',
-                                        selected_result_ids: selectedOtherSplitIds,
-                                        link_profiles: Boolean(bioSplitLinkMap[item.id]),
-                                      })
-                                    }
-                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-                                    title="Move selected results from candidate profile onto stored IWF #dbIwfId"
-                                  >
-                                    <GitFork className="w-3.5 h-3.5" />
-                                    <span>
-                                      Move {selectedOtherSplitIds.length} Result(s) → IWF #{dbIwfId}
-                                      {bioSplitLinkMap[item.id] ? ' & Link' : ''}
-                                    </span>
-                                  </button>
-                                )}
-                              </>
+                          <div className="space-y-2.5 pt-1">
+                            {!isSameDbProfile && (
+                              <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/10 text-[11px] text-app-secondary leading-relaxed">
+                                <strong className="text-app-primary">Resolution Guide:</strong>{' '}
+                                <span className="text-emerald-300 font-semibold">Same Athlete</span> → Link both IWF IDs (or Migrate All &amp; Link).{' '}
+                                <span className="text-purple-300 font-semibold">Distinct Athletes (Conflated Results)</span> → Check the misattributed results above and click <em>Split Result(s)</em> with the alias-link box unchecked.{' '}
+                                <span className="text-rose-300 font-semibold">Distinct Athletes (No Conflation)</span> → Click <em>Dismiss Flag (No DB Changes)</em> to clear the queue item without modifying any profiles or results.
+                              </div>
                             )}
-                            <button
-                              type="button"
-                              disabled={actionInProgress === item.id}
-                              onClick={() => handleResolve(item.id, 'REJECTED')}
-                              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Reject (Distinct Athletes)</span>
-                            </button>
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                              {isSameDbProfile ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={actionInProgress === item.id}
+                                    onClick={() =>
+                                      handleResolve(item.id, 'APPROVED', undefined, {
+                                        repair_action: 'CONFIRM_SAME_PROFILE_UPDATE_NAME',
+                                      })
+                                    }
+                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>Confirm Same Athlete &amp; Update Name to &ldquo;{scrapedDisplayName}&rdquo;</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={actionInProgress === item.id}
+                                    onClick={() =>
+                                      handleResolve(item.id, 'APPROVED', undefined, {
+                                        repair_action: 'CONFIRM_SAME_PROFILE_KEEP_NAME',
+                                      })
+                                    }
+                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>Confirm Same Athlete (Keep &ldquo;{dbDisplayName}&rdquo;)</span>
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={actionInProgress === item.id}
+                                    onClick={() => handleResolve(item.id, 'APPROVED')}
+                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>Approve &amp; Link IWF ↔ IWF Pair</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={actionInProgress === item.id}
+                                    onClick={() =>
+                                      handleResolve(item.id, 'APPROVED', undefined, {
+                                        repair_action: 'MIGRATE_IWF_PROFILE',
+                                      })
+                                    }
+                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                    title="Move all results onto the new IWF ID and keep both IWF bio URLs linked in athlete_aliases"
+                                  >
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                    <span>Migrate Results to IWF #{scrapedIwfId} &amp; Link Both</span>
+                                  </button>
+                                  {primaryResults.length > 0 && (
+                                    <button
+                                      type="button"
+                                      disabled={actionInProgress === item.id || selectedSplitIds.length === 0}
+                                      onClick={() =>
+                                        handleResolve(item.id, 'APPROVED', undefined, {
+                                          repair_action: 'SPLIT_IWF_PROFILE',
+                                          split_direction: 'PRIMARY_TO_OTHER',
+                                          selected_result_ids: selectedSplitIds,
+                                          link_profiles: Boolean(bioSplitLinkMap[item.id]),
+                                        })
+                                      }
+                                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                      title={
+                                        bioSplitLinkMap[item.id]
+                                          ? `Move selected results from stored profile onto IWF #${scrapedIwfId} and link both profiles`
+                                          : `Split selected results off stored profile onto distinct athlete IWF #${scrapedIwfId} (no alias link)`
+                                      }
+                                    >
+                                      <GitFork className="w-3.5 h-3.5" />
+                                      <span>
+                                        {bioSplitLinkMap[item.id]
+                                          ? `Move ${selectedSplitIds.length} Result(s) → IWF #${scrapedIwfId} & Link`
+                                          : `Split ${selectedSplitIds.length} Result(s) → IWF #${scrapedIwfId} (Distinct Athletes)`}
+                                      </span>
+                                    </button>
+                                  )}
+                                  {otherResults.length > 0 && (
+                                    <button
+                                      type="button"
+                                      disabled={actionInProgress === item.id || selectedOtherSplitIds.length === 0}
+                                      onClick={() =>
+                                        handleResolve(item.id, 'APPROVED', undefined, {
+                                          repair_action: 'SPLIT_IWF_PROFILE',
+                                          split_direction: 'OTHER_TO_PRIMARY',
+                                          selected_result_ids: selectedOtherSplitIds,
+                                          link_profiles: Boolean(bioSplitLinkMap[item.id]),
+                                        })
+                                      }
+                                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                      title={
+                                        bioSplitLinkMap[item.id]
+                                          ? `Move selected results from candidate profile onto IWF #${dbIwfId} and link both profiles`
+                                          : `Split selected results off candidate profile onto distinct athlete IWF #${dbIwfId} (no alias link)`
+                                      }
+                                    >
+                                      <GitFork className="w-3.5 h-3.5" />
+                                      <span>
+                                        {bioSplitLinkMap[item.id]
+                                          ? `Move ${selectedOtherSplitIds.length} Result(s) → IWF #${dbIwfId} & Link`
+                                          : `Split ${selectedOtherSplitIds.length} Result(s) → IWF #${dbIwfId} (Distinct Athletes)`}
+                                      </span>
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                disabled={actionInProgress === item.id}
+                                onClick={() => handleResolve(item.id, 'REJECTED')}
+                                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                title="Dismiss this review flag without modifying iwf_lifters or iwf_meet_results. If results are conflated, select them above and use Split Result(s) instead."
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                <span>Dismiss Flag (No DB Changes)</span>
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -5723,10 +5769,20 @@ export function AthleteReviewQueue({
       )}
 
       {/* 8. Pagination Controls */}
-      {!loading && totalItems > limit && (
+      {!loading && (page > 1 || hasMore || totalItems > limit) && (
         <div className="p-3 bg-app-secondary border border-app-primary rounded-xl flex items-center justify-between text-xs text-app-secondary shadow-sm">
           <div>
-            Showing {(page - 1) * limit + 1}–{Math.min(page * limit, totalItems)} of {totalItems.toLocaleString()} items
+            {loadedOnPageCount > 0 && items.length < loadedOnPageCount ? (
+              <>
+                Showing <strong className="text-app-primary">{items.length}</strong> of {loadedOnPageCount} loaded on Page {page} •{' '}
+                <strong className="text-app-primary">{totalItems.toLocaleString()}</strong> remaining
+              </>
+            ) : (
+              <>
+                Showing <strong className="text-app-primary">{items.length}</strong> {items.length === 1 ? 'item' : 'items'} on Page {page} •{' '}
+                <strong className="text-app-primary">{totalItems.toLocaleString()}</strong> total
+              </>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -5738,11 +5794,15 @@ export function AthleteReviewQueue({
               <span>Previous</span>
             </button>
             <span className="px-2 font-mono text-[11px] text-app-primary">
-              Page {page} of {totalPages}
+              Page {page} of {Math.max(page, totalPages)}
             </span>
             <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
+              onClick={() => {
+                if (!hasMore || !nextCursor) return;
+                cursorStackRef.current = [...cursorStackRef.current.slice(0, page), nextCursor];
+                setPage((p) => p + 1);
+              }}
+              disabled={!hasMore || !nextCursor}
               className="px-2.5 py-1 rounded-lg border border-app-primary bg-white/[0.03] hover:bg-app-tertiary text-app-secondary hover:text-app-primary transition disabled:opacity-40 flex items-center gap-1"
             >
               <span>Next</span>
