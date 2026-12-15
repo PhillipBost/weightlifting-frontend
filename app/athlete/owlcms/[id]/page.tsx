@@ -1,18 +1,17 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import AthleteSkeleton from '../../[id]/components/AthleteSkeleton';
 import { AthleteProfileWrapper } from '../../[id]/components/AthleteProfileWrapper';
+import { getCachedAthleteData } from '@/lib/athletes/getAthleteData';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  
+
   try {
-    const res = await fetch(`${baseUrl}/api/athlete/owlcms-${id}`);
-    if (res.ok) {
-      const data = await res.json();
-      const name = data.athlete_name || `Athlete owlcms-${id}`;
+    const result = await getCachedAthleteData(`owlcms-${id}`);
+    if (result.status === 'ok' && result.data) {
+      const name = result.data.athlete_name || `Athlete owlcms-${id}`;
       return { title: `${name} | owlcms` };
     }
   } catch (err) {
@@ -31,32 +30,20 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function OwlcmsAthletePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  // Server-Side Data Pre-fetching (Eliminate Waterfall)
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  
-  let initialData = null;
-  let isNotFound = false;
-  try {
-    // We use the owlcms- prefix to explicitly route to the owlcms Database resolution path
-    const res = await fetch(`${baseUrl}/api/athlete/owlcms-${id}`, {
-      next: { revalidate: 0 },
-      headers: {
-        'Cache-Control': 'no-store, max-age=0'
-      }
-    });
-    
-    if (res.ok) {
-      initialData = await res.json();
-    } else if (res.status === 404) {
-      isNotFound = true;
+  const result = await getCachedAthleteData(`owlcms-${id}`);
+
+  if (result.status === 'redirect') {
+    if (result.httpStatus === 308) {
+      permanentRedirect(result.location);
     }
-  } catch (err) {
-    console.error(`[OWLCMS PRODUCTION SERVER FETCH ERROR for athlete ${id}]:`, err);
+    redirect(result.location);
   }
 
-  if (isNotFound) {
+  if (result.status === 'not_found' || result.status === 'bad_request') {
     notFound();
   }
+
+  const initialData = result.data;
 
   return (
     <div className="min-h-screen bg-app-gradient">

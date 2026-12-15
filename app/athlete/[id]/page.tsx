@@ -1,18 +1,17 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import AthleteSkeleton from './components/AthleteSkeleton';
 import { AthleteProfileWrapper } from './components/AthleteProfileWrapper';
+import { getCachedAthleteData } from '@/lib/athletes/getAthleteData';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  
+
   try {
-    const res = await fetch(`${baseUrl}/api/athlete/${encodeURIComponent(id)}`);
-    if (res.ok) {
-      const data = await res.json();
-      const name = data.usaw_athlete_name || data.athlete_name || `Athlete ${id}`;
+    const result = await getCachedAthleteData(id);
+    if (result.status === 'ok' && result.data && !result.data.isAmbiguous) {
+      const name = result.data.usaw_athlete_name || result.data.athlete_name || `Athlete ${id}`;
       return { title: `${name} | USAW` };
     }
   } catch (err) {
@@ -31,31 +30,20 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function AthletePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  // Server-Side Data Pre-fetching (Eliminate Waterfall)
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  
-  let initialData = null;
-  let isNotFound = false;
-  try {
-    const res = await fetch(`${baseUrl}/api/athlete/${encodeURIComponent(id)}`, {
-      next: { revalidate: 0 },
-      headers: {
-        'Cache-Control': 'no-store, max-age=0'
-      }
-    });
-    
-    if (res.ok) {
-      initialData = await res.json();
-    } else if (res.status === 404) {
-      isNotFound = true;
+  const result = await getCachedAthleteData(id);
+
+  if (result.status === 'redirect') {
+    if (result.httpStatus === 308) {
+      permanentRedirect(result.location);
     }
-  } catch (err) {
-    console.error(`[PRODUCTION SERVER FETCH ERROR for athlete ${id}]:`, err);
+    redirect(result.location);
   }
 
-  if (isNotFound) {
+  if (result.status === 'not_found' || result.status === 'bad_request') {
     notFound();
   }
+
+  const initialData = result.data;
 
   return (
     <div className="min-h-screen bg-app-gradient">
