@@ -534,11 +534,20 @@ export function AthleteShardRebuilder() {
                 <Info className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 {isSingleFederationSelected ? (
                   <span>
-                    Comma-separated internal lifter IDs for{' '}
-                    <strong className="text-slate-200">
-                      {FEDERATION_DISPLAY_NAMES[singleFederationKey!] || singleFederationKey}
-                    </strong>
-                    . Leave blank to rebuild all matching athletes in this federation.
+                    Comma-separated database primary keys:{' '}
+                    <code className="text-slate-200">
+                      {singleFederationKey === 'iwf'
+                        ? 'iwf_lifters.db_lifter_id'
+                        : singleFederationKey === 'usaw'
+                        ? 'usaw_lifters.lifter_id'
+                        : 'owlcms_lifters.lifter_id'}
+                    </code>
+                    {singleFederationKey === 'iwf'
+                      ? ' (not the public /athlete/iwf/<id> IWF ID).'
+                      : singleFederationKey === 'usaw'
+                      ? ' (not membership number or Sport80 ID).'
+                      : '.'}{' '}
+                    Leave blank to rebuild all matching athletes in this federation.
                   </span>
                 ) : (
                   <span>
