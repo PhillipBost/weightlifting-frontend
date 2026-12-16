@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { evaluationId, action, notes } = body;
+    const { evaluationId, action, notes, canonicalDisplayName, suppressAlternateName } = body;
 
     if (!evaluationId || !['CONFIRM_MATCH', 'REJECT_BLACKLIST', 'DISMISS_ISOLATED', 'REOPEN_REVIEW'].includes(action)) {
       return NextResponse.json(
@@ -88,10 +88,32 @@ export async function POST(request: Request) {
         );
       }
 
+      const rawCanonical =
+        canonicalDisplayName !== undefined && canonicalDisplayName !== null
+          ? String(canonicalDisplayName).trim()
+          : '';
+      if (
+        canonicalDisplayName !== undefined &&
+        canonicalDisplayName !== null &&
+        typeof canonicalDisplayName === 'string' &&
+        rawCanonical === ''
+      ) {
+        return NextResponse.json(
+          { success: false, error: 'canonicalDisplayName must be non-blank when provided.' },
+          { status: 400 }
+        );
+      }
+
+      const normalizedCanonicalName: string | null = rawCanonical || null;
+      const normalizedSuppressAlternate: boolean =
+        normalizedCanonicalName !== null ? Boolean(suppressAlternateName) : false;
+
       // Build pairwise payload adhering strictly to check_alias_type = 2
       const aliasPayload: Record<string, any> = {
         match_confidence: evalRow.confidence_score ? Math.round(Number(evalRow.confidence_score)) : 100,
         manual_override: true,
+        canonical_display_name: normalizedCanonicalName,
+        suppress_alternate_name: normalizedSuppressAlternate,
         updated_at: nowIso
       };
 
@@ -114,11 +136,11 @@ export async function POST(request: Request) {
         aliasPayload.owlcms_lifter_id = sourceId;
         aliasPayload.iwf_db_lifter_id = targetId;
       } else if (sCode === 'IWF' && tCode === 'IWF') {
-        aliasPayload.iwf_db_lifter_id = sourceId;
-        aliasPayload.iwf_db_lifter_id_2 = targetId;
+        aliasPayload.iwf_db_lifter_id = Math.min(sourceId, targetId);
+        aliasPayload.iwf_db_lifter_id_2 = Math.max(sourceId, targetId);
       } else if (sCode === 'OWLCMS' && tCode === 'OWLCMS') {
-        aliasPayload.owlcms_lifter_id = sourceId;
-        aliasPayload.owlcms_lifter_id_2 = targetId;
+        aliasPayload.owlcms_lifter_id = Math.min(sourceId, targetId);
+        aliasPayload.owlcms_lifter_id_2 = Math.max(sourceId, targetId);
       } else {
         return NextResponse.json(
           { success: false, error: `Unsupported federation pairing for athlete_aliases: ${sCode} ↔ ${tCode}` },
@@ -149,6 +171,8 @@ export async function POST(request: Request) {
             ...currentEb,
             admin_resolution: {
               action: 'CONFIRM_MATCH',
+              canonical_display_name: normalizedCanonicalName,
+              suppress_alternate_name: normalizedSuppressAlternate,
               resolved_by: user.email || user.id,
               resolved_at: nowIso
             }

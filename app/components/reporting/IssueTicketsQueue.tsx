@@ -71,6 +71,8 @@ interface StagePanelDraft {
   secondaryExplicitDbId: number | null;
   swapUsawDirection: boolean;
   meetId: string;
+  proposedCanonicalName: string;
+  suppressOriginalName: boolean;
   notes: string;
   submitting: boolean;
   error: string | null;
@@ -226,6 +228,8 @@ export function IssueTicketsQueue({
       secondaryExplicitDbId: null,
       swapUsawDirection: false,
       meetId,
+      proposedCanonicalName: (selectedItem?.item_notes || '').trim(),
+      suppressOriginalName: true,
       notes: '',
       submitting: false,
       error: null,
@@ -287,6 +291,18 @@ export function IssueTicketsQueue({
             : null,
           swap_usaw_direction: panel.swapUsawDirection,
           meet_id: panel.meetId.trim() ? Number(panel.meetId.trim()) : null,
+          proposed_canonical_name:
+            panel.category === 'data_hygiene_typo' &&
+            (panel.primaryEntity?.data_source === 'owlcms' ||
+              panel.primaryEntity?.data_source === 'iwf')
+              ? panel.proposedCanonicalName.trim()
+              : undefined,
+          suppress_original_name:
+            panel.category === 'data_hygiene_typo' &&
+            (panel.primaryEntity?.data_source === 'owlcms' ||
+              panel.primaryEntity?.data_source === 'iwf')
+              ? panel.suppressOriginalName
+              : undefined,
           notes: panel.notes.trim() || undefined,
         }),
       });
@@ -1403,8 +1419,14 @@ export function IssueTicketsQueue({
                     ? STAGEABLE_REVIEW_STREAMS.find((s) => s.category === panel.category) ||
                       STAGEABLE_REVIEW_STREAMS[0]
                     : null;
+                  const isSingleProfileTypo =
+                    panel &&
+                    panel.category === 'data_hygiene_typo' &&
+                    (panel.primaryEntity?.data_source === 'owlcms' ||
+                      panel.primaryEntity?.data_source === 'iwf');
                   const isUsawConsolidation =
                     panel &&
+                    !isSingleProfileTypo &&
                     ['duplicate_profile', 'name_change_merge', 'data_hygiene_typo'].includes(
                       panel.category
                     );
@@ -1626,11 +1648,13 @@ export function IssueTicketsQueue({
                               />
                             </div>
 
-                            {activeStreamMeta.supportsSecondAthlete && (
+                            {activeStreamMeta.supportsSecondAthlete && !isSingleProfileTypo && (
                               <div className="space-y-1.5 p-3 rounded-lg bg-app-primary/40 border border-app-primary">
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[11px] font-semibold text-app-secondary">
-                                    {activeStreamMeta.requiresSecondAthlete
+                                    {activeStreamMeta.requiresSecondAthlete ||
+                                    (panel.category === 'data_hygiene_typo' &&
+                                      panel.primaryEntity?.data_source === 'usaw')
                                       ? 'Second Athlete Profile (Required)'
                                       : 'Second Athlete Profile (Optional)'}
                                   </span>
@@ -1669,6 +1693,60 @@ export function IssueTicketsQueue({
                               </div>
                             )}
                           </div>
+
+                          {/* Single-Profile OWLCMS / IWF Name Typo Correction Inputs */}
+                          {isSingleProfileTypo && (
+                            <div className="p-3 rounded-lg bg-amber-500/[0.07] border border-amber-500/30 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                                  Single-Profile Canonical Name Correction ({panel.primaryEntity?.data_source.toUpperCase()})
+                                </span>
+                                <span className="text-[10px] text-app-muted">
+                                  No second athlete required
+                                </span>
+                              </div>
+                              <div className="space-y-1">
+                                <label className="block text-[11px] font-semibold text-app-secondary">
+                                  Proposed Canonical Display Name (Required)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={panel.proposedCanonicalName}
+                                  onChange={(e) =>
+                                    setStagePanels((prev) => ({
+                                      ...prev,
+                                      [ticket.id]: {
+                                        ...panel,
+                                        proposedCanonicalName: e.target.value,
+                                        error: null,
+                                      },
+                                    }))
+                                  }
+                                  placeholder="e.g. Thierry Gauthier"
+                                  className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-muted"
+                                />
+                              </div>
+                              <label className="flex items-center gap-2 text-[11px] text-app-primary cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={panel.suppressOriginalName}
+                                  onChange={(e) =>
+                                    setStagePanels((prev) => ({
+                                      ...prev,
+                                      [ticket.id]: {
+                                        ...panel,
+                                        suppressOriginalName: e.target.checked,
+                                      },
+                                    }))
+                                  }
+                                  className="rounded border-app-secondary text-indigo-500 focus:ring-indigo-500"
+                                />
+                                <span>
+                                  Hide original misspelled name from &ldquo;Also competed as&rdquo;
+                                </span>
+                              </label>
+                            </div>
+                          )}
 
                           {/* USAW Consolidation Direction Preview & Swap */}
                           {usawPreview && (

@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   try {
     const result = await getCachedAthleteData(`owlcms-${id}`);
     if (result.status === 'ok' && result.data) {
-      const name = result.data.athlete_name || `Athlete owlcms-${id}`;
+      const name = result.data.owlcms_athlete_name || result.data.athlete_name || `Athlete owlcms-${id}`;
       return { title: `${name} | owlcms` };
     }
   } catch (err) {

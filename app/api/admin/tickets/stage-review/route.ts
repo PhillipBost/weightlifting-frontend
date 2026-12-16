@@ -672,8 +672,64 @@ export async function POST(request: Request) {
 
     let existingPending: any = null;
 
-    // Stream 1-3: USAW Consolidation (duplicate_profile, name_change_merge, data_hygiene_typo)
+    // Stream 1-3: Name Typo (single-profile OWLCMS/IWF OR two-profile USAW) & USAW Consolidation
     if (
+      category === 'data_hygiene_typo' &&
+      (primaryAthlete.source === 'owlcms' || primaryAthlete.source === 'iwf')
+    ) {
+      const proposedCanonicalName = String(
+        body.proposed_canonical_name ?? selectedItem?.item_notes ?? ''
+      ).trim();
+      if (!proposedCanonicalName) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Enter the proposed canonical display name before pushing an OWLCMS/IWF name-typo correction.',
+          },
+          { status: 400 }
+        );
+      }
+
+      const suppressOriginalName =
+        body.suppress_original_name === undefined
+          ? true
+          : Boolean(body.suppress_original_name);
+
+      const { data: existingRows } = await supabaseAdmin
+        .from('admin_review_queue')
+        .select('*')
+        .eq('category', 'data_hygiene_typo')
+        .eq('status', 'PENDING')
+        .eq('primary_entity_type', primaryAthlete.entityType)
+        .eq('primary_entity_id', primaryAthlete.dbId)
+        .is('candidate_entity_id', null)
+        .limit(1);
+
+      if (existingRows && existingRows.length > 0) {
+        existingPending = existingRows[0];
+      }
+
+      const sourceLabel = primaryAthlete.source.toUpperCase();
+      insertPayload = {
+        category: 'data_hygiene_typo',
+        status: 'PENDING',
+        title: `Name Typo Correction (${sourceLabel}): "${primaryAthlete.athlete_name}" → "${proposedCanonicalName}"`,
+        primary_entity_type: primaryAthlete.entityType,
+        primary_entity_id: primaryAthlete.dbId,
+        candidate_entity_type: null,
+        candidate_entity_id: null,
+        confidence_score: 100,
+        evidence: {
+          issue_ticket_id: ticket.id,
+          issue_ticket_item_id: selectedItem?.id || null,
+          current_name: primaryAthlete.athlete_name,
+          proposed_canonical_name: proposedCanonicalName,
+          suppress_original_name: suppressOriginalName,
+          ...provenance,
+        },
+      };
+    } else if (
       category === 'duplicate_profile' ||
       category === 'name_change_merge' ||
       category === 'data_hygiene_typo'
@@ -760,19 +816,36 @@ export async function POST(request: Request) {
         );
       }
       if (primaryAthlete.source === secondaryAthlete.source) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Both profiles belong to ${primaryAthlete.source.toUpperCase()}. Choose profiles from two different federations/platforms for Cross-Federation Linking.`,
-          },
-          { status: 400 }
-        );
+        if (primaryAthlete.source === 'usaw') {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Both profiles belong to USAW. Use USAW Fractured Athlete Profiles or USAW Athlete Name Changes for USAW ↔ USAW consolidation.',
+            },
+            { status: 400 }
+          );
+        }
+        if (primaryAthlete.dbId === secondaryAthlete.dbId) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Both selected ${primaryAthlete.source.toUpperCase()} profiles resolve to the same database record (#${primaryAthlete.dbId}). Choose two distinct records.`,
+            },
+            { status: 400 }
+          );
+        }
       }
 
-      // Normalize ordering: IWF primary if present; else USAW primary + OWLCMS candidate
+      // Normalize ordering: same-platform canonicalized to LEAST/GREATEST; cross-platform IWF primary if present, else USAW primary + OWLCMS candidate
       let left: ResolvedAthlete = primaryAthlete;
       let right: ResolvedAthlete = secondaryAthlete;
-      if (secondaryAthlete.source === 'iwf') {
+      if (primaryAthlete.source === secondaryAthlete.source) {
+        if (primaryAthlete.dbId > secondaryAthlete.dbId) {
+          left = secondaryAthlete;
+          right = primaryAthlete;
+        }
+      } else if (secondaryAthlete.source === 'iwf') {
         left = secondaryAthlete;
         right = primaryAthlete;
       } else if (primaryAthlete.source === 'owlcms' && secondaryAthlete.source === 'usaw') {

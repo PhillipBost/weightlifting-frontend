@@ -109,6 +109,25 @@ export function AmbiguousReviewQueue({
   const [notice, setNotice] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [notesDraftMap, setNotesDraftMap] = useState<Record<number, string>>({});
   const [openNotesId, setOpenNotesId] = useState<number | null>(null);
+  const [namePolicyMap, setNamePolicyMap] = useState<
+    Record<number, { canonicalDisplayName: string; suppressAlternateName: boolean }>
+  >({});
+
+  const getDefaultNamePolicy = (item: LinkingEvaluationItem) => {
+    const srcName = (item.sourceAthlete?.name || '').trim();
+    const tgtName = (item.candidateAthlete?.name || '').trim();
+    const namesDiffer = Boolean(srcName && tgtName && srcName !== tgtName);
+    const sameFederation =
+      Boolean(item.sourceFederation?.code) &&
+      item.sourceFederation.code === item.targetFederation?.code;
+    return {
+      namesDiffer,
+      srcName,
+      tgtName,
+      canonicalDisplayName: srcName || tgtName,
+      suppressAlternateName: sameFederation,
+    };
+  };
 
   // Map top-level status tab to athlete_linking_evaluations status
   const mappedEvalStatus =
@@ -158,13 +177,32 @@ export function AmbiguousReviewQueue({
     setNotice(null);
     try {
       const notes = notesDraftMap[item.evaluationId] ?? item.reviewerNotes ?? undefined;
+      const defaults = getDefaultNamePolicy(item);
+      const savedPolicy = namePolicyMap[item.evaluationId];
+      const confirmPayload =
+        action === 'CONFIRM_MATCH' && defaults.namesDiffer
+          ? {
+              canonicalDisplayName: (
+                savedPolicy?.canonicalDisplayName || defaults.canonicalDisplayName
+              ).trim(),
+              suppressAlternateName:
+                savedPolicy?.suppressAlternateName ?? defaults.suppressAlternateName,
+            }
+          : action === 'CONFIRM_MATCH'
+          ? {
+              canonicalDisplayName: null,
+              suppressAlternateName: false,
+            }
+          : {};
+
       const res = await fetch('/api/admin/pipeline/review-action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           evaluationId: item.evaluationId,
           action,
-          notes
+          notes,
+          ...confirmPayload,
         })
       });
       const data = await res.json();
@@ -559,6 +597,124 @@ export function AmbiguousReviewQueue({
                     />
                   </div>
                 )}
+
+                {/* Canonical Display Name & Alternate Spelling Policy (shown when names differ on REVIEW_NEEDED) */}
+                {(() => {
+                  if (item.status !== 'REVIEW_NEEDED') return null;
+                  const defaults = getDefaultNamePolicy(item);
+                  if (!defaults.namesDiffer) return null;
+                  const currentPolicy = namePolicyMap[item.evaluationId] ?? {
+                    canonicalDisplayName: defaults.canonicalDisplayName,
+                    suppressAlternateName: defaults.suppressAlternateName,
+                  };
+                  const altName =
+                    currentPolicy.canonicalDisplayName === defaults.srcName
+                      ? defaults.tgtName
+                      : defaults.srcName;
+
+                  return (
+                    <div className="p-3.5 rounded-xl bg-indigo-500/[0.06] border border-indigo-500/25 space-y-3 text-xs">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="font-semibold text-indigo-300">
+                          Display Name &amp; Alternate Spelling Policy
+                        </span>
+                        <span className="text-[11px] text-app-muted">
+                          Choose how the linked athlete profile name will appear on the site
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-semibold text-app-secondary">
+                            Preferred Display Name
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {[
+                              { label: defaults.srcName, tag: `${item.sourceFederation.code} #${item.sourceAthlete?.id ?? ''}` },
+                              { label: defaults.tgtName, tag: `${item.targetFederation.code} #${item.candidateAthlete?.id ?? ''}` },
+                            ].map((opt) => {
+                              const selected = currentPolicy.canonicalDisplayName === opt.label;
+                              return (
+                                <button
+                                  key={`${opt.tag}-${opt.label}`}
+                                  type="button"
+                                  disabled={isActing}
+                                  onClick={() =>
+                                    setNamePolicyMap((prev) => ({
+                                      ...prev,
+                                      [item.evaluationId]: {
+                                        ...currentPolicy,
+                                        canonicalDisplayName: opt.label,
+                                      },
+                                    }))
+                                  }
+                                  className={`px-2.5 py-1.5 rounded-lg border text-left transition cursor-pointer disabled:opacity-50 ${
+                                    selected
+                                      ? 'bg-indigo-600/25 border-indigo-400 text-white font-semibold'
+                                      : 'bg-app-secondary border-app-primary text-app-secondary hover:text-app-primary'
+                                  }`}
+                                >
+                                  <div>{opt.label}</div>
+                                  <div className="text-[10px] opacity-75 font-mono">{opt.tag}</div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-semibold text-app-secondary">
+                            Alternate Spelling ({altName})
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <label className="flex items-center gap-2 cursor-pointer text-[11px] text-app-primary">
+                              <input
+                                type="radio"
+                                name={`alt-policy-${item.evaluationId}`}
+                                checked={currentPolicy.suppressAlternateName}
+                                disabled={isActing}
+                                onChange={() =>
+                                  setNamePolicyMap((prev) => ({
+                                    ...prev,
+                                    [item.evaluationId]: {
+                                      ...currentPolicy,
+                                      suppressAlternateName: true,
+                                    },
+                                  }))
+                                }
+                                className="text-indigo-500 focus:ring-indigo-500"
+                              />
+                              <span>
+                                <strong>Hide alternate spelling (typo)</strong> — do not show &ldquo;Also competed as {altName}&rdquo;
+                              </span>
+                            </label>
+                            <label className="flex items-center gap-2 cursor-pointer text-[11px] text-app-primary">
+                              <input
+                                type="radio"
+                                name={`alt-policy-${item.evaluationId}`}
+                                checked={!currentPolicy.suppressAlternateName}
+                                disabled={isActing}
+                                onChange={() =>
+                                  setNamePolicyMap((prev) => ({
+                                    ...prev,
+                                    [item.evaluationId]: {
+                                      ...currentPolicy,
+                                      suppressAlternateName: false,
+                                    },
+                                  }))
+                                }
+                                className="text-indigo-500 focus:ring-indigo-500"
+                              />
+                              <span>
+                                <strong>Show both</strong> — display &ldquo;Also competed as {altName}&rdquo;
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Bottom Decision Bar */}
                 <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">

@@ -239,6 +239,10 @@ export function AthleteReviewQueue({
 
   // Former Name Public Profile Display Overrides: itemId -> boolean
   const [formerNameDisplayMap, setFormerNameDisplayMap] = useState<Record<string, boolean>>({});
+  // Single-profile OWLCMS/IWF Name Typo Correction drafts: itemId -> { proposedCanonicalName, suppressOriginalName }
+  const [singleTypoDraftMap, setSingleTypoDraftMap] = useState<
+    Record<string, { proposedCanonicalName: string; suppressOriginalName: boolean }>
+  >({});
 
   // IWF Duplicate Scorecard Repair Drawer state: key = `${item.id}_${sc.db_result_id}`
   const [iwfRepairModeMap, setIwfRepairModeMap] = useState<Record<string, 'split_new' | 'reassign_existing' | null>>({});
@@ -2728,44 +2732,67 @@ export function AthleteReviewQueue({
 
                     {item.status === 'PENDING' && (
                       <>
-                        {(item.category === 'homonym_split' || item.category === 'iwf_duplicate' || item.category === 'cross_federation') ? null : (
-                          <button
-                            onClick={() => {
-                              const extraEv: Record<string, any> = {};
-                              if (['duplicate_profile', 'name_change_merge', 'data_hygiene_typo'].includes(item.category) && effSecId && effPriId) {
-                                extraEv.source_lifter_id = effSecId;
-                                extraEv.target_lifter_id = effPriId;
+                        {(item.category === 'homonym_split' || item.category === 'iwf_duplicate' || item.category === 'cross_federation') ? null : (() => {
+                          const isSingleProfileTypo =
+                            item.category === 'data_hygiene_typo' &&
+                            (item.primary_entity_type === 'owlcms_lifters' ||
+                              item.primary_entity_type === 'iwf_lifters');
+                          const typoDraft = singleTypoDraftMap[item.id] ?? {
+                            proposedCanonicalName: String(ev.proposed_canonical_name || ''),
+                            suppressOriginalName:
+                              ev.suppress_original_name !== undefined
+                                ? Boolean(ev.suppress_original_name)
+                                : true,
+                          };
+                          return (
+                            <button
+                              onClick={() => {
+                                const extraEv: Record<string, any> = {};
+                                if (isSingleProfileTypo) {
+                                  extraEv.proposed_canonical_name = typoDraft.proposedCanonicalName.trim();
+                                  extraEv.suppress_original_name = typoDraft.suppressOriginalName;
+                                } else if (['duplicate_profile', 'name_change_merge', 'data_hygiene_typo'].includes(item.category) && effSecId && effPriId) {
+                                  extraEv.source_lifter_id = effSecId;
+                                  extraEv.target_lifter_id = effPriId;
+                                }
+                                if (item.category === 'name_change_merge') {
+                                  extraEv.display_former_name = getFormerNameDisplay(item);
+                                }
+                                handleResolve(item.id, 'APPROVED', undefined, Object.keys(extraEv).length > 0 ? extraEv : undefined);
+                              }}
+                              disabled={
+                                isActing ||
+                                (isDistinctSport80Collision && !isCollisionAcked) ||
+                                (isSingleProfileTypo && !typoDraft.proposedCanonicalName.trim())
                               }
-                              if (item.category === 'name_change_merge') {
-                                extraEv.display_former_name = getFormerNameDisplay(item);
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 ${
+                                isDistinctSport80Collision
+                                  ? 'bg-amber-600 hover:bg-amber-500'
+                                  : 'bg-emerald-600 hover:bg-emerald-500'
+                              }`}
+                              title={
+                                isSingleProfileTypo
+                                  ? `Applies canonical display name "${typoDraft.proposedCanonicalName.trim() || '...'}" via resolve_name_typo_review and queues shard rebuild`
+                                  : isDistinctSport80Collision && !isCollisionAcked
+                                    ? 'Distinct Sport80 IDs detected. Confirm the collision acknowledgment checkbox below before approving consolidation.'
+                                    : item.category === 'name_change_merge'
+                                      ? `Consolidates Lifter ID ${effSecId} → Lifter ID ${effPriId} (${effPriLifter.athlete_name || ev.candidate_name || 'canonical profile'}), archives the source row, and rebuilds athlete profile`
+                                      : item.category === 'duplicate_profile'
+                                        ? `Consolidates Lifter ID ${effSecId} → Lifter ID ${effPriId} and deletes the obsolete secondary row`
+                                        : `Sanitizes corrupt scraper artifacts and consolidates Lifter ID ${effSecId} → Lifter ID ${effPriId}`
                               }
-                              handleResolve(item.id, 'APPROVED', undefined, Object.keys(extraEv).length > 0 ? extraEv : undefined);
-                            }}
-                            disabled={isActing || (isDistinctSport80Collision && !isCollisionAcked)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 ${
-                              isDistinctSport80Collision
-                                ? 'bg-amber-600 hover:bg-amber-500'
-                                : 'bg-emerald-600 hover:bg-emerald-500'
-                            }`}
-                            title={
-                              isDistinctSport80Collision && !isCollisionAcked
-                                ? 'Distinct Sport80 IDs detected. Confirm the collision acknowledgment checkbox below before approving consolidation.'
-                                : item.category === 'name_change_merge'
-                                  ? `Consolidates Lifter ID ${effSecId} → Lifter ID ${effPriId} (${effPriLifter.athlete_name || ev.candidate_name || 'canonical profile'}), archives the source row, and rebuilds athlete profile`
-                                  : item.category === 'duplicate_profile'
-                                    ? `Consolidates Lifter ID ${effSecId} → Lifter ID ${effPriId} and deletes the obsolete secondary row`
-                                    : `Sanitizes corrupt scraper artifacts and consolidates Lifter ID ${effSecId} → Lifter ID ${effPriId}`
-                            }
-                          >
-                            {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                            <span>{(() => {
-                              if (item.category === 'duplicate_profile') return 'Approve Profile Consolidation';
-                              if (item.category === 'data_hygiene_typo') return 'Approve Data Sanitization';
-                              if (item.category === 'name_change_merge') return 'Approve Name Change & Merge';
-                              return 'Approve';
-                            })()}</span>
-                          </button>
-                        )}
+                            >
+                              {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                              <span>{(() => {
+                                if (isSingleProfileTypo) return 'Approve Canonical Name';
+                                if (item.category === 'duplicate_profile') return 'Approve Profile Consolidation';
+                                if (item.category === 'data_hygiene_typo') return 'Approve Data Sanitization';
+                                if (item.category === 'name_change_merge') return 'Approve Name Change & Merge';
+                                return 'Approve';
+                              })()}</span>
+                            </button>
+                          );
+                        })()}
                         {item.category === 'duplicate_profile' && effSecResults.length > 0 && (() => {
                           const selectedUsawIds = usawDupSelections[item.id] || [];
                           const priTargetName =
@@ -3405,8 +3432,112 @@ export function AthleteReviewQueue({
                   );
                 })()}
 
-                {/* 2. Stream: USAW Profile Consolidation (name_change_merge, duplicate_profile, data_hygiene_typo) */}
+                {/* 2. Stream: Single-Profile OWLCMS / IWF Name Typo OR USAW Profile Consolidation */}
                 {['name_change_merge', 'duplicate_profile', 'data_hygiene_typo'].includes(item.category) && (() => {
+                  const isSingleProfileTypo =
+                    item.category === 'data_hygiene_typo' &&
+                    (item.primary_entity_type === 'owlcms_lifters' ||
+                      item.primary_entity_type === 'iwf_lifters');
+
+                  if (isSingleProfileTypo) {
+                    const isOwlcms = item.primary_entity_type === 'owlcms_lifters';
+                    const platformLabel = isOwlcms ? 'OWLCMS' : 'IWF';
+                    const profileHref = isOwlcms
+                      ? `/athlete/owlcms/${item.primary_entity_id}`
+                      : `/athlete/iwf/${item.primary_entity_id}`;
+                    const currentName = String(ev.current_name || 'Unknown');
+                    const draft = singleTypoDraftMap[item.id] ?? {
+                      proposedCanonicalName: String(ev.proposed_canonical_name || ''),
+                      suppressOriginalName:
+                        ev.suppress_original_name !== undefined
+                          ? Boolean(ev.suppress_original_name)
+                          : true,
+                    };
+
+                    return (
+                      <div className="space-y-3">
+                        <div className="p-3.5 rounded-xl bg-amber-500/[0.06] border border-amber-500/25 space-y-3 text-xs">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2">
+                              <span className="px-2 py-0.5 rounded font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px]">
+                                {platformLabel} Single-Profile Typo Correction
+                              </span>
+                              <span className="font-mono text-[11px] text-app-muted">
+                                {item.primary_entity_type} #{item.primary_entity_id}
+                              </span>
+                            </div>
+                            <Link
+                              href={profileHref}
+                              target="_blank"
+                              className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300 font-medium"
+                            >
+                              <span>OWLanalytics Athlete Profile</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </Link>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div className="p-2.5 rounded-lg bg-app-secondary/70 border border-app-primary">
+                              <div className="text-[10px] uppercase tracking-wider text-app-muted font-semibold">
+                                Current Profile Name
+                              </div>
+                              <div className="text-sm font-bold text-app-primary mt-0.5">
+                                {currentName}
+                              </div>
+                            </div>
+
+                            <div className="p-2.5 rounded-lg bg-app-secondary/70 border border-app-primary space-y-1">
+                              <label className="block text-[10px] uppercase tracking-wider text-app-muted font-semibold">
+                                Proposed Canonical Display Name
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.proposedCanonicalName}
+                                disabled={item.status !== 'PENDING' || isActing}
+                                onChange={(e) =>
+                                  setSingleTypoDraftMap((prev) => ({
+                                    ...prev,
+                                    [item.id]: {
+                                      ...draft,
+                                      proposedCanonicalName: e.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder="Enter canonical display name..."
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-app-primary border border-app-secondary text-xs text-app-primary focus:outline-none focus:border-indigo-500 disabled:opacity-60"
+                              />
+                            </div>
+                          </div>
+
+                          <label className="flex items-center gap-2 text-xs text-app-primary cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draft.suppressOriginalName}
+                              disabled={item.status !== 'PENDING' || isActing}
+                              onChange={(e) =>
+                                setSingleTypoDraftMap((prev) => ({
+                                  ...prev,
+                                  [item.id]: {
+                                    ...draft,
+                                    suppressOriginalName: e.target.checked,
+                                  },
+                                }))
+                              }
+                              className="rounded border-app-secondary text-indigo-500 focus:ring-indigo-500"
+                            />
+                            <span>
+                              Hide original misspelled name (<strong>{currentName}</strong>) from &ldquo;Also competed as&rdquo;
+                            </span>
+                          </label>
+
+                          <p className="text-[11px] text-app-muted">
+                            Approving executes <code className="text-app-secondary">resolve_name_typo_review</code> to apply the canonical display name across this profile/cluster and queue an automatic shard rebuild. Rejecting marks the item verified with no change.
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }
+
                   const titleMatch = item.title?.match(/(?:Name Change|Data Hygiene Correction):\s*"([^"]+)"\s*[↔→]\s*"([^"]+)"\s*(?:\(Member\s*#(\d+)\))?/)
                     || item.title?.match(/Duplicate Profile Records:\s*(.+?)\s*\(Member\s*#(\d+)\)/);
                   const isDuplicate = item.category === 'duplicate_profile';

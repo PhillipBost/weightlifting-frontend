@@ -70,12 +70,12 @@ export const STAGEABLE_REVIEW_STREAMS: readonly StageableReviewStreamMeta[] = [
   {
     category: 'data_hygiene_typo',
     dashboardFilter: 'data_hygiene_typo',
-    label: 'USAW Name Typo Corrections',
+    label: 'Name Typo Corrections (USAW / OWLCMS / IWF)',
     shortDescription:
-      'Consolidate a misspelled or malformed USAW profile into the clean canonical lifter record.',
-    requiresSecondAthlete: true,
+      'Correct a misspelled athlete name: single-profile canonical override for OWLCMS/IWF or record merge for USAW.',
+    requiresSecondAthlete: false,
     supportsSecondAthlete: true,
-    allowedPrimarySources: ['usaw'],
+    allowedPrimarySources: ['usaw', 'iwf', 'owlcms'],
   },
   {
     category: 'cross_federation',
@@ -263,6 +263,14 @@ export function recommendReviewStream(params: {
       return 'alias_decouple_review';
     }
     return 'cross_federation';
+  }
+
+  if (
+    (pageSrc === 'owlcms' || pageSrc === 'iwf') &&
+    issueCat === 'name_spelling' &&
+    !secSrc
+  ) {
+    return 'data_hygiene_typo';
   }
 
   if (pageSrc === 'iwf') {

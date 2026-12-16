@@ -249,8 +249,9 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
       athlete_name: athleteData.athlete_name,
       usaw_name: athleteData.usaw_athlete_name || athleteData.usaw_name,
       iwf_name: athleteData.iwf_athlete_name || athleteData.iwf_name,
+      owlcms_name: athleteData.owlcms_athlete_name || athleteData.owlcms_name,
       displayName: isOwlcmsMode
-        ? (athleteData.athlete_name || (athleteData.first_name ? `${athleteData.first_name} ${athleteData.last_name || ''}`.trim() : `Athlete owlcms-${id}`))
+        ? (athleteData.owlcms_athlete_name || athleteData.owlcms_name || athleteData.athlete_name || (athleteData.first_name ? `${athleteData.first_name} ${athleteData.last_name || ''}`.trim() : `Athlete owlcms-${id}`))
         : forceIwfMode 
           ? (athleteData.iwf_athlete_name || athleteData.iwf_name || athleteData.athlete_name) 
           : (athleteData.usaw_athlete_name || athleteData.usaw_name || athleteData.athlete_name),

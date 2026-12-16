@@ -2936,6 +2936,71 @@ export async function POST(request: Request) {
       }
     }
 
+    // 2.9. Single-profile OWLCMS / IWF Name-Typo Review via public.resolve_name_typo_review RPC
+    if (
+      currentItem.category === 'data_hygiene_typo' &&
+      (currentItem.primary_entity_type === 'owlcms_lifters' ||
+        currentItem.primary_entity_type === 'iwf_lifters') &&
+      (resolution === 'APPROVED' || resolution === 'REJECTED')
+    ) {
+      const pAction = resolution === 'APPROVED' ? 'APPROVE_CORRECTION' : 'VERIFY_NO_CHANGE';
+      const canonicalName =
+        resolution === 'APPROVED'
+          ? String(
+              updatedEvidence?.proposed_canonical_name ??
+                currentItem.evidence?.proposed_canonical_name ??
+                ''
+            ).trim() || null
+          : null;
+
+      if (resolution === 'APPROVED' && !canonicalName) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Provide a non-blank canonical display name before approving this name-typo correction.',
+          },
+          { status: 400 }
+        );
+      }
+
+      const suppressOriginal =
+        updatedEvidence?.suppress_original_name !== undefined
+          ? Boolean(updatedEvidence.suppress_original_name)
+          : currentItem.evidence?.suppress_original_name !== undefined
+            ? Boolean(currentItem.evidence.suppress_original_name)
+            : true;
+      const reason = String(notes ?? currentItem.evidence?.admin_notes ?? '').trim() || null;
+
+      const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc(
+        'resolve_name_typo_review',
+        {
+          p_review_id: String(reviewId),
+          p_action: pAction,
+          p_canonical_display_name: canonicalName,
+          p_suppress_original_name: suppressOriginal,
+          p_reason: reason,
+          p_actor_id: user.id,
+        }
+      );
+
+      if (rpcErr) {
+        return NextResponse.json(
+          { success: false, error: rpcErr.message || 'resolve_name_typo_review RPC failed' },
+          { status: 500 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        result: rpcData,
+        message:
+          resolution === 'APPROVED'
+            ? `Canonical display name "${canonicalName}" applied and shard rebuild queued.`
+            : 'Name-typo review verified with no change.',
+      });
+    }
+
     // 3. If USAW consolidation (name_change_merge, duplicate_profile, data_hygiene_typo): execute downstream merge and trigger shard refresh
     if (['name_change_merge', 'duplicate_profile', 'data_hygiene_typo'].includes(currentItem.category)) {
       const primaryLifterId = Number(currentItem.primary_entity_id);
