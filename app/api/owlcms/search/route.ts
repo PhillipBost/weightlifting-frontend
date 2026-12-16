@@ -69,6 +69,10 @@ export async function GET(request: NextRequest) {
         .limit(6)
     ]);
 
+    if (athletesRes.error) {
+      console.error('[OWLCMS SEARCH LIFTER QUERY ERROR]:', athletesRes.error);
+    }
+
     const rawAthletes = athletesRes.data || [];
     let athletes: any[] = [];
 
@@ -141,7 +145,7 @@ export async function GET(request: NextRequest) {
 
       // Step 2: Fetch any sibling OWLCMS lifters not in the initial search results
       const missingSiblingIds = Array.from(seenOwlcmsIds).filter((id) => !matchedIdSet.has(id));
-      const allLifterPool = [...rawAthletes];
+      const allLifterPool: any[] = [...rawAthletes];
       if (missingSiblingIds.length > 0) {
         const { data: siblingLifters } = await supabase
           .from('owlcms_lifters')
@@ -153,14 +157,14 @@ export async function GET(request: NextRequest) {
         }
       }
 
-      // Fetch latest meet date per lifter in pool (to pick single most recent club)
-      // and resolve federation short codes for membership numbers.
+      // Fetch latest meet date per lifter in pool (to pick single most recent club),
+      // enrich with v_owlcms_search_index_athletes view metadata, and resolve federation codes.
       const poolLifterIds = Array.from(new Set(allLifterPool.map((a: any) => a.lifter_id)));
       const fedIds = Array.from(
         new Set(allLifterPool.map((a: any) => a.membership_federation_id).filter(Boolean))
       );
 
-      const [latestMeetsRes, fedRegistryRes, fedLocRes] = await Promise.all([
+      const [latestMeetsRes, fedRegistryRes, fedLocRes, viewEnrichRes] = await Promise.all([
         poolLifterIds.length > 0
           ? supabase
               .from('owlcms_meet_results')
@@ -180,7 +184,37 @@ export async function GET(request: NextRequest) {
               .in('federation_id', fedIds)
               .eq('is_active', true)
           : Promise.resolve({ data: [] as any[] }),
+        poolLifterIds.length > 0
+          ? supabase
+              .from('v_owlcms_search_index_athletes')
+              .select('*')
+              .in('lifter_id', poolLifterIds)
+          : Promise.resolve({ data: [] as any[], error: null }),
       ]);
+
+      if ((viewEnrichRes as any)?.error) {
+        console.warn('[OWLCMS SEARCH VIEW ENRICH WARNING]:', (viewEnrichRes as any).error);
+      }
+      const viewByLifterId = new Map<number, any>();
+      for (const row of (viewEnrichRes as any)?.data || []) {
+        if (row && row.lifter_id != null) {
+          viewByLifterId.set(Number(row.lifter_id), row);
+        }
+      }
+      for (let i = 0; i < allLifterPool.length; i++) {
+        const base = allLifterPool[i];
+        const enriched = viewByLifterId.get(Number(base.lifter_id));
+        if (enriched) {
+          allLifterPool[i] = {
+            ...base,
+            country_code: enriched.country_code ?? base.country_code,
+            recent_club: enriched.recent_club ?? base.recent_club ?? null,
+            all_clubs: Array.isArray(enriched.all_clubs) ? enriched.all_clubs : base.all_clubs,
+            membership_number: enriched.membership_number ?? base.membership_number,
+            membership_federation_code: enriched.membership_federation_code ?? base.membership_federation_code ?? null,
+          };
+        }
+      }
 
       const latestDateByLifter = new Map<number, string>();
       for (const row of latestMeetsRes.data || []) {
@@ -281,7 +315,18 @@ export async function GET(request: NextRequest) {
         }
         primary.alternate_names = Array.from(altNameMap.values());
         primary.country_codes = Array.from(new Set(siblings.map((s: any) => s.country_code).filter(Boolean)));
-        primary.all_clubs = Array.from(new Set(siblings.map((s: any) => s.club_name).filter(Boolean)));
+        primary.all_clubs = Array.from(
+          new Set(
+            siblings
+              .flatMap((s: any) => [
+                ...(Array.isArray(s.all_clubs) ? s.all_clubs : []),
+                s.recent_club,
+                s.club_name,
+              ])
+              .map((c: any) => (typeof c === 'string' ? c.trim() : ''))
+              .filter(Boolean)
+          )
+        );
 
         // Pick single most recent club across siblings (by latest meet date, then highest lifter_id)
         const siblingsByRecency = [...siblings].sort((a, b) => {
@@ -290,8 +335,14 @@ export async function GET(request: NextRequest) {
           if (dateB !== dateA) return dateB.localeCompare(dateA);
           return b.lifter_id - a.lifter_id;
         });
-        const mostRecentClubRow = siblingsByRecency.find((s: any) => s.club_name && String(s.club_name).trim() !== '');
-        primary.recent_club = mostRecentClubRow ? String(mostRecentClubRow.club_name).trim() : null;
+        const mostRecentClubRow = siblingsByRecency.find(
+          (s: any) =>
+            (s.recent_club && String(s.recent_club).trim() !== '') ||
+            (s.club_name && String(s.club_name).trim() !== '')
+        );
+        primary.recent_club = mostRecentClubRow
+          ? String(mostRecentClubRow.recent_club || mostRecentClubRow.club_name).trim()
+          : null;
 
         // Pick membership number & issuing federation code across siblings
         const membershipRow = siblingsByRecency.find(
@@ -299,9 +350,10 @@ export async function GET(request: NextRequest) {
         );
         primary.membership_number = membershipRow ? String(membershipRow.membership_number).trim() : null;
         primary.membership_federation_code =
-          membershipRow?.membership_federation_id
+          (membershipRow?.membership_federation_code && String(membershipRow.membership_federation_code).trim()) ||
+          (membershipRow?.membership_federation_id
             ? (fedCodeMap.get(membershipRow.membership_federation_id) || null)
-            : null;
+            : null);
 
         deduped.push(primary);
       });

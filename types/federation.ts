@@ -532,6 +532,32 @@ export const CANONICAL_ACRONYMS: Record<string, string> = {
   "Newfoundland and Labrador Weightlifting Association": 'NLWA'
 };
 
+const CANONICAL_NAME_BY_ACRONYM: Record<string, string> = Object.entries(CANONICAL_ACRONYMS).reduce(
+  (acc, [fullName, code]) => {
+    const upper = code.toUpperCase();
+    // Prefer first/most specific entry if an acronym is shared (e.g., AWF)
+    if (!acc[upper]) {
+      acc[upper] = fullName;
+    }
+    return acc;
+  },
+  {} as Record<string, string>
+);
+
+/**
+ * Formats an isolated federation acronym or country/sub-national code into its
+ * defined "Full Name (CODE)" form per the Defined Acronym Standard.
+ */
+export function formatDefinedFederationCode(codeOrName: string): string {
+  const trimmed = (codeOrName || '').trim();
+  if (!trimmed) return '';
+  const upper = trimmed.toUpperCase();
+  if (CANONICAL_NAME_BY_ACRONYM[upper]) {
+    return `${CANONICAL_NAME_BY_ACRONYM[upper]} (${upper})`;
+  }
+  return formatDefinedTeam(trimmed);
+}
+
 /**
  * Universal Agent Protocol 10: Defined Acronym Standard
  * Acronyms must never be displayed in isolation. Permitted only when explicitly

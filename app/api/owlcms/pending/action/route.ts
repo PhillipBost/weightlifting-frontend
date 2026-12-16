@@ -11,6 +11,7 @@ import {
 import {
   resolveIssuingFederationId,
   resolveOrInsertOwlcmsLifters,
+  resolveOwlcmsClubName,
 } from '@/lib/owlcms/lifterResolver';
 
 export const dynamic = 'force-dynamic';
@@ -383,10 +384,7 @@ export async function POST(req: NextRequest) {
         const exactBirthDate = normalizeDate(ath.isoBirthDate || ath.fullBirthDate || ath.birthDate);
         const birthYear = exactBirthDate ? parseInt(exactBirthDate.split('-')[0], 10) : (ath.yearOfBirth || ath.birthYear || null);
         const membership = (ath.membership || ath.membershipNumber || '').toString().trim() || null;
-        let clubName = ath.club || null;
-        if (!clubName && ath.team !== undefined && teamMap.has(String(ath.team))) {
-          clubName = teamMap.get(String(ath.team)) || null;
-        }
+        const clubName = resolveOwlcmsClubName(ath, teamMap);
 
         // Match against existing results
         const matched = existingResults?.find((r) => {

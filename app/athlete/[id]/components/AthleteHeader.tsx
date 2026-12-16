@@ -152,15 +152,17 @@ export function AthleteHeader({
       const c = r.country || r.country_code || r.nation_code;
       if (c && typeof c === 'string' && c.length <= 4) codes.add(c.toUpperCase());
     });
-    (iwfResults || []).forEach((r: any) => {
-      const c = r.country || r.country_code || r.nation;
-      if (c && typeof c === 'string' && c.length <= 4) codes.add(c.toUpperCase());
-    });
+    if (Boolean(forceIwfMode) || Boolean(showIwfResults)) {
+      (iwfResults || []).forEach((r: any) => {
+        const c = r.country || r.country_code || r.nation;
+        if (c && typeof c === 'string' && c.length <= 4) codes.add(c.toUpperCase());
+      });
+    }
     return Array.from(codes).map(code => {
       const name = CANONICAL_COUNTRY_NAMES[code];
       return name ? `${name} (${code})` : code;
     });
-  }, [athlete, owlcmsResults, iwfResults]);
+  }, [athlete, owlcmsResults, iwfResults, forceIwfMode, showIwfResults]);
 
   const { birthYear, currentCompetitionAge } = React.useMemo(() => {
     const extractYear = (dateVal: unknown): number | null => {
@@ -473,7 +475,7 @@ export function AthleteHeader({
       const idx = label.lastIndexOf(' Membership #');
       if (idx !== -1) {
         demographicItems.push({
-          label: label.slice(0, idx),
+          label: `${label.slice(0, idx)} Membership`,
           value: `#${label.slice(idx + ' Membership #'.length)}`,
           fullWidth: label.length > 34,
         });

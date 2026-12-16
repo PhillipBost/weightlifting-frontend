@@ -13,6 +13,7 @@ import {
 } from '@/app/components/reporting/FlaggableTarget';
 import { PublicAnnotationBadge } from '@/app/components/reporting/PublicAnnotationBadge';
 import { normalizeDataSource } from '@/lib/reporting/sources';
+import { formatDefinedFederation, formatDefinedFederationCode } from '@/types/federation';
 import type { PublicRecordAnnotation } from '@/lib/reporting/types';
 
 const getBestQScore = (result: any) => {
@@ -54,6 +55,23 @@ const getBestGamx = (result: any) => {
   };
 };
 
+const getAffiliationRegionLabel = (result: any): string => {
+  if (result?.wso) return String(result.wso).trim();
+  if (result?.federation_name) {
+    return formatDefinedFederation(
+      String(result.federation_name).trim(),
+      result?.federation_short_code || null,
+      result?.country_code || null
+    );
+  }
+  const raw =
+    result?.federation_short_code ||
+    result?.federation ||
+    result?.country_code ||
+    '';
+  return raw ? formatDefinedFederationCode(String(raw)) : '';
+};
+
 const exportTableToCSV = (results: any[], athleteName: string, showAllColumns: boolean) => {
   try {
     const csvData = results.map(result => {
@@ -62,7 +80,7 @@ const exportTableToCSV = (results: any[], athleteName: string, showAllColumns: b
           'Date': new Date(result.date).toLocaleDateString('en-US'),
           'Meet': result.meet_name || '',
           'Level': result.meets?.Level || '',
-          'WSO': result.wso || '',
+          'WSO / Federation': getAffiliationRegionLabel(result),
           'Club': result.club_name || '',
           'Age Category': result.age_category || '',
           'Weight Class': result.weight_class || '',
@@ -320,7 +338,13 @@ export function AthleteResults({
                           className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none"
                           onClick={() => handleSort('wso')}
                         >
-                          WSO
+                          {(() => {
+                            const hasOwlcms = results.some((r: any) => r._source === 'owlcms');
+                            const hasUsaw = results.some((r: any) => !r._source || r._source === 'usaw');
+                            if (hasOwlcms && !hasUsaw) return 'Federation / Region';
+                            if (hasOwlcms && hasUsaw) return 'WSO / Federation';
+                            return 'WSO';
+                          })()}
                           <SortIcon column="wso" sortConfig={sortConfig} />
                         </th>
                         <th
@@ -721,7 +745,7 @@ export function AthleteResults({
                               </div>
                             </td>
                             <td className="px-2 py-1 whitespace-nowrap text-xs">{result.meets?.Level || '-'}</td>
-                            <td className="px-2 py-1 whitespace-nowrap text-xs">{result.wso || '-'}</td>
+                            <td className="px-2 py-1 whitespace-nowrap text-xs">{getAffiliationRegionLabel(result) || '-'}</td>
                             <td className="px-2 py-1 whitespace-nowrap text-xs">{result.club_name || '-'}</td>
                             <td className="px-2 py-1 whitespace-nowrap text-xs">{result.age_category || '-'}</td>
                             <td className="px-2 py-1 whitespace-nowrap text-xs">{result.weight_class || '-'}</td>

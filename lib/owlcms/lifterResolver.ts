@@ -93,6 +93,40 @@ export function normalizeToIocCountryCode(raw: unknown): string | null {
 }
 
 /**
+ * Resolves a human-readable OWLCMS club name while guarding against raw numeric
+ * OWLCMS Version 1 team.id hashes (e.g. "-773509932").
+ */
+export function resolveOwlcmsClubName(
+  ath: Record<string, any>,
+  teamMap: Map<string, string>
+): string | null {
+  const sanitize = (raw: unknown): string | null => {
+    if (raw === null || raw === undefined) return null;
+    const str = String(raw).trim();
+    if (!str) return null;
+    if (/^-?\d+$/.test(str)) {
+      const mapped = teamMap.get(str);
+      if (mapped && !/^-?\d+$/.test(mapped.trim())) {
+        return mapped.trim();
+      }
+      return null;
+    }
+    return str;
+  };
+
+  const fromClub = sanitize(ath?.club);
+  if (fromClub) return fromClub;
+
+  if (ath?.team !== undefined && ath?.team !== null) {
+    const mapped = teamMap.get(String(ath.team));
+    const fromTeam = sanitize(mapped ?? ath.team);
+    if (fromTeam) return fromTeam;
+  }
+
+  return null;
+}
+
+/**
  * Strictly resolve a canonical 3-letter IOC country code from an OWLCMS athlete record.
  * Splits comma-separated federationCodes (e.g. "AUS,QLD" -> "AUS") and never falls
  * back to raw non-IOC strings such as "QC", "QCM", or "IWF,PanAm,CWF,WCH,FHQ".
@@ -238,10 +272,7 @@ export async function resolveOrInsertOwlcmsLifters(
       ? parseInt(exactBirthDate.split('-')[0], 10)
       : (ath.yearOfBirth || ath.birthYear ? parseInt(String(ath.yearOfBirth || ath.birthYear), 10) : null);
 
-    let clubName = ath.club || null;
-    if (!clubName && ath.team !== undefined && teamMap.has(String(ath.team))) {
-      clubName = teamMap.get(String(ath.team)) || null;
-    }
+    const clubName = resolveOwlcmsClubName(ath, teamMap);
 
     const countryCode = resolveOwlcmsCountryCode(ath, teamMap);
     const membership = (ath.membership || ath.membershipNumber || '').toString().trim() || null;
