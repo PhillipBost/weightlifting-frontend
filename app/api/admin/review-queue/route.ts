@@ -2970,7 +2970,11 @@ export async function POST(request: Request) {
           : currentItem.evidence?.suppress_original_name !== undefined
             ? Boolean(currentItem.evidence.suppress_original_name)
             : true;
-      const reason = String(notes ?? currentItem.evidence?.admin_notes ?? '').trim() || null;
+      const reason =
+        String(notes ?? currentItem.evidence?.admin_notes ?? '').trim() ||
+        (resolution === 'APPROVED'
+          ? 'Approved canonical display name'
+          : 'Rejected proposal (verified no change needed)');
 
       const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc(
         'resolve_name_typo_review',
@@ -2985,8 +2989,41 @@ export async function POST(request: Request) {
       );
 
       if (rpcErr) {
+        const msg = String(rpcErr.message || '');
+        if (
+          resolution === 'REJECTED' &&
+          msg.toLowerCase().includes('linked open issue ticket')
+        ) {
+          const { error: fallbackErr } = await supabaseAdmin
+            .from('admin_review_queue')
+            .update({
+              status: 'REJECTED',
+              resolved_by: user.id,
+              resolved_at: new Date().toISOString(),
+              evidence: {
+                ...(currentItem.evidence && typeof currentItem.evidence === 'object'
+                  ? currentItem.evidence
+                  : {}),
+                admin_notes: reason,
+              },
+            })
+            .eq('id', reviewId);
+
+          if (fallbackErr) {
+            return NextResponse.json(
+              { success: false, error: fallbackErr.message || 'Failed to reject review item.' },
+              { status: 500 }
+            );
+          }
+
+          return NextResponse.json({
+            success: true,
+            message: 'Review proposal rejected (linked ticket was already closed).',
+          });
+        }
+
         return NextResponse.json(
-          { success: false, error: rpcErr.message || 'resolve_name_typo_review RPC failed' },
+          { success: false, error: msg || 'resolve_name_typo_review RPC failed' },
           { status: 500 }
         );
       }
@@ -3419,7 +3456,6 @@ export async function PATCH(request: Request) {
       .from('admin_review_queue')
       .update({
         evidence: nextEvidence,
-        updated_at: new Date().toISOString(),
       })
       .eq('id', reviewId);
 

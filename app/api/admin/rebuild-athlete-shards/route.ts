@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { SupabaseClient } from '@supabase/supabase-js';
 import {
   requireAdminUser,
   enqueueAdminScriptRun,
@@ -9,6 +10,125 @@ export const dynamic = 'force-dynamic';
 
 const VALID_FEDERATIONS = ['usaw', 'iwf', 'owlcms'] as const;
 type FederationKey = (typeof VALID_FEDERATIONS)[number];
+
+async function resolveAthleteInternalId(
+  supabaseAdmin: SupabaseClient,
+  source: string,
+  rawEntityId: string
+): Promise<{ federation: FederationKey; internalId: number; athleteName: string } | { error: string; status: number }> {
+  const cleanSource = source.trim().toLowerCase();
+  const cleanId = rawEntityId.trim();
+
+  if (cleanSource !== 'usaw' && cleanSource !== 'iwf' && cleanSource !== 'owlcms') {
+    return {
+      error: 'Unsupported source. Expected "usaw", "iwf", or "owlcms".',
+      status: 400,
+    };
+  }
+
+  if (!cleanId) {
+    return { error: 'Provide a valid athlete entityId.', status: 400 };
+  }
+
+  if (cleanSource === 'owlcms') {
+    const numericId = Number(cleanId.replace(/^owlcms-/i, ''));
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      return { error: 'Provide a valid positive numeric OWLCMS lifter ID.', status: 400 };
+    }
+    const { data: lifter, error } = await supabaseAdmin
+      .from('owlcms_lifters')
+      .select('lifter_id, athlete_name')
+      .eq('lifter_id', numericId)
+      .maybeSingle();
+
+    if (error || !lifter) {
+      return { error: error?.message || `OWLCMS lifter #${numericId} not found.`, status: 404 };
+    }
+    return {
+      federation: 'owlcms',
+      internalId: Number(lifter.lifter_id),
+      athleteName: String(lifter.athlete_name || '').trim(),
+    };
+  }
+
+  if (cleanSource === 'iwf') {
+    const numericId = Number(cleanId.replace(/^iwf-/i, ''));
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      return { error: 'Provide a valid positive numeric IWF lifter ID.', status: 400 };
+    }
+    let { data: lifter, error } = await supabaseAdmin
+      .from('iwf_lifters')
+      .select('db_lifter_id, iwf_lifter_id, athlete_name')
+      .eq('iwf_lifter_id', numericId)
+      .maybeSingle();
+
+    if (!lifter && !error) {
+      const fallback = await supabaseAdmin
+        .from('iwf_lifters')
+        .select('db_lifter_id, iwf_lifter_id, athlete_name')
+        .eq('db_lifter_id', numericId)
+        .maybeSingle();
+      lifter = fallback.data;
+      error = fallback.error;
+    }
+
+    if (error || !lifter) {
+      return { error: error?.message || `IWF lifter #${numericId} not found.`, status: 404 };
+    }
+    return {
+      federation: 'iwf',
+      internalId: Number(lifter.db_lifter_id),
+      athleteName: String(lifter.athlete_name || '').trim(),
+    };
+  }
+
+  // USAW: supports "u-<lifter_id>", raw membership_number, or raw lifter_id fallback
+  const isExplicitLifterId = /^u-\d+$/i.test(cleanId);
+  if (isExplicitLifterId) {
+    const lifterId = Number(cleanId.slice(2));
+    const { data: lifter, error } = await supabaseAdmin
+      .from('usaw_lifters')
+      .select('lifter_id, athlete_name')
+      .eq('lifter_id', lifterId)
+      .maybeSingle();
+
+    if (error || !lifter) {
+      return { error: error?.message || `USAW lifter #${lifterId} not found.`, status: 404 };
+    }
+    return {
+      federation: 'usaw',
+      internalId: Number(lifter.lifter_id),
+      athleteName: String(lifter.athlete_name || '').trim(),
+    };
+  }
+
+  let { data: lifter, error } = await supabaseAdmin
+    .from('usaw_lifters')
+    .select('lifter_id, athlete_name')
+    .eq('membership_number', cleanId)
+    .order('lifter_id', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (!lifter && !error && /^\d+$/.test(cleanId)) {
+    const fallback = await supabaseAdmin
+      .from('usaw_lifters')
+      .select('lifter_id, athlete_name')
+      .eq('lifter_id', Number(cleanId))
+      .maybeSingle();
+    lifter = fallback.data;
+    error = fallback.error;
+  }
+
+  if (error || !lifter) {
+    return { error: error?.message || `USAW lifter "${cleanId}" not found.`, status: 404 };
+  }
+  return {
+    federation: 'usaw',
+    internalId: Number(lifter.lifter_id),
+    athleteName: String(lifter.athlete_name || '').trim(),
+  };
+}
 
 function parseFederations(raw: unknown): {
   mode: 'all' | 'subset';
@@ -80,6 +200,8 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const {
+      source,
+      entityId,
       federations = 'all',
       ids = '',
       clustersOnly = false,
@@ -87,6 +209,59 @@ export async function POST(req: NextRequest) {
       dryRun = false,
       limit = '',
     } = body || {};
+
+    // Direct single-athlete rebuild from an individual athlete page
+    if (source !== undefined && entityId !== undefined) {
+      const resolved = await resolveAthleteInternalId(
+        supabaseAdmin,
+        String(source),
+        String(entityId)
+      );
+      if ('error' in resolved) {
+        return NextResponse.json(
+          { success: false, error: resolved.error },
+          { status: resolved.status }
+        );
+      }
+
+      const cliArgs: string[] = [
+        `--federation=${resolved.federation}`,
+        `--ids=${resolved.internalId}`,
+      ];
+      if (refreshBenchmarks) cliArgs.push('--refresh-benchmarks');
+      if (dryRun) cliArgs.push('--dry-run');
+
+      const commandPreview =
+        `node scripts/production/rebuild-athlete-shards.js ${cliArgs.join(' ')}`.trim();
+
+      const { row, error } = await enqueueAdminScriptRun(supabaseAdmin, {
+        scriptKey: 'rebuild_athlete_shards',
+        args: cliArgs,
+        commandPreview,
+        triggeredBy: user.email ?? user.id,
+      });
+
+      if (error || !row) {
+        return NextResponse.json(
+          { success: false, error: error || 'Failed to enqueue Athlete Shard Rebuild.' },
+          { status: 500 }
+        );
+      }
+
+      return NextResponse.json(
+        {
+          success: true,
+          runId: Number(row.id),
+          status: 'QUEUED',
+          command: row.command_preview || commandPreview,
+          resolvedFederation: resolved.federation,
+          resolvedInternalId: resolved.internalId,
+          athleteName: resolved.athleteName,
+          run: row,
+        },
+        { status: 202 }
+      );
+    }
 
     const parsedFed = parseFederations(federations);
     if ('error' in parsedFed) {

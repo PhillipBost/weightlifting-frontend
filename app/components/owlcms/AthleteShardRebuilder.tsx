@@ -18,7 +18,13 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Search,
+  User,
+  X,
 } from 'lucide-react';
+import { iwfAthleteSearch } from '@/lib/search/iwfAthleteSearch';
+import { usawAthleteSearch } from '@/lib/search/usawAthleteSearch';
+import { stripPunctuation } from '@/lib/search/searchUtils';
 import {
   pollAdminScriptRun,
   cancelAdminScriptRun,
@@ -29,6 +35,13 @@ import {
 } from '@/lib/admin/pollAdminScriptRun';
 
 type FederationKey = 'usaw' | 'iwf' | 'owlcms';
+
+interface SelectedAthleteTarget {
+  federation: FederationKey;
+  internalId: number;
+  name: string;
+  subLabel: string;
+}
 
 interface FederationBreakdown {
   targets: number;
@@ -116,6 +129,12 @@ export function AthleteShardRebuilder() {
     'owlcms',
   ]);
   const [idsInput, setIdsInput] = useState<string>('');
+  const [selectedAthletes, setSelectedAthletes] = useState<SelectedAthleteTarget[]>([]);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchResults, setSearchResults] = useState<SelectedAthleteTarget[]>([]);
+  const [isSearchingAthletes, setIsSearchingAthletes] = useState<boolean>(false);
+  const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
+  const [queuedBatchNotice, setQueuedBatchNotice] = useState<string | null>(null);
   const [limitInput, setLimitInput] = useState<string>('');
   const [refreshBenchmarks, setRefreshBenchmarks] = useState<boolean>(false);
   const [clustersOnly, setClustersOnly] = useState<boolean>(false);
@@ -138,10 +157,157 @@ export function AthleteShardRebuilder() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const logContainerRef = useRef<HTMLPreElement | null>(null);
   const stickToBottomRef = useRef<boolean>(true);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
 
   const isAllSelected = selectedFederations.length === FEDERATION_OPTIONS.length;
   const isSingleFederationSelected = selectedFederations.length === 1;
   const singleFederationKey = isSingleFederationSelected ? selectedFederations[0] : null;
+  const hasSelectedAthletes = selectedAthletes.length > 0;
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
+        setIsSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setSearchResults([]);
+      setIsSearchingAthletes(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setIsSearchingAthletes(true);
+      const cleaned = stripPunctuation(trimmed);
+      const searchOptions = { prefix: true, fuzzy: 0.2, limit: 8 };
+
+      try {
+        const [owlcmsRes] = await Promise.all([
+          fetch(`/api/owlcms/search?q=${encodeURIComponent(cleaned)}`, {
+            cache: 'no-store',
+          })
+            .then((r) => r.json())
+            .catch(() => ({ athletes: [] })),
+          usawAthleteSearch.init().catch(() => undefined),
+          iwfAthleteSearch.init().catch(() => undefined),
+        ]);
+
+        if (cancelled) return;
+
+        const candidates: SelectedAthleteTarget[] = [];
+
+        const usawHits = usawAthleteSearch.search(cleaned, searchOptions);
+        for (const r of usawHits.slice(0, 6)) {
+          const internalId = Number(r.id);
+          if (!Number.isInteger(internalId) || internalId <= 0) continue;
+          const loc = [r.club, r.wso].filter(Boolean).join(' • ');
+          candidates.push({
+            federation: 'usaw',
+            internalId,
+            name: String(r.name || ''),
+            subLabel: [
+              r.gender,
+              loc,
+              r.membership_number ? `Mem #${r.membership_number}` : null,
+              `ID #${internalId}`,
+            ]
+              .filter(Boolean)
+              .join(' • '),
+          });
+        }
+
+        const iwfHits = iwfAthleteSearch.search(cleaned, searchOptions);
+        for (const r of iwfHits.slice(0, 6)) {
+          const internalId = Number(r.id);
+          if (!Number.isInteger(internalId) || internalId <= 0) continue;
+          candidates.push({
+            federation: 'iwf',
+            internalId,
+            name: String(r.name || ''),
+            subLabel: [
+              r.gender,
+              r.country,
+              r.iwfId ? `IWF #${r.iwfId}` : null,
+              `DB #${internalId}`,
+            ]
+              .filter(Boolean)
+              .join(' • '),
+          });
+        }
+
+        for (const r of (owlcmsRes?.athletes || []).slice(0, 6)) {
+          const internalId = Number(r.lifter_id);
+          if (!Number.isInteger(internalId) || internalId <= 0) continue;
+          candidates.push({
+            federation: 'owlcms',
+            internalId,
+            name: String(r.athlete_name || ''),
+            subLabel: [r.gender, r.club_name, r.country_code, `ID #${internalId}`]
+              .filter(Boolean)
+              .join(' • '),
+          });
+        }
+
+        const seen = new Set(
+          selectedAthletes.map((a) => `${a.federation}:${a.internalId}`)
+        );
+        const deduped = candidates.filter((c) => {
+          const key = `${c.federation}:${c.internalId}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+
+        setSearchResults(deduped.slice(0, 14));
+        setIsSearchOpen(true);
+      } catch {
+        if (!cancelled) setSearchResults([]);
+      } finally {
+        if (!cancelled) setIsSearchingAthletes(false);
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, selectedAthletes]);
+
+  const handleAddAthlete = (athlete: SelectedAthleteTarget) => {
+    setSelectedAthletes((prev) => {
+      if (
+        prev.some(
+          (a) =>
+            a.federation === athlete.federation &&
+            a.internalId === athlete.internalId
+        )
+      ) {
+        return prev;
+      }
+      return [...prev, athlete];
+    });
+    setSearchQuery('');
+    setSearchResults([]);
+    setIsSearchOpen(false);
+  };
+
+  const handleRemoveAthlete = (federation: FederationKey, internalId: number) => {
+    setSelectedAthletes((prev) =>
+      prev.filter(
+        (a) => !(a.federation === federation && a.internalId === internalId)
+      )
+    );
+  };
 
   const federationFlagValue = useMemo(() => {
     if (isAllSelected) return 'all';
@@ -150,15 +316,51 @@ export function AthleteShardRebuilder() {
       .join(',');
   }, [isAllSelected, selectedFederations]);
 
-  const previewFlags = useMemo(() => {
+  const plannedJobs = useMemo(() => {
+    const manualIdTokens =
+      isSingleFederationSelected && idsInput.trim()
+        ? idsInput
+            .split(/[\s,]+/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
+
+    if (selectedAthletes.length > 0) {
+      const grouped = new Map<FederationKey, string[]>();
+      for (const a of selectedAthletes) {
+        const list = grouped.get(a.federation) || [];
+        list.push(String(a.internalId));
+        grouped.set(a.federation, list);
+      }
+      if (isSingleFederationSelected && singleFederationKey && manualIdTokens.length > 0) {
+        const list = grouped.get(singleFederationKey) || [];
+        list.push(...manualIdTokens);
+        grouped.set(singleFederationKey, list);
+      }
+
+      return FEDERATION_OPTIONS.map((o) => o.key)
+        .filter((fed) => grouped.has(fed))
+        .map((fed) => {
+          const uniqueIds = Array.from(new Set(grouped.get(fed) || []));
+          const flags: string[] = [
+            `--federation=${fed}`,
+            `--ids=${uniqueIds.join(',')}`,
+          ];
+          if (limitInput.trim()) flags.push(`--limit=${limitInput.trim()}`);
+          if (clustersOnly) flags.push('--clusters-only');
+          if (refreshBenchmarks) flags.push('--refresh-benchmarks');
+          if (dryRun) flags.push('--dry-run');
+          return {
+            federations: [fed] as FederationKey[] | 'all',
+            ids: uniqueIds.join(','),
+            flags,
+          };
+        });
+    }
+
     const flags: string[] = [`--federation=${federationFlagValue || '<select>'}`];
-    if (isSingleFederationSelected && idsInput.trim()) {
-      const normalizedIds = idsInput
-        .split(/[\s,]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .join(',');
-      if (normalizedIds) flags.push(`--ids=${normalizedIds}`);
+    if (manualIdTokens.length > 0) {
+      flags.push(`--ids=${Array.from(new Set(manualIdTokens)).join(',')}`);
     }
     if (limitInput.trim()) {
       flags.push(`--limit=${limitInput.trim()}`);
@@ -166,11 +368,22 @@ export function AthleteShardRebuilder() {
     if (clustersOnly) flags.push('--clusters-only');
     if (refreshBenchmarks) flags.push('--refresh-benchmarks');
     if (dryRun) flags.push('--dry-run');
-    return flags;
+
+    return [
+      {
+        federations: isAllSelected ? ('all' as const) : selectedFederations,
+        ids: manualIdTokens.length > 0 ? Array.from(new Set(manualIdTokens)).join(',') : '',
+        flags,
+      },
+    ];
   }, [
-    federationFlagValue,
+    selectedAthletes,
     isSingleFederationSelected,
+    singleFederationKey,
     idsInput,
+    federationFlagValue,
+    isAllSelected,
+    selectedFederations,
     limitInput,
     clustersOnly,
     refreshBenchmarks,
@@ -295,43 +508,66 @@ export function AthleteShardRebuilder() {
 
     setErrorMsg(null);
     setCancelledMsg(null);
+    setQueuedBatchNotice(null);
     setSummary(null);
     setLogs('');
     setActiveRun(null);
 
-    if (selectedFederations.length === 0) {
-      setErrorMsg('Select at least one federation before queuing a shard rebuild.');
+    if (!hasSelectedAthletes && selectedFederations.length === 0) {
+      setErrorMsg('Select at least one federation or athlete before queuing a shard rebuild.');
       return;
     }
 
     try {
       setIsRunning(true);
-      const res = await fetch('/api/admin/rebuild-athlete-shards', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          federations: isAllSelected ? 'all' : selectedFederations,
-          ids: isSingleFederationSelected ? idsInput.trim() : '',
-          limit: limitInput.trim(),
-          clustersOnly,
-          refreshBenchmarks,
-          dryRun,
-        }),
-      });
+      const queuedRuns: { runId: number; run: AdminScriptRunRecord | null }[] = [];
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success || !data.runId) {
-        setIsRunning(false);
-        setErrorMsg(data.error || `Failed to enqueue shard rebuild (HTTP ${res.status}).`);
-        return;
+      for (const job of plannedJobs) {
+        const res = await fetch('/api/admin/rebuild-athlete-shards', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            federations: job.federations,
+            ids: job.ids,
+            limit: limitInput.trim(),
+            clustersOnly,
+            refreshBenchmarks,
+            dryRun,
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success || !data.runId) {
+          setIsRunning(false);
+          setErrorMsg(data.error || `Failed to enqueue shard rebuild (HTTP ${res.status}).`);
+          fetchRecentRuns();
+          return;
+        }
+
+        queuedRuns.push({
+          runId: Number(data.runId),
+          run: (data.run as AdminScriptRunRecord) || null,
+        });
       }
 
-      const queuedRun = (data.run as AdminScriptRunRecord) || null;
-      if (queuedRun) {
-        setActiveRun(queuedRun);
+      if (queuedRuns.length > 1) {
+        setQueuedBatchNotice(
+          `Queued ${queuedRuns.length} federation-scoped shard rebuild runs (${queuedRuns
+            .map((r) => `#${r.runId}`)
+            .join(', ')}). Tracking Run #${queuedRuns[0].runId} below; inspect any run from Recent Runs.`
+        );
+      }
+
+      const primary = queuedRuns[0];
+      if (primary?.run) {
+        setActiveRun(primary.run);
       }
       fetchRecentRuns();
-      await attachPollingToRun(Number(data.runId), queuedRun);
+      if (primary) {
+        await attachPollingToRun(primary.runId, primary.run);
+      } else {
+        setIsRunning(false);
+      }
     } catch (err: any) {
       setIsRunning(false);
       setErrorMsg(err?.message || 'Failed to enqueue shard rebuild.');
@@ -505,6 +741,133 @@ export function AthleteShardRebuilder() {
             </div>
           </div>
 
+          {/* Athlete Omnisearch Picker */}
+          <div ref={searchContainerRef} className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label
+                htmlFor="shard-athlete-omnisearch"
+                className="text-sm font-semibold text-slate-200"
+              >
+                Target Athletes by Name{' '}
+                <span className="text-slate-500 font-normal">(Omnisearch)</span>
+              </label>
+              {selectedAthletes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedAthletes([])}
+                  disabled={isRunning}
+                  className="text-xs text-slate-400 hover:text-rose-300 transition cursor-pointer disabled:opacity-50"
+                >
+                  Clear selected ({selectedAthletes.length})
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-slate-400">
+              Search USAW, IWF, and OWLCMS athletes by name to target their internal lifter IDs directly.
+              Selecting athletes from multiple federations automatically queues one job per federation.
+            </p>
+
+            {selectedAthletes.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                {selectedAthletes.map((athlete) => {
+                  const fedMeta = FEDERATION_OPTIONS.find((f) => f.key === athlete.federation);
+                  return (
+                    <span
+                      key={`${athlete.federation}:${athlete.internalId}`}
+                      className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs bg-slate-950/90 border border-slate-700/80 text-slate-100"
+                    >
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                          fedMeta?.accentClass || 'bg-slate-800 border-slate-600 text-slate-300'
+                        }`}
+                      >
+                        {fedMeta?.shortLabel || athlete.federation.toUpperCase()}
+                      </span>
+                      <span className="font-medium max-w-[200px] truncate">{athlete.name}</span>
+                      <span className="font-mono text-[11px] text-slate-400">
+                        #{athlete.internalId}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAthlete(athlete.federation, athlete.internalId)}
+                        disabled={isRunning}
+                        className="text-slate-400 hover:text-rose-400 transition cursor-pointer disabled:opacity-50"
+                        aria-label={`Remove ${athlete.name}`}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="shard-athlete-omnisearch"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (!isSearchOpen) setIsSearchOpen(true);
+                }}
+                onFocus={() => {
+                  if (searchResults.length > 0) setIsSearchOpen(true);
+                }}
+                disabled={isRunning}
+                placeholder="Search athlete name across USAW, IWF, and OWLCMS..."
+                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400/70 disabled:opacity-50"
+              />
+              {isSearchingAthletes && (
+                <Loader2 className="w-4 h-4 text-slate-400 animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />
+              )}
+
+              {isSearchOpen && searchQuery.trim().length >= 2 && (
+                <div className="absolute left-0 right-0 top-full mt-1.5 z-50 max-h-64 overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl divide-y divide-slate-800">
+                  {searchResults.length === 0 && !isSearchingAthletes ? (
+                    <div className="p-3 text-xs text-slate-400">
+                      No matching athletes found for &ldquo;{searchQuery.trim()}&rdquo;.
+                    </div>
+                  ) : (
+                    searchResults.map((item) => {
+                      const fedMeta = FEDERATION_OPTIONS.find((f) => f.key === item.federation);
+                      return (
+                        <button
+                          key={`${item.federation}:${item.internalId}`}
+                          type="button"
+                          onClick={() => handleAddAthlete(item)}
+                          className="w-full text-left px-3.5 py-2.5 hover:bg-slate-800/80 transition flex items-start gap-2.5 cursor-pointer"
+                        >
+                          <User className="w-4 h-4 mt-0.5 text-slate-400 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-semibold text-white truncate">
+                                {item.name}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border shrink-0 ${
+                                  fedMeta?.accentClass || 'bg-slate-800 border-slate-600 text-slate-300'
+                                }`}
+                              >
+                                {fedMeta?.shortLabel || item.federation.toUpperCase()}
+                              </span>
+                            </div>
+                            {item.subLabel && (
+                              <div className="text-xs text-slate-400 truncate mt-0.5">
+                                {item.subLabel}
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Optional Lifter IDs & Per-Federation Limit */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="md:col-span-2 space-y-1.5">
@@ -665,11 +1028,19 @@ export function AthleteShardRebuilder() {
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-2 border-t border-slate-800">
             <div className="flex-1 min-w-0 bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2.5 overflow-x-auto">
               <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">
-                Queued Script Flags
+                {plannedJobs.length > 1
+                  ? `Queued Script Commands (${plannedJobs.length} Federation Jobs)`
+                  : 'Queued Script Flags'}
               </div>
-              <code className="text-xs text-amber-300 font-mono whitespace-nowrap">
-                rebuild_athlete_shards {previewFlags.join(' ')}
-              </code>
+              <div className="space-y-1">
+                {plannedJobs.map((job, idx) => (
+                  <div key={idx}>
+                    <code className="text-xs text-amber-300 font-mono whitespace-nowrap">
+                      rebuild_athlete_shards {job.flags.join(' ')}
+                    </code>
+                  </div>
+                ))}
+              </div>
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
@@ -691,7 +1062,7 @@ export function AthleteShardRebuilder() {
 
               <button
                 type="submit"
-                disabled={isRunning || selectedFederations.length === 0}
+                disabled={isRunning || (!hasSelectedAthletes && selectedFederations.length === 0)}
                 className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition shadow-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                   dryRun
                     ? 'bg-amber-600 hover:bg-amber-500 text-white'
@@ -711,7 +1082,11 @@ export function AthleteShardRebuilder() {
                       ? 'Queued (Waiting for Worker)...'
                       : 'Running Rebuild...'
                     : dryRun
-                    ? 'Queue Dry-Run Preview'
+                    ? plannedJobs.length > 1
+                      ? `Queue ${plannedJobs.length} Dry-Run Previews`
+                      : 'Queue Dry-Run Preview'
+                    : plannedJobs.length > 1
+                    ? `Queue ${plannedJobs.length} Shard Rebuilds`
                     : 'Queue Shard Rebuild'}
                 </span>
               </button>
@@ -720,6 +1095,15 @@ export function AthleteShardRebuilder() {
         </form>
 
         {/* Status Alerts */}
+        {queuedBatchNotice && (
+          <div className="mt-5 p-4 rounded-xl bg-sky-950/50 border border-sky-500/40 flex items-start gap-3 text-sm text-sky-200">
+            <Info className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-semibold text-sky-100">Multiple Federation Jobs Queued</div>
+              <p className="text-xs text-sky-200/90 mt-0.5">{queuedBatchNotice}</p>
+            </div>
+          </div>
+        )}
         {errorMsg && (
           <div className="mt-5 p-4 rounded-xl bg-rose-950/50 border border-rose-500/40 flex items-start gap-3 text-sm text-rose-200">
             <XCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />

@@ -150,8 +150,8 @@ export const DATA_CORRECTION_ISSUE_OPTIONS: ReadonlyArray<{
   },
   {
     value: 'name_spelling',
-    label: 'Athlete name spelling or formatting',
-    description: 'Misspelled name, accent/diacritic issue, or name change.',
+    label: 'Name spelling, formatting, or name change / former name',
+    description: 'Misspelled name, accent/diacritic issue, or suggest a former / changed name (with optional years).',
   },
   {
     value: 'missing_results',
@@ -262,9 +262,9 @@ export function getIssueOptionsForTarget(
       return [
         {
           value: 'name_spelling',
-          label: 'Athlete name spelling or formatting',
+          label: 'Name spelling, formatting, or name change / former name',
           description:
-            'Misspelled name, accent/diacritic issue, or name change.',
+            'Misspelled name, accent/diacritic issue, or suggest a former / changed name (with optional years).',
         },
         {
           value: 'combined_same_name_athletes',
@@ -437,7 +437,7 @@ export const ISSUE_CATEGORY_LABELS: Record<IssueCategory, string> = {
   incorrect_result_data: 'Incorrect competition result details',
   combined_same_name_athletes: 'Two same-name athletes combined',
   split_athlete_profiles: 'One athlete split across profiles',
-  name_spelling: 'Name spelling or formatting',
+  name_spelling: 'Name spelling / name change',
   missing_results: 'Missing competition result(s)',
   duplicate_result: 'Duplicate competition result',
   other: 'Other data issue',

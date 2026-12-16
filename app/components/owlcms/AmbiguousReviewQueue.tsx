@@ -116,10 +116,10 @@ export function AmbiguousReviewQueue({
   const getDefaultNamePolicy = (item: LinkingEvaluationItem) => {
     const srcName = (item.sourceAthlete?.name || '').trim();
     const tgtName = (item.candidateAthlete?.name || '').trim();
-    const namesDiffer = Boolean(srcName && tgtName && srcName !== tgtName);
     const sameFederation =
       Boolean(item.sourceFederation?.code) &&
       item.sourceFederation.code === item.targetFederation?.code;
+    const namesDiffer = Boolean(sameFederation && srcName && tgtName && srcName !== tgtName);
     return {
       namesDiffer,
       srcName,

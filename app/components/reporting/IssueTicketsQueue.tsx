@@ -46,6 +46,7 @@ import {
   type StageableReviewCategory,
 } from '@/lib/reporting/stageReview';
 import { OmnisearchEntityPicker } from './OmnisearchEntityPicker';
+import { AthleteNameOverridesModal } from '../admin/AthleteNameOverridesModal';
 import type { ReviewCategory, ReviewStatus } from '../owlcms/AthleteReviewQueue';
 
 interface AmbiguousChoice {
@@ -167,6 +168,14 @@ export function IssueTicketsQueue({
 
   // Per-ticket Push to Identity Review Dashboard panel state
   const [stagePanels, setStagePanels] = useState<Record<string, StagePanelDraft>>({});
+  const [nameEditorTarget, setNameEditorTarget] = useState<{
+    source: 'usaw' | 'iwf' | 'owlcms';
+    entityId: string;
+    currentDisplayName: string;
+    defaultReason: string;
+    suggestedFormerName?: string;
+    ticketId: string;
+  } | null>(null);
 
   const lastExternalSearchNonceRef = React.useRef<number>(0);
   useEffect(() => {
@@ -1467,22 +1476,55 @@ export function IssueTicketsQueue({
                           )}
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => toggleStagePanel(ticket)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                            panel?.open
-                              ? 'bg-indigo-600 text-white border-indigo-500'
-                              : 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 border-indigo-500/35'
-                          }`}
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>
-                            {panel?.open
-                              ? 'Hide Review Push Panel'
-                              : 'Push to Identity Review Dashboard'}
-                          </span>
-                        </button>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {ticket.page_entity_type === 'athlete' &&
+                            ['usaw', 'iwf', 'owlcms'].includes(
+                              String(ticket.page_data_source || '').toLowerCase()
+                            ) &&
+                            ticket.page_entity_id && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const src = String(ticket.page_data_source).toLowerCase() as
+                                    | 'usaw'
+                                    | 'iwf'
+                                    | 'owlcms';
+                                  const nameItem = ticket.items.find(
+                                    (i) => i.issue_category === 'name_spelling'
+                                  );
+                                  setNameEditorTarget({
+                                    source: src,
+                                    entityId: String(ticket.page_entity_id),
+                                    currentDisplayName: ticket.page_title_snapshot || '',
+                                    defaultReason: `Ticket ${ticket.ticket_number}`,
+                                    suggestedFormerName: nameItem?.item_notes?.trim() || '',
+                                    ticketId: ticket.id,
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border-emerald-500/35"
+                              >
+                                <Wrench className="w-3.5 h-3.5" />
+                                <span>Edit Name &amp; Former Names</span>
+                              </button>
+                            )}
+
+                          <button
+                            type="button"
+                            onClick={() => toggleStagePanel(ticket)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                              panel?.open
+                                ? 'bg-indigo-600 text-white border-indigo-500'
+                                : 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 border-indigo-500/35'
+                            }`}
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>
+                              {panel?.open
+                                ? 'Hide Review Push Panel'
+                                : 'Push to Identity Review Dashboard'}
+                            </span>
+                          </button>
+                        </div>
                       </div>
 
                       {/* Linked Staged Review Cards */}
@@ -1942,6 +1984,22 @@ export function IssueTicketsQueue({
             );
           })}
         </div>
+      )}
+
+      {nameEditorTarget && (
+        <AthleteNameOverridesModal
+          open={true}
+          onClose={() => setNameEditorTarget(null)}
+          source={nameEditorTarget.source}
+          entityId={nameEditorTarget.entityId}
+          currentDisplayName={nameEditorTarget.currentDisplayName}
+          defaultReason={nameEditorTarget.defaultReason}
+          suggestedFormerName={nameEditorTarget.suggestedFormerName}
+          ticketId={nameEditorTarget.ticketId}
+          onSaved={() => {
+            fetchTickets();
+          }}
+        />
       )}
     </div>
   );

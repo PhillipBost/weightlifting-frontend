@@ -282,7 +282,8 @@ export function AthleteProfileWrapper({ id, initialData, forceIwfMode = false, f
       population_percentiles: athleteData.population_percentiles,
       historical_stats: athleteData.historical_stats,
       historical_names: athleteData.historical_names || [],
-      former_names: athleteData.former_names || []
+      former_names: athleteData.former_names || [],
+      name_overrides: athleteData.name_overrides || null
     };
   }, [athleteData, forceIwfMode, isOwlcmsMode, id]);
 

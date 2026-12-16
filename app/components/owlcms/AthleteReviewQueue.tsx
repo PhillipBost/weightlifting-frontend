@@ -52,6 +52,7 @@ import {
 import { AmbiguousReviewQueue } from './AmbiguousReviewQueue';
 import { AliasDecoupleReviewCard } from './AliasDecoupleReviewCard';
 import { IdentityConflictAlertCard } from './IdentityConflictAlertCard';
+import { AthleteNameOverridesModal } from '../admin/AthleteNameOverridesModal';
 import { getOfficialIwfMeetUrl } from '@/lib/utils/iwf-urls';
 import {
   ALIAS_REVIEW_FILTER,
@@ -243,6 +244,13 @@ export function AthleteReviewQueue({
   const [singleTypoDraftMap, setSingleTypoDraftMap] = useState<
     Record<string, { proposedCanonicalName: string; suppressOriginalName: boolean }>
   >({});
+  const [reviewNameEditorTarget, setReviewNameEditorTarget] = useState<{
+    source: 'usaw' | 'iwf' | 'owlcms';
+    entityId: string;
+    currentDisplayName: string;
+    defaultReason: string;
+    reviewId: string;
+  } | null>(null);
 
   // IWF Duplicate Scorecard Repair Drawer state: key = `${item.id}_${sc.db_result_id}`
   const [iwfRepairModeMap, setIwfRepairModeMap] = useState<Record<string, 'split_new' | 'reassign_existing' | null>>({});
@@ -1681,7 +1689,7 @@ export function AthleteReviewQueue({
               }`}
           >
             <div className="flex items-start justify-between gap-1.5 min-h-[2.5rem]">
-              <span className="text-xs font-semibold text-app-primary leading-snug">USAW Name Typo Corrections</span>
+              <span className="text-xs font-semibold text-app-primary leading-snug">Name Typo Corrections</span>
               <span className="p-1 rounded-md bg-rose-500/10 text-rose-400 shrink-0">
                 <Sparkles className="w-3.5 h-3.5" />
               </span>
@@ -3466,14 +3474,31 @@ export function AthleteReviewQueue({
                                 {item.primary_entity_type} #{item.primary_entity_id}
                               </span>
                             </div>
-                            <Link
-                              href={profileHref}
-                              target="_blank"
-                              className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300 font-medium"
-                            >
-                              <span>OWLanalytics Athlete Profile</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </Link>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReviewNameEditorTarget({
+                                    source: isOwlcms ? 'owlcms' : 'iwf',
+                                    entityId: String(item.primary_entity_id),
+                                    currentDisplayName: currentName,
+                                    defaultReason: `Review card ${item.id}`,
+                                    reviewId: item.id,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-semibold text-[11px] transition cursor-pointer"
+                              >
+                                <span>Edit Name &amp; Former Names</span>
+                              </button>
+                              <Link
+                                href={profileHref}
+                                target="_blank"
+                                className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300 font-medium"
+                              >
+                                <span>OWLanalytics Athlete Profile</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </Link>
+                            </div>
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -6409,6 +6434,21 @@ export function AthleteReviewQueue({
             </div>
           </div>
         </div>
+      )}
+
+      {reviewNameEditorTarget && (
+        <AthleteNameOverridesModal
+          open={true}
+          onClose={() => setReviewNameEditorTarget(null)}
+          source={reviewNameEditorTarget.source}
+          entityId={reviewNameEditorTarget.entityId}
+          currentDisplayName={reviewNameEditorTarget.currentDisplayName}
+          defaultReason={reviewNameEditorTarget.defaultReason}
+          reviewId={reviewNameEditorTarget.reviewId}
+          onSaved={() => {
+            fetchData();
+          }}
+        />
       )}
     </div>
   );

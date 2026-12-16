@@ -2,11 +2,24 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { User, Dumbbell, ExternalLink, Globe, History, Pencil, X, Loader2, CheckCircle2 } from 'lucide-react';
+import {
+  User,
+  Dumbbell,
+  ExternalLink,
+  Globe,
+  History,
+  Pencil,
+  RefreshCw,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react';
 import { CANONICAL_COUNTRY_NAMES } from '@/types/federation';
 import { FlaggableTarget } from '@/app/components/reporting/FlaggableTarget';
 import { useAuth } from '@/app/components/AuthProvider';
 import { ROLES } from '@/lib/roles';
+import { AthleteNameOverridesModal } from '@/app/components/admin/AthleteNameOverridesModal';
+import { pollAdminScriptRun } from '@/lib/admin/pollAdminScriptRun';
 
 interface AthleteExternalLink {
   type?: string;
@@ -28,6 +41,7 @@ interface HistoricalNameEntry {
   last_seen?: string | null;
   meet_count?: number | null;
   updated_year?: number | string | null;
+  manual?: boolean;
 }
 
 interface FederationMembership {
@@ -151,63 +165,112 @@ export function AthleteHeader({
   const isAdmin = user?.role === ROLES.ADMIN;
   const canInlineEditName =
     isAdmin &&
-    (pageDataSource === 'iwf' || pageDataSource === 'owlcms') &&
+    (pageDataSource === 'usaw' || pageDataSource === 'iwf' || pageDataSource === 'owlcms') &&
     Boolean(pageEntityId);
 
   const [editNameOpen, setEditNameOpen] = React.useState(false);
-  const [editNameValue, setEditNameValue] = React.useState('');
-  const [editSuppressOriginal, setEditSuppressOriginal] = React.useState(true);
-  const [editReason, setEditReason] = React.useState('');
-  const [editSubmitting, setEditSubmitting] = React.useState(false);
-  const [editError, setEditError] = React.useState<string | null>(null);
-  const [editSuccessMsg, setEditSuccessMsg] = React.useState<string | null>(null);
+  const [shardRebuildState, setShardRebuildState] = React.useState<
+    'idle' | 'queuing' | 'queued' | 'running' | 'succeeded' | 'failed'
+  >('idle');
+  const [shardRebuildMessage, setShardRebuildMessage] = React.useState<string | null>(null);
+  const shardRebuildAbortRef = React.useRef<AbortController | null>(null);
 
-  const handleOpenEditName = () => {
-    setEditNameValue(athlete?.displayName || '');
-    setEditSuppressOriginal(true);
-    setEditReason('');
-    setEditError(null);
-    setEditSuccessMsg(null);
-    setEditNameOpen(true);
-  };
+  React.useEffect(() => {
+    return () => {
+      shardRebuildAbortRef.current?.abort();
+    };
+  }, []);
 
-  const handleSubmitEditName = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editSubmitting || !editNameValue.trim()) return;
-    setEditSubmitting(true);
-    setEditError(null);
-    setEditSuccessMsg(null);
+  const handleRebuildShard = React.useCallback(async () => {
+    if (
+      !canInlineEditName ||
+      shardRebuildState === 'queuing' ||
+      shardRebuildState === 'queued' ||
+      shardRebuildState === 'running'
+    ) {
+      return;
+    }
+
+    shardRebuildAbortRef.current?.abort();
+    const controller = new AbortController();
+    shardRebuildAbortRef.current = controller;
+
+    setShardRebuildState('queuing');
+    setShardRebuildMessage(null);
+
     try {
-      const res = await fetch('/api/admin/athletes/update-name', {
+      const res = await fetch('/api/admin/rebuild-athlete-shards', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           source: pageDataSource,
           entityId: pageEntityId,
-          currentName: athlete?.displayName || '',
-          canonicalDisplayName: editNameValue.trim(),
-          suppressOriginalName: editSuppressOriginal,
-          reason: editReason.trim() || undefined,
+          dryRun: false,
         }),
+        signal: controller.signal,
       });
+
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || `Failed to update name (HTTP ${res.status})`);
+      if (!res.ok || !data.success || !data.runId) {
+        setShardRebuildState('failed');
+        setShardRebuildMessage(data.error || `Failed to queue rebuild (HTTP ${res.status}).`);
+        return;
       }
-      setEditSuccessMsg(
-        data.message || 'Canonical name updated and shard rebuild queued. Refreshing shortly...'
-      );
-      setTimeout(() => {
-        if (typeof window !== 'undefined') {
-          window.location.reload();
-        }
-      }, 1500);
+
+      setShardRebuildState('queued');
+      setShardRebuildMessage(`Run #${data.runId} queued`);
+
+      const finalRun = await pollAdminScriptRun({
+        endpoint: '/api/admin/rebuild-athlete-shards',
+        runId: Number(data.runId),
+        initialRun: data.run || null,
+        intervalMs: 2000,
+        signal: controller.signal,
+        onUpdate: (run) => {
+          if (run.status === 'RUNNING') {
+            setShardRebuildState('running');
+            setShardRebuildMessage(`Rebuilding shard (Run #${run.id})...`);
+          } else if (run.status === 'QUEUED') {
+            setShardRebuildState('queued');
+            setShardRebuildMessage(`Run #${run.id} queued...`);
+          }
+        },
+      });
+
+      if (finalRun.status === 'SUCCESS') {
+        setShardRebuildState('succeeded');
+        setShardRebuildMessage(`Shard rebuilt (Run #${finalRun.id})`);
+      } else {
+        setShardRebuildState('failed');
+        setShardRebuildMessage(
+          finalRun.error_message || `Shard rebuild ${finalRun.status.toLowerCase()} (Run #${finalRun.id}).`
+        );
+      }
     } catch (err: any) {
-      setEditError(err?.message || 'Failed to update athlete name.');
-    } finally {
-      setEditSubmitting(false);
+      if (err?.name === 'AbortError') return;
+      setShardRebuildState('failed');
+      setShardRebuildMessage(err?.message || 'Failed to rebuild athlete shard.');
     }
-  };
+  }, [canInlineEditName, pageDataSource, pageEntityId, shardRebuildState]);
+
+  const knownHistoricalNames = React.useMemo(() => {
+    const list: string[] = [];
+    if (Array.isArray(athlete?.historical_names)) {
+      for (const h of athlete.historical_names) {
+        if (typeof h?.name === 'string' && h.name.trim()) {
+          list.push(h.name.trim());
+        }
+      }
+    }
+    if (Array.isArray(athlete?.former_names)) {
+      for (const f of athlete.former_names) {
+        if (typeof f?.name === 'string' && f.name.trim()) {
+          list.push(f.name.trim());
+        }
+      }
+    }
+    return list;
+  }, [athlete?.historical_names, athlete?.former_names]);
 
   const representedCountries = React.useMemo(() => {
     const codes = new Set<string>();
@@ -355,10 +418,12 @@ export function AthleteHeader({
         typeof entry.source === 'string' && entry.source.trim()
           ? entry.source.trim().toLowerCase()
           : activeSource;
-      if (src !== activeSource && (src === 'usaw' || src === 'iwf' || src === 'owlcms')) {
-        hasGated = true;
+      if (!entry.manual) {
+        if (src !== activeSource && (src === 'usaw' || src === 'iwf' || src === 'owlcms')) {
+          hasGated = true;
+        }
+        if (!isSourceVisible(src)) continue;
       }
-      if (!isSourceVisible(src)) continue;
 
       const dedupeKey = `${src}:${nameKey}`;
       if (seenKeys.has(dedupeKey)) continue;
@@ -626,22 +691,76 @@ export function AthleteHeader({
                   issue_category: 'name_spelling',
                 }}
               >
-                <div className="flex items-center gap-2 mb-1.5">
+                <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                   <h1 className="text-3xl font-bold text-app-primary">{athlete.displayName}</h1>
                   {canInlineEditName && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenEditName();
-                      }}
-                      title="Admin: Edit canonical display name"
-                      className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-muted hover:text-accent-primary transition-colors cursor-pointer shrink-0"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditNameOpen(true);
+                        }}
+                        title="Admin: Edit canonical name & former names"
+                        className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-muted hover:text-accent-primary transition-colors cursor-pointer shrink-0"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRebuildShard();
+                        }}
+                        disabled={
+                          shardRebuildState === 'queuing' ||
+                          shardRebuildState === 'queued' ||
+                          shardRebuildState === 'running'
+                        }
+                        title="Admin: Rebuild this athlete's profile shard"
+                        className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-muted hover:text-amber-400 transition-colors cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        {shardRebuildState === 'queuing' ||
+                        shardRebuildState === 'queued' ||
+                        shardRebuildState === 'running' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                        ) : (
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </>
                   )}
                 </div>
+                {canInlineEditName && shardRebuildState !== 'idle' && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={`inline-flex items-center gap-1.5 text-xs mb-2 px-2.5 py-1 rounded-lg border w-fit ${
+                      shardRebuildState === 'succeeded'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                        : shardRebuildState === 'failed'
+                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+                        : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                    }`}
+                  >
+                    {shardRebuildState === 'succeeded' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    ) : shardRebuildState === 'failed' ? (
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    )}
+                    <span>{shardRebuildMessage || 'Rebuilding shard...'}</span>
+                    {shardRebuildState === 'succeeded' && (
+                      <button
+                        type="button"
+                        onClick={() => window.location.reload()}
+                        className="ml-1 underline font-semibold hover:text-emerald-200 cursor-pointer"
+                      >
+                        Refresh
+                      </button>
+                    )}
+                  </div>
+                )}
               </FlaggableTarget>
 
               {showAliasSlot && (
@@ -994,106 +1113,24 @@ export function AthleteHeader({
         )}
       </div>
 
-      {/* Admin Inline Canonical Name Edit Modal */}
-      {editNameOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
-          onClick={() => !editSubmitting && setEditNameOpen(false)}
-        >
-          <div
-            className="card-primary border border-app-primary rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-app-primary flex items-center gap-2">
-                <Pencil className="w-4 h-4 text-accent-primary" />
-                <span>Edit Canonical Athlete Name ({pageDataSource.toUpperCase()})</span>
-              </h3>
-              <button
-                type="button"
-                disabled={editSubmitting}
-                onClick={() => setEditNameOpen(false)}
-                className="text-app-muted hover:text-app-primary cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitEditName} className="space-y-3.5">
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-app-secondary">
-                  Canonical Display Name
-                </label>
-                <input
-                  type="text"
-                  value={editNameValue}
-                  disabled={editSubmitting}
-                  onChange={(e) => setEditNameValue(e.target.value)}
-                  placeholder="Enter canonical display name..."
-                  className="w-full px-3 py-2 rounded-xl bg-app-secondary border border-app-primary text-sm text-app-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
-                  autoFocus
-                />
-              </div>
-
-              <label className="flex items-start gap-2 text-xs text-app-primary cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editSuppressOriginal}
-                  disabled={editSubmitting}
-                  onChange={(e) => setEditSuppressOriginal(e.target.checked)}
-                  className="mt-0.5 rounded border-app-primary text-accent-primary focus:ring-accent-primary"
-                />
-                <span>
-                  Hide previous name (<strong>{athlete.displayName}</strong>) from &ldquo;Formerly / Also competed as&rdquo;
-                </span>
-              </label>
-
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-app-secondary">
-                  Reason <span className="text-app-muted font-normal">(Optional)</span>
-                </label>
-                <input
-                  type="text"
-                  value={editReason}
-                  disabled={editSubmitting}
-                  onChange={(e) => setEditReason(e.target.value)}
-                  placeholder="e.g. Matches official IWF bio #13310"
-                  className="w-full px-3 py-2 rounded-xl bg-app-secondary border border-app-primary text-xs text-app-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
-                />
-              </div>
-
-              {editError && (
-                <p className="text-xs text-rose-400">{editError}</p>
-              )}
-
-              {editSuccessMsg && (
-                <div className="flex items-center gap-2 text-xs text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{editSuccessMsg}</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  disabled={editSubmitting}
-                  onClick={() => setEditNameOpen(false)}
-                  className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-xs text-app-secondary hover:text-app-primary transition cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={editSubmitting || !editNameValue.trim()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition shadow cursor-pointer disabled:opacity-50"
-                >
-                  {editSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{editSubmitting ? 'Saving...' : 'Save & Rebuild Shard'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Admin Inline Canonical Name & Former Names Editor Modal */}
+      {canInlineEditName && (
+        <AthleteNameOverridesModal
+          open={editNameOpen}
+          onClose={() => setEditNameOpen(false)}
+          source={pageDataSource as 'usaw' | 'iwf' | 'owlcms'}
+          entityId={pageEntityId}
+          currentDisplayName={athlete.displayName}
+          knownHistoricalNames={knownHistoricalNames}
+          initialOverrides={athlete.name_overrides ?? null}
+          onSaved={() => {
+            setTimeout(() => {
+              if (typeof window !== 'undefined') {
+                window.location.reload();
+              }
+            }, 1500);
+          }}
+        />
       )}
     </div>
   );
