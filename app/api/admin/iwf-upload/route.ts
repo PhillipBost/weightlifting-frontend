@@ -1,3 +1,4 @@
+import { parseNewlyStaged } from '@/lib/admin/iwfLinkerCounts';
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { createClient as createServerClient } from '@/lib/supabase/server';
@@ -559,31 +560,11 @@ export async function POST(req: NextRequest) {
       let usawAliases: number | undefined;
       let owlcmsAliases: number | undefined;
       let shardsRefreshed: number | undefined;
-      let ambiguousStagedToReview: number | undefined;
+      const ambiguousStagedToReview = linkerLogs
+        ? (dryRun ? 0 : parseNewlyStaged(linkerLogs))
+        : undefined;
 
       if (linkerLogs) {
-        const linkerSummaryLine = linkerLogs
-          .split('\n')
-          .find((line) => line.startsWith('__IWF_LINKER_SUMMARY_JSON__:'));
-        if (linkerSummaryLine) {
-          try {
-            const parsedLinkerSummary = JSON.parse(
-              linkerSummaryLine.replace('__IWF_LINKER_SUMMARY_JSON__:', '').trim()
-            );
-            if (typeof parsedLinkerSummary?.ambiguousStagedToReview === 'number') {
-              ambiguousStagedToReview = parsedLinkerSummary.ambiguousStagedToReview;
-            }
-          } catch {
-            // fallback to regex below
-          }
-        }
-
-        if (ambiguousStagedToReview === undefined) {
-          const stagedMatch =
-            linkerLogs.match(/Staging\s+(\d+)\s+ambiguous\s+cross-federation/i) ||
-            linkerLogs.match(/Would stage\s+(\d+)\s+new\s+ambiguous/i);
-          if (stagedMatch) ambiguousStagedToReview = Number(stagedMatch[1]);
-        }
 
         const isExplicitlyUnchanged =
           /No new links found across federations/i.test(linkerLogs) ||

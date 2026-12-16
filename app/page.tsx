@@ -402,7 +402,7 @@ export default function WeightliftingLandingPage() {
                         <Shield className="h-6 w-6" />
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <h3
                             className={`text-lg font-semibold transition-colors ${
                               pendingMeetsCount > 0
@@ -415,14 +415,12 @@ export default function WeightliftingLandingPage() {
                           {pendingMeetsCount > 0 && (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/25 border border-amber-400/50 text-amber-300 animate-pulse">
                               <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
-                              {pendingMeetsCount} Pending
+                              {pendingMeetsCount} {pendingMeetsCount === 1 ? 'meet revision' : 'meet revisions'} pending review
                             </span>
                           )}
                         </div>
                         <p className="text-sm text-app-tertiary mt-1">
-                          {pendingMeetsCount > 0
-                            ? `${pendingMeetsCount} ${pendingMeetsCount === 1 ? 'meet revision awaits' : 'meet revisions await'} review`
-                            : 'Manage user access settings'}
+                          Manage data imports, review data quality, and administer user accounts.
                         </p>
                       </div>
                     </div>
@@ -434,7 +432,7 @@ export default function WeightliftingLandingPage() {
                         : 'text-red-500 group-hover:text-red-400'
                     }`}
                   >
-                    <span>{pendingMeetsCount > 0 ? 'Review pending uploads' : 'Go to dashboard'}</span>
+                    <span>Go to dashboard</span>
                     <ArrowRight className="h-4 w-4 ml-2 group-hover:translate-x-1 transition-transform" />
                   </div>
                 </div>

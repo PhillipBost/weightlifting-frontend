@@ -55,6 +55,7 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [liveLogs, setLiveLogs] = useState<string>('');
   const [summary, setSummary] = useState<LinkerSummary | null>(null);
+  const newlyStaged = summary?.isDryRun ? 0 : (summary?.ambiguousStagedToReview ?? 0);
   const [showLogs, setShowLogs] = useState<boolean>(true);
   const [copiedLogs, setCopiedLogs] = useState<boolean>(false);
   const [autoScrollLogs, setAutoScrollLogs] = useState<boolean>(true);
@@ -440,12 +441,12 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
                   )}
                 </div>
 
-                {(summary.ambiguousStagedToReview ?? 0) > 0 && (
+                {newlyStaged > 0 && (
                   <Link
                     href="/admin/review"
                     className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-400/40 transition flex items-center gap-1"
                   >
-                    <span>Review {summary.ambiguousStagedToReview} Ambiguous Athlete Pair(s)</span>
+                    <span>Review {newlyStaged} newly staged athlete {newlyStaged === 1 ? 'pair' : 'pairs'}</span>
                     <ExternalLink className="w-3 h-3" />
                   </Link>
                 )}
@@ -467,8 +468,8 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
                   <div className="text-[10px] text-slate-400">IWF ↔ USAW / IWF ↔ OWLCMS</div>
                 </div>
                 <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                  <div className="text-sm font-bold text-amber-300">{summary.ambiguousStagedToReview ?? 0}</div>
-                  <div className="text-[10px] text-slate-400">Ambiguous Pairs Staged</div>
+                  <div className="text-sm font-bold text-amber-300">{newlyStaged}</div>
+                  <div className="text-[10px] text-slate-400">Athlete pairs newly staged for review</div>
                 </div>
               </div>
             </div>

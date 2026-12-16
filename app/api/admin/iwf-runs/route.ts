@@ -1,3 +1,4 @@
+import { parseNewlyStaged } from '@/lib/admin/iwfLinkerCounts';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient } from '@supabase/supabase-js';
@@ -98,13 +99,11 @@ export async function GET(req: NextRequest) {
         const shardMatch = run.linker_logs.match(/Triggering static shard generation for\s+(\d+)\s+linked athlete/i);
         const shards = shardMatch ? Number(shardMatch[1]) : 0;
 
-        const stagedMatch =
-          run.linker_logs.match(/Staging\s+(\d+)\s+ambiguous\s+cross-federation/i) ||
-          run.linker_logs.match(/Would stage\s+(\d+)\s+new\s+ambiguous/i);
-        const ambiguousStagedToReview =
+        const ambiguousStagedToReview = run.dry_run ? 0 : (
           run.import_stats?.linkerStats?.ambiguousStagedToReview ??
           run.import_stats?.ambiguousStagedToReview ??
-          (stagedMatch ? Number(stagedMatch[1]) : 0);
+          parseNewlyStaged(run.linker_logs) ?? 0
+        );
 
         run.import_stats = {
           ...(run.import_stats || {}),

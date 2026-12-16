@@ -1,5 +1,8 @@
 "use client";
 
+import { latestIwfImport } from '../../admin/latestIwfImport';
+import { LatestIwfCompetition } from './LatestIwfCompetition';
+import { IwfDiscovery } from './IwfDiscovery';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -214,6 +217,8 @@ function extractEventId(input?: string | number | null): string {
 }
 
 export function IwfUploader() {
+  const [coverageVersion, setCoverageVersion] = useState(0);
+  const refreshCoverage = () => setCoverageVersion(version => version + 1);
   const [year, setYear] = useState<string>(new Date().getFullYear().toString());
   const [eventId, setEventId] = useState<string>('');
   const [detectedUrlId, setDetectedUrlId] = useState<string | null>(null);
@@ -236,6 +241,7 @@ export function IwfUploader() {
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [response, setResponse] = useState<IwfPipelineResponse | null>(null);
+  const newlyStaged = response?.dryRun ? 0 : (response?.importStats?.linkerStats?.ambiguousStagedToReview ?? 0);
   const [showScraperLogs, setShowScraperLogs] = useState<boolean>(true);
   const [showLinkerLogs, setShowLinkerLogs] = useState<boolean>(false);
   const [liveLogs, setLiveLogs] = useState<string>('');
@@ -529,6 +535,12 @@ export function IwfUploader() {
   };
 
   const handleRunPipeline = async () => {
+    if (!dryRun && !window.confirm([
+      syncNames ? 'Update live athlete names?' : force ? 'Force a live reimport?' : 'Import live results?',
+      eventId.trim() || 'Year ' + (year || new Date().getFullYear()),
+      force && !syncNames ? 'Existing scorecards may be updated. Removed scorecards require separate review.' :
+        'This operation will write to the live archive.',
+    ].join('\n'))) return;
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -607,7 +619,8 @@ export function IwfUploader() {
                 } else if (eventType === 'done') {
                   setResponse(parsed);
                   setStreamStatus(null);
-                  if (!dryRun) {
+                  if (!dryRun && parsed.success) {
+                    refreshCoverage();
                     try {
                       await fetch('/api/revalidate', {
                         method: 'POST',
@@ -630,6 +643,7 @@ export function IwfUploader() {
       } else {
         const data = (await res.json()) as IwfPipelineResponse;
         setResponse(data);
+        if (data.success && !dryRun) refreshCoverage();
         if (!data.success) {
           setErrorMessage(data.error || 'Pipeline execution failed.');
         }
@@ -653,46 +667,44 @@ export function IwfUploader() {
     targetIwfId,
     existingDbMeet?.date || year
   );
-  const lastSuccessfulRun = runsHistory.find(
-    (r) => r.status === 'SUCCESS' && !r.dry_run
-  );
+  const lastSuccessfulRun = latestIwfImport(runsHistory);
 
   return (
     <div className="space-y-6">
       {/* IWF Results Pipeline & Scraper Card */}
       <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-5">
         {/* Header Banner */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
               <Globe className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <h2 className="text-lg font-bold text-white flex flex-wrap items-center gap-2">
                 <span>IWF Results Pipeline &amp; Scraper</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-950 text-emerald-300 border border-emerald-800">
                   Primary Source: iwf.sport
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                Direct administrative runner replacing GitHub Actions workflow (<code className="text-slate-300">iwf-daily-results-pipeline.yml</code>). Spawns local Chrome for 1-click Cloudflare verification, extracts competition attempts, and upserts scorecards into <code className="text-slate-300">iwf_meets</code>, <code className="text-slate-300">iwf_lifters</code>, and <code className="text-slate-300">iwf_meet_results</code>.
+                Check for new or revised competition results, review publications, or run a manual import by event or year.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-start sm:items-center md:items-end lg:items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 xl:max-w-md">
           <div
             className="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-300 flex items-center gap-1.5"
-            title="Most recent non-dry-run IWF pipeline import recorded in Supabase"
+            title="Latest successful import in recent run history. The date shows when the import ran."
           >
             <Clock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             {loadingHistory ? (
               <span className="text-slate-400">Checking last import...</span>
             ) : lastSuccessfulRun ? (
               <span>
-                <span className="text-slate-400">Last live import:</span>{' '}
+                <span className="text-slate-400">Last successful manual pipeline import:</span>{' '}
                 <strong className="text-white">
                   {formatEasternTime(lastSuccessfulRun.completed_at || lastSuccessfulRun.created_at)}
                 </strong>
@@ -701,7 +713,7 @@ export function IwfUploader() {
                 </span>
               </span>
             ) : (
-              <span className="text-slate-400">No live imports recorded yet</span>
+              <span className="text-slate-400">No successful imports in recent history</span>
             )}
           </div>
 
@@ -709,14 +721,19 @@ export function IwfUploader() {
             href="https://iwf.sport/downloads/?category=5&sortby=date"
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 hover:text-emerald-200 border border-emerald-500/40 hover:border-emerald-400/60 transition flex items-center gap-1.5 whitespace-nowrap"
-            title="Open IWF Downloads (Results & Start Lists) in your browser session"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 hover:text-emerald-200 underline underline-offset-4 whitespace-nowrap"
+            title="Open IWF results and start lists in a new tab"
           >
-            <span>Check IWF Downloads</span>
+            <span>Open IWF Downloads</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
         </div>
       </div>
+
+      <div className="border-t border-slate-700 pt-4">
+        <LatestIwfCompetition refresh={coverageVersion} />
+      </div>
+      <IwfDiscovery refreshCoverage={refreshCoverage} />
 
       {/* Main Grid: Left (Parameters & Run Control) + Right (Status & Execution Telemetry) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -726,7 +743,7 @@ export function IwfUploader() {
             <div className="flex items-center justify-between">
               <div className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                 <Hash className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Workflow Parameters</span>
+                <span>Manual import settings</span>
               </div>
               {isCheckingMeet && (
                 <span className="text-[11px] text-emerald-400 flex items-center gap-1">
@@ -1467,17 +1484,17 @@ export function IwfUploader() {
                     {response.importStats?.linkerStats &&
                       (response.importStats.linkerStats.totalAliasesLinked > 0 ||
                         response.importStats.linkerStats.shardsRefreshed > 0 ||
-                        (response.importStats.linkerStats.ambiguousStagedToReview ?? 0) > 0) && (
+                        newlyStaged > 0) && (
                       <div className="p-3 rounded-xl bg-sky-950/30 border border-sky-800/50 space-y-1 sm:col-span-2">
                         <span className="text-[10px] text-sky-300 uppercase font-semibold flex items-center justify-between gap-2">
                           <span>{response.dryRun ? 'Simulated Cross-Federation Links' : 'Cross-Federation Athlete Links'}</span>
                           <span className="flex items-center gap-2">
-                            {(response.importStats.linkerStats.ambiguousStagedToReview ?? 0) > 0 && (
+                            {newlyStaged > 0 && (
                               <Link
                                 href="/admin/review"
                                 className="text-[10px] text-amber-300 hover:text-amber-200 underline"
                               >
-                                {response.importStats.linkerStats.ambiguousStagedToReview} staged for review
+                                {newlyStaged} newly staged for review
                               </Link>
                             )}
                             {response.dryRun && (
@@ -1490,8 +1507,8 @@ export function IwfUploader() {
                         </div>
                         <div className="text-[11px] text-sky-300/80">
                           {response.importStats.linkerStats.usawAliasesLinked} IWF ↔ USAW • {response.importStats.linkerStats.owlcmsAliasesLinked} IWF ↔ OWLCMS
-                          {(response.importStats.linkerStats.ambiguousStagedToReview ?? 0) > 0
-                            ? ` • ${response.importStats.linkerStats.ambiguousStagedToReview} ambiguous athlete pair${response.importStats.linkerStats.ambiguousStagedToReview === 1 ? '' : 's'} staged for review`
+                          {newlyStaged > 0
+                            ? ` • ${newlyStaged} ambiguous athlete pair${newlyStaged === 1 ? '' : 's'} newly staged for review`
                             : ''}
                           {response.importStats.linkerStats.shardsRefreshed > 0 ? ` • ${response.importStats.linkerStats.shardsRefreshed} shard(s) regenerated` : ''}
                         </div>
@@ -1784,6 +1801,10 @@ export function IwfUploader() {
                       const isCancelled = run.status === 'CANCELLED';
 
                       const importedCount = (run.import_stats?.imported ?? 0) + (run.import_stats?.updated ?? 0);
+                      const runStaged = run.dry_run ? 0 : (
+                        run.import_stats?.linkerStats?.ambiguousStagedToReview ??
+                        run.import_stats?.ambiguousStagedToReview ?? 0
+                      );
                       const parsedCount = run.import_stats?.totalAthletesParsed ?? run.import_stats?.totalAthletes ?? run.import_stats?.simulatedScorecards;
 
                       return (
@@ -1974,7 +1995,7 @@ export function IwfUploader() {
                                   +{run.import_stats.linkerStats?.usawAliasesLinked ?? 0} IWF ↔ USAW •{' '}
                                   +{run.import_stats.linkerStats?.owlcmsAliasesLinked ?? 0} IWF ↔ OWLCMS •{' '}
                                   <span className="text-amber-300">
-                                    {run.import_stats.ambiguousStagedToReview ?? 0} ambiguous athlete pair{(run.import_stats.ambiguousStagedToReview ?? 0) === 1 ? '' : 's'} staged
+                                    {runStaged} ambiguous athlete pair{runStaged === 1 ? '' : 's'} newly staged
                                   </span>
                                 </div>
                               </div>
@@ -2066,7 +2087,7 @@ export function IwfUploader() {
                                   )}
                                 {run.import_stats?.linkerStats &&
                                   (run.import_stats.linkerStats.totalAliasesLinked > 0 ||
-                                    (run.import_stats.linkerStats.ambiguousStagedToReview ?? 0) > 0) && (
+                                    runStaged > 0) && (
                                   <div className="text-[10px] text-sky-300 font-medium pt-0.5 space-y-0.5">
                                     {run.import_stats.linkerStats.totalAliasesLinked > 0 && (
                                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -2079,9 +2100,9 @@ export function IwfUploader() {
                                         </span>
                                       </div>
                                     )}
-                                    {(run.import_stats.linkerStats.ambiguousStagedToReview ?? 0) > 0 && (
+                                    {runStaged > 0 && (
                                       <div className="text-[10px] text-amber-300/90 pl-3">
-                                        {run.import_stats.linkerStats.ambiguousStagedToReview} ambiguous athlete pair{run.import_stats.linkerStats.ambiguousStagedToReview === 1 ? '' : 's'} staged for review
+                                        {runStaged} ambiguous athlete pair{runStaged === 1 ? '' : 's'} newly staged for review
                                       </div>
                                     )}
                                   </div>
@@ -2108,7 +2129,7 @@ export function IwfUploader() {
                                 {run.import_stats?.linkerStats &&
                                   (run.import_stats.linkerStats.totalAliasesLinked > 0 ||
                                     run.import_stats.linkerStats.shardsRefreshed > 0 ||
-                                    (run.import_stats.linkerStats.ambiguousStagedToReview ?? 0) > 0) && (
+                                    runStaged > 0) && (
                                   <div className="text-[10px] text-sky-300 font-medium pt-0.5 space-y-0.5">
                                     {run.import_stats.linkerStats.totalAliasesLinked > 0 && (
                                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -2119,9 +2140,9 @@ export function IwfUploader() {
                                         </span>
                                       </div>
                                     )}
-                                    {(run.import_stats.linkerStats.ambiguousStagedToReview ?? 0) > 0 && (
+                                    {runStaged > 0 && (
                                       <div className="text-[10px] text-amber-300/90 pl-3">
-                                        {run.import_stats.linkerStats.ambiguousStagedToReview} ambiguous athlete pair{run.import_stats.linkerStats.ambiguousStagedToReview === 1 ? '' : 's'} staged for review
+                                        {runStaged} ambiguous athlete pair{runStaged === 1 ? '' : 's'} newly staged for review
                                       </div>
                                     )}
                                     {run.import_stats.linkerStats.shardsRefreshed > 0 && (

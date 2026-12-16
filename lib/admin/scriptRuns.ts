@@ -177,6 +177,10 @@ export async function cancelAdminScriptRun(
   };
 }
 
+export async function getAdminScriptRun(supabaseAdmin: SupabaseClient, runId: number) {
+  return supabaseAdmin.from('admin_script_runs').select('*').eq('id', runId).single<AdminScriptRunRow>();
+}
+
 export async function handleGetAdminScriptRuns(
   request: Request,
   supabaseAdmin: SupabaseClient,
@@ -192,11 +196,7 @@ export async function handleGetAdminScriptRuns(
       return NextResponse.json({ success: false, error: 'Invalid runId' }, { status: 400 });
     }
 
-    const { data, error } = await supabaseAdmin
-      .from('admin_script_runs')
-      .select('*')
-      .eq('id', runId)
-      .single();
+    const { data, error } = await getAdminScriptRun(supabaseAdmin, runId);
 
     if (error || !data) {
       return NextResponse.json(

@@ -27,7 +27,7 @@ export default function CompetitionImportersPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setRevalidateNotice('Archive cache successfully refreshed! Fresh meets will now load immediately.');
+        setRevalidateNotice('The Results Archive will refresh on its next visit.');
         setTimeout(() => setRevalidateNotice(null), 5000);
       } else {
         setRevalidateNotice(data.error || 'Failed to refresh cache');
@@ -157,17 +157,17 @@ export default function CompetitionImportersPage() {
               <button
                 onClick={handleRevalidateArchive}
                 disabled={isRevalidating}
-                title="Purge Vercel Edge CDN cache for /archive"
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-sky-300 hover:border-sky-500/40 transition disabled:opacity-50 cursor-pointer"
+                title="Use when new or corrected competitions are missing from the Results Archive. Imports normally refresh it automatically."
+                className="flex items-center gap-1.5 px-2 py-2 text-xs font-medium text-slate-400 hover:text-sky-300 transition disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-sky-400 ${isRevalidating ? 'animate-spin' : ''}`} />
-                <span>{isRevalidating ? 'Refreshing Cache...' : 'Refresh Archive Cache'}</span>
+                <span>{isRevalidating ? 'Requesting refresh…' : 'Refresh Competition Archive'}</span>
               </button>
             </div>
           </div>
 
           {revalidateNotice && (
-            <div className="p-3 rounded-xl bg-sky-950/60 border border-sky-500/40 text-xs text-sky-200 flex items-center justify-between shadow-lg">
+            <div role="status" className="p-3 rounded-xl bg-sky-950/60 border border-sky-500/40 text-xs text-sky-200 flex items-center justify-between shadow-lg">
               <span>{revalidateNotice}</span>
               <button
                 onClick={() => setRevalidateNotice(null)}
