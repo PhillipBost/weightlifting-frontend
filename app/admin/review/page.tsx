@@ -127,14 +127,14 @@ export default function AdminReviewSuitePage() {
       fallback={
         <div className="min-h-screen bg-app-gradient flex items-center justify-center p-6">
           <div className="text-center max-w-md p-8 card-primary">
-            <Shield className="h-16 w-16 text-rose-500 mx-auto mb-4" />
+            <Shield className="h-16 w-16 text-rose-800 dark:text-rose-500 mx-auto mb-4" />
             <h1 className="text-2xl font-bold text-app-primary mb-2">Access Denied</h1>
             <p className="text-app-secondary text-sm mb-6">
               Admin access is required to access the data quality and review suite.
             </p>
             <Link
               href="/"
-              className="px-5 py-2.5 bg-accent-primary hover:bg-accent-primary-hover text-white font-medium rounded-xl transition"
+              className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 dark:bg-accent-primary dark:hover:bg-blue-600 text-white font-medium rounded-xl transition"
             >
               Return Home
             </Link>
@@ -154,20 +154,20 @@ export default function AdminReviewSuitePage() {
             </Link>
 
             <div className="flex items-center gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-900/90 border border-slate-700/80 shadow-sm flex-wrap">
+              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-700/80 shadow-sm flex-wrap">
                 <button
                   type="button"
                   onClick={() => setActiveTab('athlete_review')}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     activeTab === 'athlete_review'
-                      ? 'bg-indigo-600 text-white shadow'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                      ? 'bg-indigo-700 dark:bg-indigo-600 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-300 hover:text-app-primary dark:hover:text-white hover:bg-app-surface dark:hover:bg-slate-800/80'
                   }`}
                 >
                   <Users className="w-3.5 h-3.5" />
                   <span>Athlete Identity Review</span>
                   {athleteReviewCount > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-indigo-300 text-indigo-950 animate-pulse">
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 dark:bg-indigo-300 text-indigo-950 animate-pulse">
                       {athleteReviewCount.toLocaleString()}
                     </span>
                   )}
@@ -178,14 +178,14 @@ export default function AdminReviewSuitePage() {
                   onClick={() => setActiveTab('meet_review')}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     activeTab === 'meet_review'
-                      ? 'bg-amber-600 text-white shadow'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                      ? 'bg-amber-700 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-300 hover:text-app-primary dark:hover:text-white hover:bg-app-surface dark:hover:bg-slate-800/80'
                   }`}
                 >
                   <ShieldAlert className="w-3.5 h-3.5" />
                   <span>Meet Collision Review</span>
                   {meetReviewCount > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-400 text-amber-950 animate-pulse">
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-400 text-amber-950 animate-pulse">
                       {meetReviewCount}
                     </span>
                   )}
@@ -196,14 +196,14 @@ export default function AdminReviewSuitePage() {
                   onClick={() => setActiveTab('issue_tickets')}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     activeTab === 'issue_tickets'
-                      ? 'bg-emerald-600 text-white shadow'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                      ? 'bg-emerald-700 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-300 hover:text-app-primary dark:hover:text-white hover:bg-app-surface dark:hover:bg-slate-800/80'
                   }`}
                 >
                   <Flag className="w-3.5 h-3.5" />
                   <span>User Issue Tickets</span>
                   {issueTicketsCount > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-300 text-emerald-950">
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-300 text-emerald-950">
                       {issueTicketsCount}
                     </span>
                   )}

@@ -767,7 +767,7 @@ export function IssueTicketsQueue({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-app-primary flex items-center gap-2">
-              <Flag className="w-5 h-5 text-amber-500" />
+              <Flag className="w-5 h-5 text-amber-800 dark:text-amber-500" />
               <span>User Issue Tickets</span>
             </h2>
             <p className="text-xs text-app-secondary mt-0.5">
@@ -778,7 +778,7 @@ export function IssueTicketsQueue({
             type="button"
             onClick={fetchTickets}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-app-tertiary hover:bg-app-hover border border-app-primary text-app-primary transition-colors cursor-pointer self-start"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-app-tertiary hover:bg-app-surface border border-app-primary text-app-primary transition-colors cursor-pointer self-start"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -802,15 +802,15 @@ export function IssueTicketsQueue({
                 onClick={() => setStatusFilter(tab.key)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-accent-primary text-white border-accent-primary'
-                    : 'bg-white/[0.02] text-app-secondary hover:text-app-primary border-app-primary'
+                    ? 'bg-blue-700 dark:bg-blue-600 text-white border-transparent'
+                    : 'bg-app-primary dark:bg-white/[0.02] text-app-secondary hover:text-app-primary border-app-primary'
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
                     active
-                      ? 'bg-white/20 text-white'
+                      ? 'bg-blue-100 text-blue-950 dark:bg-blue-950 dark:text-blue-100'
                       : 'bg-app-tertiary text-app-secondary'
                   }`}
                 >
@@ -824,13 +824,13 @@ export function IssueTicketsQueue({
         {/* Search & Secondary Filters */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-app-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search ticket #, athlete, meet, or notes..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-muted"
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted"
             />
           </div>
 
@@ -870,17 +870,17 @@ export function IssueTicketsQueue({
       )}
 
       {loading ? (
-        <div className="card-primary p-10 text-center text-sm text-app-muted flex items-center justify-center gap-2">
+        <div className="card-primary p-10 text-center text-sm text-app-tertiary dark:text-app-muted flex items-center justify-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin" />
           <span>Loading user issue tickets...</span>
         </div>
       ) : tickets.length === 0 ? (
         <div className="card-primary p-10 text-center space-y-1.5">
-          <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
+          <CheckCircle2 className="w-8 h-8 text-emerald-800 dark:text-emerald-500 mx-auto" />
           <div className="text-sm font-semibold text-app-primary">
             No matching tickets in this view
           </div>
-          <p className="text-xs text-app-muted">
+          <p className="text-xs text-app-tertiary dark:text-app-muted">
             Switch status filters or enter Issue Reporting Mode on any athlete or meet page to file a report.
           </p>
         </div>
@@ -923,7 +923,7 @@ export function IssueTicketsQueue({
                       >
                         {pageSrc.shortBadge}
                       </span>
-                      <span className="text-[11px] text-app-muted">
+                      <span className="text-[11px] text-app-tertiary dark:text-app-muted">
                         Reporter:{' '}
                         <strong className="text-app-secondary capitalize">
                           {ticket.submitted_by_role || 'anonymous'}
@@ -935,10 +935,10 @@ export function IssueTicketsQueue({
                     </h3>
                   </div>
 
-                  <div className="text-xs text-app-muted sm:text-right shrink-0">
+                  <div className="text-xs text-app-tertiary dark:text-app-muted sm:text-right shrink-0">
                     <div>Submitted {formatEasternTimestamp(ticket.created_at)}</div>
                     {ticket.resolved_at && (
-                      <div className="text-emerald-500">
+                      <div className="text-emerald-800 dark:text-emerald-500">
                         Resolved {formatEasternTimestamp(ticket.resolved_at)}
                       </div>
                     )}
@@ -946,11 +946,11 @@ export function IssueTicketsQueue({
                 </div>
 
                 {/* Page Verification Links Bar */}
-                <div className="p-3 rounded-xl bg-white/[0.02] border border-app-primary/50 dark:border-white/5 flex items-center gap-2 flex-wrap">
+                <div className="p-3 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 flex items-center gap-2 flex-wrap">
                   <Link
                     href={ticket.page_url}
                     target="_blank"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-800 dark:text-indigo-300 border border-indigo-500/30 transition-colors"
                   >
                     <span>
                       {ticket.page_entity_type === 'meet'
@@ -965,7 +965,7 @@ export function IssueTicketsQueue({
                       href={officialMeetUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-300 border border-sky-500/30 transition-colors"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-800 dark:text-sky-300 border border-sky-500/30 transition-colors"
                     >
                       <span>Official {pageSrc.shortBadge} Meet Results</span>
                       <ExternalLink className="w-3 h-3" />
@@ -984,16 +984,16 @@ export function IssueTicketsQueue({
                     </a>
                   )}
 
-                  <span className="ml-auto text-[11px] font-mono text-app-muted">
+                  <span className="ml-auto text-[11px] font-mono text-app-tertiary dark:text-app-muted">
                     {ticket.page_data_source}.{ticket.page_entity_type}:#{ticket.page_entity_id}
                   </span>
                 </div>
 
                 {/* Reporter Summary Narrative */}
                 {ticket.summary_notes && (
-                  <div className="p-3 rounded-xl bg-white/[0.02] border border-app-primary/50 dark:border-white/5 text-xs space-y-1">
+                  <div className="p-3 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 text-xs space-y-1">
                     <div className="font-semibold text-app-secondary flex items-center gap-1.5">
-                      <MessageSquare className="w-3.5 h-3.5 text-app-muted" />
+                      <MessageSquare className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted" />
                       <span>Reporter Narrative</span>
                     </div>
                     <p className="text-app-primary whitespace-pre-wrap leading-relaxed">
@@ -1003,8 +1003,8 @@ export function IssueTicketsQueue({
                 )}
 
                 {/* Flagged Items Breakdown */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-app-primary/50 dark:border-white/5 space-y-2.5">
-                  <div className="text-xs font-bold uppercase tracking-wider text-app-muted">
+                <div className="p-3.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-2.5">
+                  <div className="text-xs font-bold uppercase tracking-wider text-app-tertiary dark:text-app-muted">
                     Flagged Items ({ticket.items.length})
                   </div>
                   <div className="space-y-2">
@@ -1017,15 +1017,15 @@ export function IssueTicketsQueue({
                       return (
                         <div
                           key={item.id}
-                          className="p-3 rounded-lg bg-white/[0.03] border border-app-primary/60 dark:border-white/5 space-y-2 text-xs"
+                          className="p-3 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-2 text-xs"
                         >
                           <div className="flex items-start justify-between gap-2 flex-wrap">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-bold text-app-muted">
+                              <span className="font-bold text-app-tertiary dark:text-app-muted">
                                 #{idx + 1}
                               </span>
                               <span
-                                className={`px-1.5 py-0.2 rounded text-[10px] font-semibold border ${itemSrc.badgeClasses}`}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${itemSrc.badgeClasses}`}
                               >
                                 {itemSrc.shortBadge}
                               </span>
@@ -1034,7 +1034,7 @@ export function IssueTicketsQueue({
                                   item.issue_category}
                               </span>
                               {item.target_entity_id && (
-                                <code className="px-1.5 py-0.2 rounded bg-app-primary/70 text-[10px] text-app-muted">
+                                <code className="px-1.5 py-0.5 rounded bg-app-primary text-[10px] text-app-tertiary dark:text-app-muted">
                                   {item.target_entity_type}:#{item.target_entity_id}
                                 </code>
                               )}
@@ -1050,7 +1050,7 @@ export function IssueTicketsQueue({
                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                                   activeBadge
                                     ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
-                                    : 'bg-app-tertiary hover:bg-app-hover text-app-secondary border-app-primary'
+                                    : 'bg-app-tertiary hover:bg-app-surface text-app-secondary border-app-primary'
                                 }`}
                               >
                                 {annotatingKey === itemKey ? (
@@ -1115,7 +1115,7 @@ export function IssueTicketsQueue({
                           {Array.isArray(item.related_entities) &&
                             item.related_entities.length > 0 && (
                               <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                                <span className="text-[11px] text-app-muted">
+                                <span className="text-[11px] text-app-tertiary dark:text-app-muted">
                                   Linked via Omnisearch:
                                 </span>
                                 {item.related_entities.map((ref, rIdx) => {
@@ -1125,7 +1125,7 @@ export function IssueTicketsQueue({
                                       key={`${ref.entity_id}-${rIdx}`}
                                       href={ref.url}
                                       target="_blank"
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25"
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-800 dark:text-indigo-300 border border-indigo-500/25"
                                     >
                                       <span>[{rSrc.shortBadge}]</span>
                                       <span>{ref.label}</span>
@@ -1142,10 +1142,10 @@ export function IssueTicketsQueue({
                 </div>
 
                 {/* Opt-In Public Disclosure Notices */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-app-primary/50 dark:border-white/5 space-y-3">
+                <div className="p-3.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="text-xs font-bold uppercase tracking-wider text-app-muted flex items-center gap-1.5">
-                      <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
+                    <div className="text-xs font-bold uppercase tracking-wider text-app-tertiary dark:text-app-muted flex items-center gap-1.5">
+                      <ShieldAlert className="w-3.5 h-3.5 text-amber-800 dark:text-amber-500" />
                       <span>
                         Public Record Notices ({ticket.annotations.filter((a) => a.is_active).length} active)
                       </span>
@@ -1153,7 +1153,7 @@ export function IssueTicketsQueue({
                     <button
                       type="button"
                       onClick={() => openBannerComposer(ticket)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-app-tertiary hover:bg-app-hover border border-app-primary text-app-primary transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-app-tertiary hover:bg-app-surface border border-app-primary text-app-primary transition-colors cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                       <span>Publish Page Disclosure Notice</span>
@@ -1161,7 +1161,7 @@ export function IssueTicketsQueue({
                   </div>
 
                   {composer?.open && (
-                    <div className="p-3 rounded-lg bg-white/[0.03] border border-amber-500/30 space-y-2.5 text-xs">
+                    <div className="p-3 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-amber-500/30 space-y-2.5 text-xs">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div className="space-y-1">
                           <label className="block text-[11px] font-semibold text-app-secondary">
@@ -1284,15 +1284,15 @@ export function IssueTicketsQueue({
                       {ticket.annotations.map((ann) => (
                         <div
                           key={ann.id}
-                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white/[0.03] border border-app-primary/50 dark:border-white/5 text-xs"
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 text-xs"
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span
-                                className={`px-1.5 py-0.2 rounded text-[10px] font-semibold border ${
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
                                   ann.is_active
-                                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
-                                    : 'bg-slate-500/15 text-slate-500 border-slate-500/30'
+                                    ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30'
+                                    : 'bg-slate-500/15 text-app-secondary dark:text-slate-500 border-slate-500/30'
                                 }`}
                               >
                                 {ann.is_active ? 'LIVE' : 'HIDDEN'}
@@ -1301,7 +1301,7 @@ export function IssueTicketsQueue({
                                 {ANNOTATION_TYPE_META[ann.annotation_type]?.label ||
                                   ann.annotation_type}
                               </span>
-                              <code className="text-[10px] text-app-muted">
+                              <code className="text-[10px] text-app-tertiary dark:text-app-muted">
                                 {ann.data_source}.{ann.entity_type}:#{ann.entity_id}
                               </code>
                             </div>
@@ -1315,7 +1315,7 @@ export function IssueTicketsQueue({
                             onClick={() =>
                               handleToggleAnnotationActive(ticket.id, ann)
                             }
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-app-tertiary hover:bg-app-hover border border-app-primary text-app-primary shrink-0 cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-app-tertiary hover:bg-app-surface border border-app-primary text-app-primary shrink-0 cursor-pointer"
                           >
                             {ann.is_active ? 'Deactivate' : 'Reactivate'}
                           </button>
@@ -1326,7 +1326,7 @@ export function IssueTicketsQueue({
                 </div>
 
                 {/* Admin Triage & Reporter Feedback Bar */}
-                <div className="p-4 rounded-xl bg-white/[0.02] border border-app-primary/50 dark:border-white/5 space-y-3">
+                <div className="p-4 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="block text-[11px] font-semibold text-app-secondary">
@@ -1345,7 +1345,7 @@ export function IssueTicketsQueue({
                           }))
                         }
                         placeholder="Private verification notes or follow-up steps..."
-                        className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-muted"
+                        className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted"
                       />
                     </div>
 
@@ -1366,7 +1366,7 @@ export function IssueTicketsQueue({
                           }))
                         }
                         placeholder="Explain what was updated or verified for the submitting user..."
-                        className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-emerald-500/35 text-app-primary placeholder:text-app-muted"
+                        className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-emerald-500/35 text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted"
                       />
                     </div>
                   </div>
@@ -1399,7 +1399,7 @@ export function IssueTicketsQueue({
 
                     <div className="flex items-center gap-2">
                       {savedToastId === ticket.id && (
-                        <span className="text-xs font-medium text-emerald-500">
+                        <span className="text-xs font-medium text-emerald-800 dark:text-emerald-500">
                           Saved
                         </span>
                       )}
@@ -1407,7 +1407,7 @@ export function IssueTicketsQueue({
                         type="button"
                         disabled={savingTicketId === ticket.id}
                         onClick={() => handleSaveTicket(ticket.id)}
-                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-accent-primary hover:bg-accent-primary-hover text-white disabled:opacity-50 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-700 hover:bg-blue-800 dark:bg-accent-primary dark:hover:bg-blue-600 text-white disabled:opacity-50 transition-colors cursor-pointer"
                       >
                         {savingTicketId === ticket.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1462,15 +1462,15 @@ export function IssueTicketsQueue({
                   })();
 
                   return (
-                    <div className="pt-3 border-t border-app-primary/40 dark:border-white/5 space-y-3">
+                    <div className="pt-3 border-t border-app-primary dark:border-white/5 space-y-3">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-app-secondary">
-                            <Wrench className="w-3.5 h-3.5 text-indigo-400" />
+                            <Wrench className="w-3.5 h-3.5 text-indigo-800 dark:text-indigo-400" />
                             <span>Identity Review Dashboard Actions</span>
                           </span>
                           {stagedReviews.length > 0 && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border border-indigo-500/30">
                               {stagedReviews.length} staged
                             </span>
                           )}
@@ -1513,8 +1513,8 @@ export function IssueTicketsQueue({
                             onClick={() => toggleStagePanel(ticket)}
                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                               panel?.open
-                                ? 'bg-indigo-600 text-white border-indigo-500'
-                                : 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 border-indigo-500/35'
+                                ? 'bg-indigo-700 dark:bg-indigo-600 text-white border-indigo-500'
+                                : 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-800 dark:text-indigo-300 border-indigo-500/35'
                             }`}
                           >
                             <Send className="w-3.5 h-3.5" />
@@ -1562,7 +1562,7 @@ export function IssueTicketsQueue({
                                       rev.status
                                     )
                                   }
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer shrink-0"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-700 dark:bg-indigo-600 hover:bg-indigo-800 dark:hover:bg-indigo-500 text-white transition cursor-pointer shrink-0"
                                 >
                                   <span>Open Review Card</span>
                                   <ArrowRight className="w-3 h-3" />
@@ -1575,7 +1575,7 @@ export function IssueTicketsQueue({
 
                       {/* Expandable Push to Review Dashboard Panel */}
                       {panel?.open && activeStreamMeta && (
-                        <div className="p-4 rounded-xl bg-white/[0.03] border border-indigo-500/35 space-y-3.5 text-xs">
+                        <div className="p-4 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-indigo-500/35 space-y-3.5 text-xs">
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             {/* Target Dashboard Stream Selector */}
                             <div className="space-y-1">
@@ -1607,7 +1607,7 @@ export function IssueTicketsQueue({
                                   </option>
                                 ))}
                               </select>
-                              <p className="text-[11px] text-app-muted leading-snug">
+                              <p className="text-[11px] text-app-tertiary dark:text-app-muted leading-snug">
                                 {activeStreamMeta.shortDescription}
                               </p>
                             </div>
@@ -1640,7 +1640,7 @@ export function IssueTicketsQueue({
                                   ))}
                                 </select>
                               ) : (
-                                <div className="px-2.5 py-1.5 rounded-lg bg-app-primary/60 border border-app-primary text-app-secondary">
+                                <div className="px-2.5 py-1.5 rounded-lg bg-app-primary border border-app-primary text-app-secondary">
                                   {ticket.items[0]
                                     ? `#1 — ${ISSUE_CATEGORY_LABELS[ticket.items[0].issue_category] || ticket.items[0].issue_category}`
                                     : 'Page-level ticket'}
@@ -1651,13 +1651,13 @@ export function IssueTicketsQueue({
 
                           {/* Primary & Secondary Athlete Profile Pickers */}
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <div className="space-y-1.5 p-3 rounded-lg bg-app-primary/40 border border-app-primary">
+                            <div className="space-y-1.5 p-3 rounded-lg bg-app-primary border border-app-primary">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[11px] font-semibold text-app-secondary">
                                   Reported Athlete Profile
                                 </span>
                                 {panel.primaryEntity && (
-                                  <span className="text-[10px] font-mono text-app-muted">
+                                  <span className="text-[10px] font-mono text-app-tertiary dark:text-app-muted">
                                     {panel.primaryEntity.data_source.toUpperCase()} #{panel.primaryEntity.entity_id}
                                   </span>
                                 )}
@@ -1691,7 +1691,7 @@ export function IssueTicketsQueue({
                             </div>
 
                             {activeStreamMeta.supportsSecondAthlete && !isSingleProfileTypo && (
-                              <div className="space-y-1.5 p-3 rounded-lg bg-app-primary/40 border border-app-primary">
+                              <div className="space-y-1.5 p-3 rounded-lg bg-app-primary border border-app-primary">
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[11px] font-semibold text-app-secondary">
                                     {activeStreamMeta.requiresSecondAthlete ||
@@ -1701,7 +1701,7 @@ export function IssueTicketsQueue({
                                       : 'Second Athlete Profile (Optional)'}
                                   </span>
                                   {panel.secondaryEntity && (
-                                    <span className="text-[10px] font-mono text-app-muted">
+                                    <span className="text-[10px] font-mono text-app-tertiary dark:text-app-muted">
                                       {panel.secondaryEntity.data_source.toUpperCase()} #{panel.secondaryEntity.entity_id}
                                     </span>
                                   )}
@@ -1743,7 +1743,7 @@ export function IssueTicketsQueue({
                                 <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                                   Single-Profile Canonical Name Correction ({panel.primaryEntity?.data_source.toUpperCase()})
                                 </span>
-                                <span className="text-[10px] text-app-muted">
+                                <span className="text-[10px] text-app-tertiary dark:text-app-muted">
                                   No second athlete required
                                 </span>
                               </div>
@@ -1765,7 +1765,7 @@ export function IssueTicketsQueue({
                                     }))
                                   }
                                   placeholder="e.g. Thierry Gauthier"
-                                  className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-muted"
+                                  className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted"
                                 />
                               </div>
                               <label className="flex items-center gap-2 text-[11px] text-app-primary cursor-pointer">
@@ -1781,7 +1781,7 @@ export function IssueTicketsQueue({
                                       },
                                     }))
                                   }
-                                  className="rounded border-app-secondary text-indigo-500 focus:ring-indigo-500"
+                                  className="rounded border-app-secondary text-indigo-800 dark:text-indigo-500 focus:ring-indigo-500"
                                 />
                                 <span>
                                   Hide original misspelled name from &ldquo;Also competed as&rdquo;
@@ -1795,10 +1795,10 @@ export function IssueTicketsQueue({
                             <div className="p-2.5 px-3 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-3 flex-wrap">
                               <div className="flex items-center gap-2 flex-wrap text-[11px] text-app-primary">
                                 <span className="text-app-secondary font-semibold">Default Direction:</span>
-                                <span className="px-2 py-0.5 rounded bg-app-primary/80 border border-app-primary font-mono">
+                                <span className="px-2 py-0.5 rounded bg-app-primary border border-app-primary font-mono">
                                   Donor: {usawPreview.donor.label} (#{usawPreview.donor.entity_id})
                                 </span>
-                                <ArrowRight className="w-3.5 h-3.5 text-sky-400" />
+                                <ArrowRight className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400" />
                                 <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-mono font-semibold">
                                   Surviving Primary: {usawPreview.survivor.label} (#{usawPreview.survivor.entity_id})
                                 </span>
@@ -1814,7 +1814,7 @@ export function IssueTicketsQueue({
                                     },
                                   }))
                                 }
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-app-secondary hover:bg-app-hover border border-app-primary text-app-primary transition cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-app-secondary hover:bg-app-surface border border-app-primary text-app-primary transition cursor-pointer"
                                 title="Reverse donor and surviving primary direction (also swappable on the Review Dashboard card)"
                               >
                                 <Repeat className="w-3 h-3" />
@@ -1860,7 +1860,7 @@ export function IssueTicketsQueue({
                                 }))
                               }
                               placeholder="Optional reviewer context..."
-                              className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-muted"
+                              className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted"
                             />
                           </div>
 
@@ -1899,13 +1899,13 @@ export function IssueTicketsQueue({
                                       className={`text-left p-2.5 rounded-lg border transition cursor-pointer ${
                                         isPicked
                                           ? 'bg-indigo-600/20 border-indigo-400 text-app-primary'
-                                          : 'bg-app-primary/60 border-app-primary hover:border-indigo-400/60 text-app-secondary'
+                                          : 'bg-app-primary border-app-primary hover:border-indigo-400/60 text-app-secondary'
                                       }`}
                                     >
                                       <div className="font-semibold text-app-primary">
                                         {cand.athlete_name}
                                       </div>
-                                      <div className="text-[10px] font-mono text-app-muted mt-0.5">
+                                      <div className="text-[10px] font-mono text-app-tertiary dark:text-app-muted mt-0.5">
                                         DB #{cand.db_id}
                                         {cand.membership_number ? ` • Member #${cand.membership_number}` : ''}
                                         {cand.internal_id ? ` • Sport80 #${cand.internal_id}` : ''}
@@ -1945,7 +1945,7 @@ export function IssueTicketsQueue({
                                     panel.lastResult!.review.status
                                   )
                                 }
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white transition cursor-pointer"
                               >
                                 <span>Open Review Card</span>
                                 <ArrowRight className="w-3 h-3" />
@@ -1954,7 +1954,7 @@ export function IssueTicketsQueue({
                           )}
 
                           <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-                            <span className="text-[11px] text-app-muted">
+                            <span className="text-[11px] text-app-tertiary dark:text-app-muted">
                               Pushing transitions an Open ticket to Under Review; final Resolved status remains manual.
                             </span>
                             <button
@@ -1965,7 +1965,7 @@ export function IssueTicketsQueue({
                                 (activeStreamMeta.requiresSecondAthlete && !panel.secondaryEntity)
                               }
                               onClick={() => handlePushToReviewDashboard(ticket)}
-                              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50 transition cursor-pointer shadow"
+                              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-700 dark:bg-indigo-600 hover:bg-indigo-800 dark:hover:bg-indigo-500 text-white disabled:opacity-50 transition cursor-pointer shadow"
                             >
                               {panel.submitting ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

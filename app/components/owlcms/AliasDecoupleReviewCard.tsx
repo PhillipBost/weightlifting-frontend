@@ -111,12 +111,12 @@ function formatSourceLabel(source: AliasNodeSource): string {
 
 function sourceBadgeClasses(source: AliasNodeSource): string {
   if (source === 'usaw') {
-    return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+    return 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30';
   }
   if (source === 'iwf') {
-    return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+    return 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30';
   }
-  return 'bg-violet-500/15 text-violet-300 border-violet-500/30';
+  return 'bg-violet-500/15 text-violet-800 dark:text-violet-300 border-violet-500/30';
 }
 
 function formatNodeIdentifier(node: HydratedAliasNode): string {
@@ -345,34 +345,34 @@ function ProfileConnectionMap({
   if (edgePaths.length === 0) return null;
 
   return (
-    <section className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-2.5">
+    <section className="p-3.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-2.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
           <h3 className="text-xs font-bold text-app-primary">
             Profile Connection Map
           </h3>
-          <p className="text-[10px] text-app-muted mt-0.5">
+          <p className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5">
             Visual layout of how these profiles are currently linked into one combined athlete page.
             {isPending ? ' Click any connection line to toggle it for removal.' : ''}
           </p>
         </div>
-        <div className="flex items-center gap-3 flex-wrap text-[10px] text-app-muted">
+        <div className="flex items-center gap-3 flex-wrap text-[10px] text-app-tertiary dark:text-app-muted">
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block w-4 h-0.5 bg-slate-400/70" />
             100% link
           </span>
-          <span className="inline-flex items-center gap-1.5 text-amber-300">
+          <span className="inline-flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
             <span className="inline-block w-4 h-0.5 border-t-2 border-dashed border-amber-400" />
             Bridge / Mismatch / &lt;100%
           </span>
-          <span className="inline-flex items-center gap-1.5 text-fuchsia-300">
+          <span className="inline-flex items-center gap-1.5 text-fuchsia-800 dark:text-fuchsia-300">
             <span className="inline-block w-4 h-0.5 border-t-2 border-dashed border-fuchsia-400" />
             Selected to sever
           </span>
         </div>
       </div>
 
-      <div className="w-full overflow-x-auto rounded-lg border border-white/5 bg-slate-950/50 p-2">
+      <div className="w-full overflow-x-auto rounded-lg border border-app-primary dark:border-white/5 bg-app-primary dark:bg-slate-950/50 p-2">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="w-full min-w-[640px] h-auto select-none"
@@ -386,7 +386,7 @@ function ProfileConnectionMap({
               x={layout.colCenters[idx]}
               y={18}
               textAnchor="middle"
-              className="fill-slate-400 text-[10px] font-bold uppercase tracking-wider"
+              className="fill-[var(--text-tertiary)] dark:fill-slate-400 text-[10px] font-bold uppercase tracking-wider"
             >
               {formatSourceLabel(col.source)} ({col.nodes.length})
             </text>
@@ -417,11 +417,11 @@ function ProfileConnectionMap({
                 analyzed.hasNameMismatch ||
                 (analyzed.confidence !== null && analyzed.confidence < 100);
 
-              const stroke = isSelected
-                ? '#e879f9'
+              const strokeClass = isSelected
+                ? 'stroke-fuchsia-700 dark:stroke-fuchsia-400'
                 : isSuspect
-                  ? '#fbbf24'
-                  : '#64748b';
+                  ? 'stroke-amber-700 dark:stroke-amber-400'
+                  : 'stroke-slate-500';
               const strokeWidth = isSelected
                 ? 3.2
                 : isHovered
@@ -462,7 +462,7 @@ function ProfileConnectionMap({
                   <path
                     d={d}
                     fill="none"
-                    stroke={stroke}
+                    className={strokeClass}
                     strokeWidth={strokeWidth}
                     strokeDasharray={dashArray}
                     strokeOpacity={isSelected || isHovered || isSuspect ? 0.95 : 0.55}
@@ -473,27 +473,19 @@ function ProfileConnectionMap({
                     width={pillW}
                     height={18}
                     rx={9}
-                    fill={
-                      isSelected
-                        ? '#4a044e'
-                        : isSuspect
-                          ? '#451a03'
-                          : '#0f172a'
-                    }
-                    stroke={stroke}
+                    className={[strokeClass, isSelected
+                      ? 'fill-fuchsia-50 dark:fill-fuchsia-950'
+                      : isSuspect ? 'fill-amber-50 dark:fill-amber-950' : 'fill-[var(--bg-secondary)] dark:fill-slate-900'
+                    ].join(' ')}
                     strokeWidth={1}
                   />
                   <text
                     x={midX}
                     y={midY + 3.5}
                     textAnchor="middle"
-                    fill={
-                      isSelected
-                        ? '#f5d0fe'
-                        : isSuspect
-                          ? '#fde68a'
-                          : '#cbd5e1'
-                    }
+                    className={isSelected
+                      ? 'fill-fuchsia-900 dark:fill-fuchsia-200'
+                      : isSuspect ? 'fill-amber-900 dark:fill-amber-200' : 'fill-[var(--text-primary)] dark:fill-slate-300'}
                     fontSize={9.5}
                     fontWeight={700}
                   >
@@ -505,12 +497,12 @@ function ProfileConnectionMap({
 
           {/* Profile node cards */}
           {Array.from(layout.positions.values()).map(({ x, y, node }) => {
-            const borderColor =
+            const borderClass =
               node.source === 'usaw'
-                ? '#38bdf8'
+                ? 'stroke-sky-700 dark:stroke-sky-400'
                 : node.source === 'iwf'
-                  ? '#34d399'
-                  : '#a78bfa';
+                  ? 'stroke-emerald-700 dark:stroke-emerald-400'
+                  : 'stroke-violet-700 dark:stroke-violet-400';
             const displayName = node.name || formatNodeBadgeLabel(node);
             const truncatedName =
               displayName.length > 25
@@ -532,15 +524,14 @@ function ProfileConnectionMap({
                   width={layout.nodeW}
                   height={layout.nodeH}
                   rx={10}
-                  fill="#0f172a"
-                  stroke={borderColor}
+                  className={"fill-[var(--bg-secondary)] dark:fill-slate-900 " + borderClass}
                   strokeOpacity={0.55}
                   strokeWidth={1.5}
                 />
                 <text
                   x={x - layout.nodeW / 2 + 12}
                   y={y - 6}
-                  fill="#f8fafc"
+                  className="fill-[var(--text-primary)] dark:fill-slate-50"
                   fontSize={11.5}
                   fontWeight={700}
                 >
@@ -549,7 +540,7 @@ function ProfileConnectionMap({
                 <text
                   x={x - layout.nodeW / 2 + 12}
                   y={y + 13}
-                  fill="#94a3b8"
+                  className="fill-[var(--text-tertiary)] dark:fill-slate-400"
                   fontSize={9.5}
                 >
                   {subParts.join(' • ')}
@@ -847,8 +838,8 @@ export function AliasDecoupleReviewCard({
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
                 isConflictAlertPromotion
-                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                  : 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30'
+                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30'
+                  : 'bg-fuchsia-500/15 text-fuchsia-800 dark:text-fuchsia-300 border-fuchsia-500/30'
               }`}
             >
               {isTransitiveCollision
@@ -860,18 +851,18 @@ export function AliasDecoupleReviewCard({
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
                 item.status === 'PENDING' && !resolutionSummary
-                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30'
                   : item.status === 'APPROVED' ||
                       item.status === 'RESOLVED' ||
                       resolutionSummary
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                    : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                    ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30'
+                    : 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/30'
               }`}
             >
               Status: {resolutionSummary ? 'RESOLVED' : item.status}
             </span>
           </div>
-          <p className="text-[11px] text-app-muted flex items-center gap-2 flex-wrap">
+          <p className="text-[11px] text-app-tertiary dark:text-app-muted flex items-center gap-2 flex-wrap">
             <span>Staged {formatEasternDateTime(item.created_at)}</span>
             <span>•</span>
             <span>
@@ -918,14 +909,14 @@ export function AliasDecoupleReviewCard({
       {/* 3-Column Operational Brief */}
       <div className="p-3.5 rounded-xl bg-fuchsia-500/[0.03] border border-fuchsia-500/20">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-          <section className="p-3 rounded-lg bg-white/[0.03] border border-white/5 space-y-2">
-            <h3 className="text-[10px] uppercase font-bold text-sky-400 tracking-wider">
+          <section className="p-3 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-2">
+            <h3 className="text-[10px] uppercase font-bold text-sky-800 dark:text-sky-400 tracking-wider">
               1. Current Profile State
             </h3>
             {!isTransitiveCollision ? (
               <div className="space-y-2 text-app-secondary leading-relaxed">
                 {identityUnresolved ? (
-                  <p className="text-amber-300">
+                  <p className="text-amber-800 dark:text-amber-300">
                     The reported identifiers could not be uniquely matched to a
                     single USAW lifter record at staging, so no profile links
                     were snapshotted. Inspect manually or mark Verify No Change.
@@ -958,7 +949,7 @@ export function AliasDecoupleReviewCard({
                   </p>
                 )}
                 {analysis.soleBridgeAliasId && (
-                  <p className="text-emerald-300">
+                  <p className="text-emerald-800 dark:text-emerald-300">
                     A single bridge link connects the conflicting USAW profiles.
                     Severing it cleanly separates them into independent athletes.
                   </p>
@@ -999,8 +990,8 @@ export function AliasDecoupleReviewCard({
             )}
           </section>
 
-          <section className="p-3 rounded-lg bg-white/[0.03] border border-white/5 space-y-2">
-            <h3 className="text-[10px] uppercase font-bold text-amber-400 tracking-wider">
+          <section className="p-3 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-2">
+            <h3 className="text-[10px] uppercase font-bold text-amber-800 dark:text-amber-400 tracking-wider">
               2. Why This Was Flagged
             </h3>
             {isConflictAlertPromotion ? (
@@ -1040,7 +1031,7 @@ export function AliasDecoupleReviewCard({
                     href={targetUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-semibold text-sky-400 hover:text-sky-300"
+                    className="inline-flex items-center gap-1.5 font-semibold text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300"
                   >
                     <span>Open reported official profile</span>
                     <ExternalLink className="w-3 h-3" />
@@ -1057,7 +1048,7 @@ export function AliasDecoupleReviewCard({
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
                   {attemptedConfidence && (
                     <>
-                      <dt className="text-app-muted">Attempted confidence</dt>
+                      <dt className="text-app-tertiary dark:text-app-muted">Attempted confidence</dt>
                       <dd className="text-app-primary font-semibold">
                         {attemptedConfidence}%
                       </dd>
@@ -1065,13 +1056,13 @@ export function AliasDecoupleReviewCard({
                   )}
                   {linker && (
                     <>
-                      <dt className="text-app-muted">Proposing linker</dt>
+                      <dt className="text-app-tertiary dark:text-app-muted">Proposing linker</dt>
                       <dd className="text-app-primary break-words">{linker}</dd>
                     </>
                   )}
                   {algorithmVersion && (
                     <>
-                      <dt className="text-app-muted">Algorithm version</dt>
+                      <dt className="text-app-tertiary dark:text-app-muted">Algorithm version</dt>
                       <dd className="text-app-primary break-words">
                         {algorithmVersion}
                       </dd>
@@ -1082,8 +1073,8 @@ export function AliasDecoupleReviewCard({
             )}
           </section>
 
-          <section className="p-3 rounded-lg bg-white/[0.03] border border-white/5 space-y-2">
-            <h3 className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider">
+          <section className="p-3 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-2">
+            <h3 className="text-[10px] uppercase font-bold text-emerald-800 dark:text-emerald-400 tracking-wider">
               3. Administrative Decision Impact
             </h3>
             <div className="space-y-2 text-app-secondary leading-relaxed">
@@ -1108,13 +1099,13 @@ export function AliasDecoupleReviewCard({
 
       {/* All Connected Profiles Across Federations */}
       {profileSourceSections.length > 0 && (
-        <section className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-3">
+        <section className="p-3.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <h3 className="text-xs font-bold text-app-primary">
                 Connected Profiles Across Federations
               </h3>
-              <p className="text-[10px] text-app-muted mt-0.5">
+              <p className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5">
                 Live athlete records across USAW, IWF, and OWLCMS currently tied together in this link graph.
               </p>
             </div>
@@ -1141,7 +1132,7 @@ export function AliasDecoupleReviewCard({
           >
             {profileSourceSections.map((source) => (
               <div key={`group-${source}`} className="space-y-2">
-                <div className="text-[10px] uppercase font-bold tracking-wider text-app-muted">
+                <div className="text-[10px] uppercase font-bold tracking-wider text-app-tertiary dark:text-app-muted">
                   {formatSourceLabel(source)} Profiles
                 </div>
                 <div className="space-y-2">
@@ -1152,7 +1143,7 @@ export function AliasDecoupleReviewCard({
                     return (
                     <div
                       key={node.key}
-                      className="p-3 rounded-lg border border-app-primary bg-white/[0.02] space-y-1.5"
+                      className="p-3 rounded-lg border border-app-primary bg-app-primary dark:bg-white/[0.02] space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-app-primary text-xs truncate">
@@ -1168,7 +1159,7 @@ export function AliasDecoupleReviewCard({
                       <dl className="text-[10px] grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5">
                         {node.birthYear && (
                           <>
-                            <dt className="text-app-muted">Birth Year</dt>
+                            <dt className="text-app-tertiary dark:text-app-muted">Birth Year</dt>
                             <dd className="text-app-secondary">
                               {node.birthYear}
                               {node.gender ? ` • ${node.gender}` : ''}
@@ -1177,24 +1168,24 @@ export function AliasDecoupleReviewCard({
                         )}
                         {!node.birthYear && node.gender && (
                           <>
-                            <dt className="text-app-muted">Gender</dt>
+                            <dt className="text-app-tertiary dark:text-app-muted">Gender</dt>
                             <dd className="text-app-secondary">{node.gender}</dd>
                           </>
                         )}
                         {node.source === 'usaw' && (
                           <>
-                            <dt className="text-app-muted">Membership</dt>
+                            <dt className="text-app-tertiary dark:text-app-muted">Membership</dt>
                             <dd className="text-app-secondary">
                               {node.membershipNumber || 'Unassigned'}
                             </dd>
-                            <dt className="text-app-muted">Sport80</dt>
+                            <dt className="text-app-tertiary dark:text-app-muted">Sport80</dt>
                             <dd className="text-app-secondary">
                               {node.internalId && sport80Url ? (
                                 <a
                                   href={sport80Url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 font-semibold text-sky-400 hover:text-sky-300"
+                                  className="inline-flex items-center gap-1 font-semibold text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300"
                                 >
                                   <span>#{node.internalId}</span>
                                   <ExternalLink className="w-2.5 h-2.5" />
@@ -1209,7 +1200,7 @@ export function AliasDecoupleReviewCard({
                           <>
                             {node.iwfLifterId && (
                               <>
-                                <dt className="text-app-muted">IWF Registry ID</dt>
+                                <dt className="text-app-tertiary dark:text-app-muted">IWF Registry ID</dt>
                                 <dd className="text-app-secondary">
                                   #{node.iwfLifterId}
                                 </dd>
@@ -1217,7 +1208,7 @@ export function AliasDecoupleReviewCard({
                             )}
                             {(node.countryName || node.countryCode) && (
                               <>
-                                <dt className="text-app-muted">Country</dt>
+                                <dt className="text-app-tertiary dark:text-app-muted">Country</dt>
                                 <dd className="text-app-secondary">
                                   {node.countryName
                                     ? node.countryCode
@@ -1231,7 +1222,7 @@ export function AliasDecoupleReviewCard({
                         )}
                         {node.source === 'owlcms' && node.membershipNumber && (
                           <>
-                            <dt className="text-app-muted">Membership</dt>
+                            <dt className="text-app-tertiary dark:text-app-muted">Membership</dt>
                             <dd className="text-app-secondary">
                               {node.membershipNumber}
                             </dd>
@@ -1239,7 +1230,7 @@ export function AliasDecoupleReviewCard({
                         )}
                         {node.clubName && (
                           <>
-                            <dt className="text-app-muted">Club</dt>
+                            <dt className="text-app-tertiary dark:text-app-muted">Club</dt>
                             <dd className="text-app-secondary truncate">
                               {node.clubName}
                             </dd>
@@ -1247,7 +1238,7 @@ export function AliasDecoupleReviewCard({
                         )}
                         {node.meetCount != null && (
                           <>
-                            <dt className="text-app-muted">Results</dt>
+                            <dt className="text-app-tertiary dark:text-app-muted">Results</dt>
                             <dd className="text-app-secondary">
                               {node.meetCount} meet{node.meetCount === 1 ? '' : 's'}
                             </dd>
@@ -1256,8 +1247,8 @@ export function AliasDecoupleReviewCard({
                       </dl>
 
                       {node.source === 'owlcms' && recentMeets.length > 0 && (
-                        <div className="pt-1 border-t border-white/5 space-y-1">
-                          <div className="text-[9px] uppercase font-bold tracking-wider text-app-muted">
+                        <div className="pt-1 border-t border-app-primary dark:border-white/5 space-y-1">
+                          <div className="text-[9px] uppercase font-bold tracking-wider text-app-tertiary dark:text-app-muted">
                             OWLCMS Meets
                           </div>
                           <ul className="space-y-0.5">
@@ -1269,7 +1260,7 @@ export function AliasDecoupleReviewCard({
                                     href={meet.url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-[10px] font-medium text-violet-300 hover:text-violet-200 max-w-full"
+                                    className="inline-flex items-center gap-1 text-[10px] font-medium text-violet-800 dark:text-violet-300 hover:text-violet-900 dark:hover:text-violet-200 max-w-full"
                                   >
                                     <span className="truncate">
                                       {meet.meetName || `OWLCMS Meet #${meet.meetId}`}
@@ -1282,7 +1273,7 @@ export function AliasDecoupleReviewCard({
                             })}
                           </ul>
                           {recentMeets.length > 3 && (
-                            <p className="text-[9px] text-app-muted">
+                            <p className="text-[9px] text-app-tertiary dark:text-app-muted">
                               +{recentMeets.length - 3} more OWLCMS meet
                               {recentMeets.length - 3 === 1 ? '' : 's'}
                             </p>
@@ -1296,7 +1287,7 @@ export function AliasDecoupleReviewCard({
                             href={node.profileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-400 hover:text-indigo-300"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300"
                           >
                             <span>OWLanalytics: {node.profileUrl}</span>
                             <ExternalLink className="w-3 h-3" />
@@ -1307,7 +1298,7 @@ export function AliasDecoupleReviewCard({
                             href={sport80Url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-400 hover:text-sky-300"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300"
                           >
                             <span>Official Sport80 Profile</span>
                             <ExternalLink className="w-3 h-3" />
@@ -1318,7 +1309,7 @@ export function AliasDecoupleReviewCard({
                             href={officialBioUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-400 hover:text-emerald-300"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-300"
                           >
                             <span>Official IWF Bio</span>
                             <ExternalLink className="w-3 h-3" />
@@ -1346,13 +1337,13 @@ export function AliasDecoupleReviewCard({
       )}
 
       {/* Prioritized Plain-English Link Selector */}
-      <section className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-3">
+      <section className="p-3.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 className="text-xs font-bold text-app-primary">
               Cross-Federation Profile Links
             </h3>
-            <p className="text-[10px] text-app-muted mt-0.5">
+            <p className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5">
               Each link merges two federation or competition-system profiles onto
               the same combined athlete page. Check one or more incorrect links
               to sever them together (ordered with bridge and mismatched links
@@ -1364,25 +1355,25 @@ export function AliasDecoupleReviewCard({
               <button
                 type="button"
                 onClick={() => setSelectedAliasIds([])}
-                className="px-2 py-0.5 rounded text-[10px] font-semibold border border-app-primary bg-app-secondary text-app-secondary hover:bg-app-hover transition cursor-pointer"
+                className="px-2 py-0.5 rounded text-[10px] font-semibold border border-app-primary bg-app-secondary text-app-secondary hover:bg-app-surface transition cursor-pointer"
               >
                 Clear selection ({selectedAliasIds.length})
               </button>
             )}
-            <span className="px-2 py-0.5 rounded text-[10px] font-semibold border border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-300">
+            <span className="px-2 py-0.5 rounded text-[10px] font-semibold border border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-800 dark:text-fuchsia-300">
               {analysis.edges.length} link{analysis.edges.length === 1 ? '' : 's'}
             </span>
           </div>
         </div>
 
         {analysis.requiresMultipleCuts && (
-          <div className="p-3 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-200 text-xs flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+          <div className="p-3 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-800 dark:text-amber-300" />
             <div className="space-y-0.5">
               <p className="font-semibold">
                 Multiple links currently bridge these USAW profiles.
               </p>
-              <p className="text-[11px] text-amber-200/90">
+              <p className="text-[11px] text-amber-900 dark:text-amber-200/90">
                 Check 2 or more links below until the After-Separation Preview
                 confirms a clean split, then approve once to sever them
                 atomically.
@@ -1392,7 +1383,7 @@ export function AliasDecoupleReviewCard({
         )}
 
         {analysis.edges.length === 0 ? (
-          <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs flex items-start gap-2">
+          <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold">No actionable profile links staged.</p>
@@ -1425,7 +1416,7 @@ export function AliasDecoupleReviewCard({
                       ? 'border-fuchsia-500/70 bg-fuchsia-500/10'
                       : analyzed.isSoleBridge || analyzed.hasNameMismatch
                         ? 'border-amber-500/40 bg-amber-500/[0.05] hover:bg-amber-500/[0.08]'
-                        : 'border-app-primary bg-white/[0.02] hover:bg-white/[0.04]'
+                        : 'border-app-primary bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.04]'
                   }`}
                 >
                   <input
@@ -1444,11 +1435,11 @@ export function AliasDecoupleReviewCard({
                         {nodes.map((node, index) => (
                           <React.Fragment key={`${aliasId}-${node.key}`}>
                             {index > 0 && (
-                              <ArrowLeftRight className="w-3.5 h-3.5 text-app-muted shrink-0" />
+                              <ArrowLeftRight className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted shrink-0" />
                             )}
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-xs">
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-app-primary dark:bg-white/[0.04] border border-app-primary dark:border-white/10 text-xs">
                               <span
-                                className={`px-1 py-0.2 rounded text-[9px] font-bold border ${sourceBadgeClasses(node.source)}`}
+                                className={`px-1 py-0.5 rounded text-[9px] font-bold border ${sourceBadgeClasses(node.source)}`}
                               >
                                 {formatSourceLabel(node.source)}
                               </span>
@@ -1456,7 +1447,7 @@ export function AliasDecoupleReviewCard({
                                 {node.name || formatNodeIdentifier(node)}
                               </span>
                               {node.name && (
-                                <span className="text-[10px] text-app-muted">
+                                <span className="text-[10px] text-app-tertiary dark:text-app-muted">
                                   {formatNodeIdentifier(node)}
                                 </span>
                               )}
@@ -1468,18 +1459,18 @@ export function AliasDecoupleReviewCard({
                       {/* Diagnostic badges */}
                       <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
                         {analyzed.isSoleBridge && (
-                          <span className="px-1.5 py-0.5 rounded font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">
+                          <span className="px-1.5 py-0.5 rounded font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300">
                             Sole Bridge Link
                           </span>
                         )}
                         {!analyzed.isSoleBridge &&
                           analyzed.fullySeparatesAllUsaw && (
-                            <span className="px-1.5 py-0.5 rounded font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">
+                            <span className="px-1.5 py-0.5 rounded font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300">
                               Separates USAW Profiles
                             </span>
                           )}
                         {analyzed.hasNameMismatch && (
-                          <span className="px-1.5 py-0.5 rounded font-semibold border border-rose-500/40 bg-rose-500/15 text-rose-300">
+                          <span className="px-1.5 py-0.5 rounded font-semibold border border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300">
                             Name Mismatch
                           </span>
                         )}
@@ -1487,7 +1478,7 @@ export function AliasDecoupleReviewCard({
                           <span
                             className={`px-1.5 py-0.5 rounded font-semibold border ${
                               isLowConfidence
-                                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                                ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
                                 : 'border-app-primary bg-app-secondary text-app-secondary'
                             }`}
                           >
@@ -1497,8 +1488,8 @@ export function AliasDecoupleReviewCard({
                         <span
                           className={`px-1.5 py-0.5 rounded border ${
                             edge.manual_override
-                              ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-                              : 'border-app-primary bg-app-secondary text-app-muted'
+                              ? 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                              : 'border-app-primary bg-app-secondary text-app-tertiary dark:text-app-muted'
                           }`}
                         >
                           {edge.manual_override
@@ -1506,7 +1497,7 @@ export function AliasDecoupleReviewCard({
                             : 'Automatic link'}
                         </span>
                         {evaluations.length > 0 && (
-                          <span className="px-1.5 py-0.5 rounded border border-app-primary bg-app-secondary text-app-muted">
+                          <span className="px-1.5 py-0.5 rounded border border-app-primary bg-app-secondary text-app-tertiary dark:text-app-muted">
                             {evaluations.length} matching evaluation
                             {evaluations.length === 1 ? '' : 's'}
                           </span>
@@ -1516,7 +1507,7 @@ export function AliasDecoupleReviewCard({
 
                     {/* Subtle metadata footer */}
                     <p
-                      className="text-[10px] text-app-muted flex items-center gap-2 flex-wrap"
+                      className="text-[10px] text-app-tertiary dark:text-app-muted flex items-center gap-2 flex-wrap"
                       title={`Full link ID: ${aliasId}`}
                     >
                       <span>Created {formatEasternDateTime(edge.created_at)}</span>
@@ -1565,7 +1556,7 @@ export function AliasDecoupleReviewCard({
                           return (
                             <div
                               key={`${aliasId}-evaluation-${evaluationId || index}`}
-                              className="px-2 py-1.5 rounded border border-white/5 bg-white/[0.02] text-[10px] text-app-muted flex items-center gap-2 flex-wrap"
+                              className="px-2 py-1.5 rounded border border-app-primary dark:border-white/5 bg-app-primary dark:bg-white/[0.02] text-[10px] text-app-tertiary dark:text-app-muted flex items-center gap-2 flex-wrap"
                             >
                               <span className="font-semibold text-app-secondary">
                                 Evaluation #{evaluationId || index + 1}
@@ -1577,7 +1568,7 @@ export function AliasDecoupleReviewCard({
                                 <span>Score: {evaluationConfidence}%</span>
                               )}
                               {isBlacklisted && (
-                                <span className="text-rose-300 font-semibold">
+                                <span className="text-rose-800 dark:text-rose-300 font-semibold">
                                   Blacklisted
                                 </span>
                               )}
@@ -1613,16 +1604,16 @@ export function AliasDecoupleReviewCard({
         >
           <div className="flex items-start gap-2">
             {simulation.isCleanSeparation ? (
-              <Scissors className="w-4 h-4 shrink-0 mt-0.5 text-emerald-300" />
+              <Scissors className="w-4 h-4 shrink-0 mt-0.5 text-emerald-800 dark:text-emerald-300" />
             ) : (
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-800 dark:text-amber-300" />
             )}
             <div className="space-y-0.5">
               <h3
                 className={`text-xs font-bold ${
                   simulation.isCleanSeparation
-                    ? 'text-emerald-200'
-                    : 'text-amber-200'
+                    ? 'text-emerald-900 dark:text-emerald-200'
+                    : 'text-amber-900 dark:text-amber-200'
                 }`}
               >
                 {simulation.isCleanSeparation
@@ -1653,7 +1644,7 @@ export function AliasDecoupleReviewCard({
                   className={`p-2.5 rounded-lg border text-[11px] space-y-1.5 ${
                     group.hasUsawConflict
                       ? 'border-amber-500/40 bg-amber-500/10'
-                      : 'border-white/10 bg-slate-950/40'
+                      : 'border-app-primary dark:border-white/10 bg-app-primary dark:bg-slate-950/40'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -1661,11 +1652,11 @@ export function AliasDecoupleReviewCard({
                       Athlete {idx + 1}: {primaryLabel}
                     </span>
                     {group.hasUsawConflict ? (
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-500/40">
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-500/20 text-amber-900 dark:text-amber-200 border border-amber-500/40">
                         Still Conflicting
                       </span>
                     ) : (
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
                         Clean
                       </span>
                     )}
@@ -1689,7 +1680,7 @@ export function AliasDecoupleReviewCard({
 
       {/* Resolution Action Bar */}
       {resolutionSummary ? (
-        <section className="p-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-200 text-xs flex items-start gap-2">
+        <section className="p-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 text-xs flex items-start gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
           <p>{resolutionSummary}</p>
         </section>
@@ -1700,7 +1691,7 @@ export function AliasDecoupleReviewCard({
               htmlFor={`alias-reason-${item.id}`}
               className="block text-xs font-semibold text-app-primary"
             >
-              Resolution Reason <span className="text-rose-400">*</span>
+              Resolution Reason <span className="text-rose-800 dark:text-rose-400">*</span>
             </label>
             <input
               id={`alias-reason-${item.id}`}
@@ -1709,19 +1700,19 @@ export function AliasDecoupleReviewCard({
               onChange={(e) => setReason(e.target.value)}
               disabled={submittingAction !== null}
               placeholder="Explain why this profile link is being severed or verified as correct..."
-              className="w-full px-3 py-2 rounded-lg text-xs bg-app-secondary border border-app-primary text-app-primary placeholder:text-app-muted focus:outline-none focus:ring-1 focus:ring-fuchsia-500"
+              className="w-full px-3 py-2 rounded-lg text-xs bg-app-secondary border border-app-primary text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted focus:outline-none focus:ring-1 focus:ring-fuchsia-500"
             />
           </div>
 
           {errorMessage && (
-            <div className="p-2.5 rounded-lg border border-rose-500/35 bg-rose-500/10 text-rose-200 text-xs flex items-start gap-2">
+            <div className="p-2.5 rounded-lg border border-rose-500/35 bg-rose-500/10 text-rose-900 dark:text-rose-200 text-xs flex items-start gap-2">
               <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <p>{errorMessage}</p>
             </div>
           )}
 
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <p className="text-[11px] text-app-muted">
+            <p className="text-[11px] text-app-tertiary dark:text-app-muted">
               {selectedAnalyzedEdges.length === 1
                 ? `Selected to sever: ${selectedAnalyzedEdges[0].nodes.map(formatNodeInlineLabel).join(' ↔ ')}`
                 : selectedAnalyzedEdges.length > 1
@@ -1733,7 +1724,7 @@ export function AliasDecoupleReviewCard({
                 type="button"
                 disabled={!canVerifyNoChange}
                 onClick={() => handleResolve('VERIFY_NO_CHANGE')}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-app-primary bg-app-secondary text-app-primary hover:bg-app-hover transition disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-app-primary bg-app-secondary text-app-primary hover:bg-app-surface transition disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
               >
                 {submittingAction === 'VERIFY_NO_CHANGE' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1746,7 +1737,7 @@ export function AliasDecoupleReviewCard({
                 type="button"
                 disabled={!canApproveSeparation}
                 onClick={() => handleResolve('APPROVE_SEPARATION')}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-fuchsia-600 hover:bg-fuchsia-500 text-white border border-fuchsia-500/50 transition disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-fuchsia-700 dark:bg-fuchsia-600 hover:bg-fuchsia-800 dark:hover:bg-fuchsia-500 text-white border border-fuchsia-500/50 transition disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
               >
                 {submittingAction === 'APPROVE_SEPARATION' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1769,7 +1760,7 @@ export function AliasDecoupleReviewCard({
         <button
           type="button"
           onClick={() => setShowRawEvidence((current) => !current)}
-          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 bg-white/[0.02] hover:bg-white/[0.04] text-xs text-app-secondary"
+          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.04] text-xs text-app-secondary"
         >
           <span className="flex items-center gap-2 font-semibold">
             <FileText className="w-3.5 h-3.5" />
@@ -1782,7 +1773,7 @@ export function AliasDecoupleReviewCard({
           )}
         </button>
         {showRawEvidence && (
-          <pre className="max-h-80 overflow-auto p-3 text-[10px] leading-relaxed bg-slate-950/70 text-slate-300 whitespace-pre-wrap break-words">
+          <pre className="max-h-80 overflow-auto p-3 text-[10px] leading-relaxed bg-app-primary dark:bg-slate-950/70 text-app-secondary dark:text-slate-300 whitespace-pre-wrap break-words">
             {JSON.stringify(evidence, null, 2)}
           </pre>
         )}

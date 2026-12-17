@@ -1396,35 +1396,35 @@ export function GeographyCascade({
 
   return (
     <div className="w-full relative" ref={triggerRef}>
-      <div className="flex items-center justify-between mb-1 text-[11px] font-medium text-slate-400">
-        <span className="text-slate-300 font-semibold">
+      <div className="flex items-center justify-between mb-1 text-[11px] font-medium text-app-secondary dark:text-slate-400">
+        <span className="text-app-secondary dark:text-slate-300 font-semibold">
           Editable Meet Details
         </span>
       </div>
 
       {/* Main Cascade Card — Direct & Open Form */}
       <div 
-        className={`w-full rounded-xl bg-slate-900 border transition p-3 space-y-3 ${
+        className={`w-full rounded-xl bg-app-secondary dark:bg-slate-900 border transition p-3 space-y-3 ${
           hasError
             ? 'border-rose-500 ring-1 ring-rose-500/30'
-            : 'border-slate-800'
+            : 'border-app-primary dark:border-slate-800'
         } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       >
         {/* Disambiguation Prompt when meet file has genuine acronym collisions */}
         {activeAmbiguity && !isAmbiguityResolved && activeAmbiguity.candidates && activeAmbiguity.candidates.length > 0 && (
-          <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs space-y-2.5">
+          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-500/40 text-xs space-y-2.5">
             <div className="flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 text-amber-800 dark:text-amber-400 flex-shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-semibold text-amber-200">
+                  <span className="font-semibold text-amber-900 dark:text-amber-200">
                     Ambiguous Federation Collision Detected:
                   </span>
-                  <code className="px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 font-mono text-[11px] border border-amber-500/30">
+                  <code className="px-1.5 py-0.5 rounded bg-app-secondary dark:bg-slate-900 text-amber-800 dark:text-amber-300 font-mono text-[11px] border border-amber-500/30">
                     &quot;{activeAmbiguity.raw_input}&quot;
                   </code>
                 </div>
-                <p className="text-slate-300 text-[11px] mt-1 leading-relaxed">
+                <p className="text-app-secondary dark:text-slate-300 text-[11px] mt-1 leading-relaxed">
                   Per authentic primary-source governance records, multiple organizations legitimately share this acronym. Please select the intended governing body:
                 </p>
               </div>
@@ -1436,24 +1436,24 @@ export function GeographyCascade({
                   key={candidate.id}
                   type="button"
                   onClick={() => handleResolveAmbiguity(candidate)}
-                  className="p-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 hover:border-amber-400/50 transition text-left flex flex-col justify-between gap-2 group cursor-pointer"
+                  className="p-2.5 rounded-lg bg-app-secondary dark:bg-slate-900 hover:bg-app-surface dark:hover:bg-slate-800 border border-app-primary dark:border-slate-700/80 hover:border-amber-400/50 transition text-left flex flex-col justify-between gap-2 group cursor-pointer"
                 >
                   <div>
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30 font-medium">
+                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 font-medium">
                         {FEDERATION_LEVEL_LABELS[candidate.level] || candidate.level}
                       </span>
                       {candidate.country_code && (
-                        <span className="text-[10px] font-mono text-slate-400">
+                        <span className="text-[10px] font-mono text-app-secondary dark:text-slate-400">
                           {candidate.country_code}
                         </span>
                       )}
                     </div>
-                    <div className="font-medium text-white text-xs mt-1.5 group-hover:text-amber-200 transition-colors">
+                    <div className="font-medium text-app-primary dark:text-white text-xs mt-1.5 group-hover:text-amber-900 dark:group-hover:text-amber-200 transition-colors">
                       {formatDefinedFederation(candidate.canonical_name, candidate.matched_acronym || candidate.short_code)}
                     </div>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-amber-400 font-medium pt-1 border-t border-slate-800/80">
+                  <div className="flex items-center justify-between text-[11px] text-amber-800 dark:text-amber-400 font-medium pt-1 border-t border-app-primary dark:border-slate-800/80">
                     <span>Select this federation</span>
                     <Check className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
                   </div>
@@ -1463,27 +1463,27 @@ export function GeographyCascade({
           </div>
         )}
         {/* Top Section: Competition Scope & Host Country Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-slate-800/80">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-app-primary dark:border-slate-800/80">
           {/* Scope Selector */}
           <div className="space-y-1">
-            <div className="h-5 flex items-center justify-between text-[11px] font-medium text-slate-400">
+            <div className="h-5 flex items-center justify-between text-[11px] font-medium text-app-secondary dark:text-slate-400">
               <span className="flex items-center gap-1.5">
-                <span>Competition Scope</span> <span className="text-rose-400 font-bold">*</span>
+                <span>Competition Scope</span> <span className="text-rose-800 dark:text-rose-400 font-bold">*</span>
                 <span className="relative group/scopeHelp inline-flex items-center">
-                  <HelpCircle className="w-3.5 h-3.5 text-slate-400 hover:text-sky-300 cursor-help transition-colors" />
-                  <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/scopeHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-slate-900/98 backdrop-blur border border-slate-700 shadow-2xl text-left pointer-events-none">
-                    <div className="text-[11px] font-semibold text-white mb-1.5 pb-1 border-b border-slate-800 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+                  <HelpCircle className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400 hover:text-sky-900 dark:hover:text-sky-300 cursor-help transition-colors" />
+                  <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/scopeHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-app-secondary dark:bg-slate-900/[0.98] backdrop-blur border border-app-primary dark:border-slate-700 shadow-md dark:shadow-2xl text-left pointer-events-none">
+                    <div className="text-[11px] font-semibold text-app-primary dark:text-white mb-1.5 pb-1 border-b border-app-primary dark:border-slate-800 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400" />
                       <span>Competition Scope</span>
                     </div>
-                    <p className="text-slate-300 text-[10.5px] leading-relaxed">
+                    <p className="text-app-secondary dark:text-slate-300 text-[10.5px] leading-relaxed">
                       Defines the jurisdictional boundary of the competition (International, Continental, Regional (Multi-Country), National, State / Provincial, or Local), governing which federation tiers are applicable and enforcing cross-border multi-nation isolation.
                     </p>
                   </div>
                 </span>
               </span>
               {isScopeInferred && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-1">
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30 flex items-center gap-1">
                   <Sparkles className="w-2.5 h-2.5" />
                   Inferred
                 </span>
@@ -1492,26 +1492,26 @@ export function GeographyCascade({
             <div className="relative" ref={scopeTriggerRef}>
               <div
                 onClick={() => openDropdown('scope', scopeTriggerRef)}
-                className="w-full h-9 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-left text-slate-200 flex items-center justify-between hover:border-slate-600 transition cursor-pointer"
+                className="w-full h-9 px-2.5 rounded-lg bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-700 text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer"
               >
                 <div className="flex items-center gap-2 truncate">
-                  <span className="font-semibold text-white">
+                  <span className="font-semibold text-app-primary dark:text-white">
                     {SCOPE_OPTIONS.find((s) => s.value === (uploaderSelections.competition_scope || 'unknown'))?.label || 'Select Scope...'}
                   </span>
                 </div>
-                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'scope' ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 text-app-secondary dark:text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'scope' ? 'rotate-180' : ''}`} />
               </div>
             </div>
             {(() => {
               const currentScopeConfig = SCOPE_OPTIONS.find((s) => s.value === (uploaderSelections.competition_scope || 'unknown'));
               if (!currentScopeConfig) return null;
               return (
-                <div className="mt-1 text-[11px] leading-snug text-slate-400 bg-slate-950/70 p-2 rounded-lg border border-slate-800 space-y-0.5 select-text cursor-text">
-                  <div className="text-slate-300 font-medium">
+                <div className="mt-1 text-[11px] leading-snug text-app-secondary dark:text-slate-400 bg-app-primary dark:bg-slate-950/70 p-2 rounded-lg border border-app-primary dark:border-slate-800 space-y-0.5 select-text cursor-text">
+                  <div className="text-app-secondary dark:text-slate-300 font-medium">
                     {currentScopeConfig.description}
                   </div>
-                  <div className="text-slate-500 text-[10px]">
-                    <strong className="text-slate-400 font-semibold">Examples:</strong> {currentScopeConfig.examples}
+                  <div className="text-app-tertiary dark:text-slate-500 text-[10px]">
+                    <strong className="text-app-secondary dark:text-slate-400 font-semibold">Examples:</strong> {currentScopeConfig.examples}
                   </div>
                 </div>
               );
@@ -1520,14 +1520,14 @@ export function GeographyCascade({
 
           {/* Host Country Selector */}
           <div className="space-y-1">
-            <div className="h-5 flex items-center justify-between text-[11px] font-medium text-slate-400">
+            <div className="h-5 flex items-center justify-between text-[11px] font-medium text-app-secondary dark:text-slate-400">
               <span className="flex items-center gap-1">
-                <MapPin className="w-3 h-3 text-emerald-400" />
+                <MapPin className="w-3 h-3 text-emerald-800 dark:text-emerald-400" />
                 Host Country
               </span>
               <div className="flex items-center gap-1.5">
                 {isHostCountryInferred && (
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-1">
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30 flex items-center gap-1">
                     <Sparkles className="w-2.5 h-2.5" />
                     Inferred
                   </span>
@@ -1536,7 +1536,7 @@ export function GeographyCascade({
                   <button
                     type="button"
                     onClick={() => handleClearTier('host_country_code')}
-                    className="text-slate-500 hover:text-rose-400 text-[10px] transition cursor-pointer"
+                    className="text-app-tertiary dark:text-slate-500 hover:text-rose-900 dark:hover:text-rose-400 text-[10px] transition cursor-pointer"
                   >
                     Clear
                   </button>
@@ -1546,12 +1546,12 @@ export function GeographyCascade({
             <div className="relative" ref={hostCountryTriggerRef}>
               <div
                 onClick={() => openDropdown('host_country', hostCountryTriggerRef)}
-                className="w-full h-9 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-left text-slate-200 flex items-center justify-between hover:border-slate-600 transition cursor-pointer"
+                className="w-full h-9 px-2.5 rounded-lg bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-700 text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer"
               >
-                <span className="truncate select-text cursor-text font-medium text-white">
+                <span className="truncate select-text cursor-text font-medium text-app-primary dark:text-white">
                   {formatHostCountryDisplay(uploaderSelections.host_country_code, uploaderSelections.custom_host_country_name)}
                 </span>
-                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'host_country' ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 text-app-secondary dark:text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'host_country' ? 'rotate-180' : ''}`} />
               </div>
             </div>
           </div>
@@ -1561,14 +1561,14 @@ export function GeographyCascade({
         {uploaderSelections.competition_scope === 'local' && !isFederationsExpanded ? (
           <div 
             onClick={() => setIsFederationsExpanded(true)}
-            className="flex items-center justify-between p-2.5 rounded-lg bg-slate-950/40 border border-slate-800/80 hover:border-slate-700 transition cursor-pointer text-xs"
+            className="flex items-center justify-between p-2.5 rounded-lg bg-app-primary dark:bg-slate-950/40 border border-app-primary dark:border-slate-800/80 hover:border-[color:var(--border-hover)] dark:hover:border-slate-700 transition cursor-pointer text-xs"
           >
-            <div className="flex items-center gap-1.5 text-slate-300 font-medium">
-              <Layers className="w-3.5 h-3.5 text-slate-400" />
+            <div className="flex items-center gap-1.5 text-app-secondary dark:text-slate-300 font-medium">
+              <Layers className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400" />
               <span>Associated Federations</span>
-              <span className="text-[10px] text-slate-500 font-normal">(Optional for Local meets)</span>
+              <span className="text-[10px] text-app-tertiary dark:text-slate-500 font-normal">(Optional for Local meets)</span>
             </div>
-            <div className="flex items-center gap-1 text-[11px] text-sky-400 font-medium">
+            <div className="flex items-center gap-1 text-[11px] text-sky-800 dark:text-sky-400 font-medium">
               <span>Expand</span>
               <ChevronDown className="w-3.5 h-3.5" />
             </div>
@@ -1576,24 +1576,24 @@ export function GeographyCascade({
         ) : (
           <div className={`pt-1 ${
             uploaderSelections.competition_scope === 'local'
-              ? 'rounded-lg bg-slate-950/40 border border-slate-800/80 p-2.5 space-y-3'
+              ? 'rounded-lg bg-app-primary dark:bg-slate-950/40 border border-app-primary dark:border-slate-800/80 p-2.5 space-y-3'
               : 'space-y-3'
           }`}>
             {uploaderSelections.competition_scope === 'local' && (
-              <div className="flex items-center justify-between pb-1.5 border-b border-slate-800/60 text-[11px] font-medium text-slate-500">
-                <span className="flex items-center gap-1.5 text-slate-300 font-medium">
-                  <Layers className="w-3.5 h-3.5 text-slate-400" />
+              <div className="flex items-center justify-between pb-1.5 border-b border-app-primary dark:border-slate-800/60 text-[11px] font-medium text-app-tertiary dark:text-slate-500">
+                <span className="flex items-center gap-1.5 text-app-secondary dark:text-slate-300 font-medium">
+                  <Layers className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400" />
                   Associated Federations
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-slate-500 italic">
+                  <span className="text-[10px] text-app-tertiary dark:text-slate-500 italic">
                     (Optional for Local meets)
                   </span>
                   {allTiersNone && (
                     <button
                       type="button"
                       onClick={() => setIsFederationsExpanded(false)}
-                      className="text-slate-400 hover:text-slate-300 flex items-center gap-0.5 text-[10px] transition cursor-pointer"
+                      className="text-app-secondary dark:text-slate-400 hover:text-app-secondary dark:hover:text-slate-300 flex items-center gap-0.5 text-[10px] transition cursor-pointer"
                     >
                       <span>Collapse</span>
                       <ChevronUp className="w-3 h-3" />
@@ -1605,26 +1605,26 @@ export function GeographyCascade({
 
             {/* Tier 1: International Federation */}
             <div className={`space-y-1 transition-opacity duration-200 ${intlRel.isDesaturated ? 'opacity-60 hover:opacity-100' : 'opacity-100'}`}>
-              <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <div className="flex items-center justify-between text-[11px] text-app-secondary dark:text-slate-400">
                 <span className="flex items-center gap-1.5 flex-wrap">
-                  <Globe2 className="w-3 h-3 text-amber-400" />
+                  <Globe2 className="w-3 h-3 text-amber-800 dark:text-amber-400" />
                   International Federation
                   <span className="relative group/intlHelp inline-flex items-center">
-                    <HelpCircle className="w-3.5 h-3.5 text-slate-400 hover:text-amber-300 cursor-help transition-colors" />
-                    <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/intlHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-slate-900/98 backdrop-blur border border-slate-700 shadow-2xl text-left pointer-events-none">
-                      <div className="font-semibold text-amber-300 text-[11px] mb-1 flex items-center gap-1">
+                    <HelpCircle className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400 hover:text-amber-900 dark:hover:text-amber-300 cursor-help transition-colors" />
+                    <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/intlHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-app-secondary dark:bg-slate-900/[0.98] backdrop-blur border border-app-primary dark:border-slate-700 shadow-md dark:shadow-2xl text-left pointer-events-none">
+                      <div className="font-semibold text-amber-800 dark:text-amber-300 text-[11px] mb-1 flex items-center gap-1">
                         <Globe2 className="w-3 h-3" /> International Federation
                       </div>
-                      <p className="text-slate-300 text-[10px] leading-snug">
+                      <p className="text-app-secondary dark:text-slate-300 text-[10px] leading-snug">
                         Apex global governing bodies with worldwide jurisdiction.
                       </p>
-                      <p className="text-slate-400 text-[9.5px] mt-1">
-                        <strong className="text-slate-300">Examples:</strong> International Weightlifting Federation (IWF), United Masters Weightlifting Federation (UMWF), International Masters Weightlifting Association (IMWA)
+                      <p className="text-app-secondary dark:text-slate-400 text-[9.5px] mt-1">
+                        <strong className="text-app-secondary dark:text-slate-300">Examples:</strong> International Weightlifting Federation (IWF), United Masters Weightlifting Federation (UMWF), International Masters Weightlifting Association (IMWA)
                       </p>
                     </div>
                   </span>
                   {isInternationalInferred && (
-                    <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
                       <Sparkles className="w-2.5 h-2.5" />
                       Inferred
                     </span>
@@ -1634,7 +1634,7 @@ export function GeographyCascade({
                   <button
                     type="button"
                     onClick={() => handleClearTier('international_id')}
-                    className="text-slate-500 hover:text-rose-400 text-[10px] transition cursor-pointer"
+                    className="text-app-tertiary dark:text-slate-500 hover:text-rose-900 dark:hover:text-rose-400 text-[10px] transition cursor-pointer"
                   >
                     Clear
                   </button>
@@ -1643,8 +1643,8 @@ export function GeographyCascade({
               <div className="relative" ref={intlTriggerRef}>
                 <div
                   onClick={() => openDropdown('international', intlTriggerRef)}
-                  className={`w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border text-xs text-left text-slate-200 flex items-center justify-between hover:border-slate-600 transition cursor-pointer ${
-                    intlRel.isPrimary ? 'border-amber-500/50 shadow-sm shadow-amber-950/20' : 'border-slate-700'
+                  className={`w-full px-2.5 py-1.5 rounded-lg bg-app-primary dark:bg-slate-950 border text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer ${
+                    intlRel.isPrimary ? 'border-amber-500/50 shadow-sm shadow-amber-950/20' : 'border-app-primary dark:border-slate-700'
                   }`}
                 >
                   <span className="truncate select-text cursor-text font-medium">
@@ -1654,33 +1654,33 @@ export function GeographyCascade({
                       ? `${uploaderSelections.custom_international_name} (Unlisted)`
                       : 'None'}
                   </span>
-                  <ChevronDown className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'international' ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-3.5 h-3.5 text-app-secondary dark:text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'international' ? 'rotate-180' : ''}`} />
                 </div>
               </div>
             </div>
 
             {/* Tier 2: Continental Federation — Indented under International */}
-            <div className={`ml-4 pl-3 border-l-2 border-slate-800 space-y-1 transition-opacity duration-200 ${contRel.isDesaturated ? 'opacity-60 hover:opacity-100' : 'opacity-100'}`}>
-              <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <div className={`ml-4 pl-3 border-l-2 border-app-primary dark:border-slate-800 space-y-1 transition-opacity duration-200 ${contRel.isDesaturated ? 'opacity-60 hover:opacity-100' : 'opacity-100'}`}>
+              <div className="flex items-center justify-between text-[11px] text-app-secondary dark:text-slate-400">
                 <span className="flex items-center gap-1.5 flex-wrap">
-                  <Globe2 className="w-3 h-3 text-indigo-400" />
+                  <Globe2 className="w-3 h-3 text-indigo-800 dark:text-indigo-400" />
                   Continental Federation
                   <span className="relative group/contHelp inline-flex items-center">
-                    <HelpCircle className="w-3.5 h-3.5 text-slate-400 hover:text-indigo-300 cursor-help transition-colors" />
-                    <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/contHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-slate-900/98 backdrop-blur border border-slate-700 shadow-2xl text-left pointer-events-none">
-                      <div className="font-semibold text-indigo-300 text-[11px] mb-1 flex items-center gap-1">
+                    <HelpCircle className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400 hover:text-indigo-900 dark:hover:text-indigo-300 cursor-help transition-colors" />
+                    <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/contHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-app-secondary dark:bg-slate-900/[0.98] backdrop-blur border border-app-primary dark:border-slate-700 shadow-md dark:shadow-2xl text-left pointer-events-none">
+                      <div className="font-semibold text-indigo-800 dark:text-indigo-300 text-[11px] mb-1 flex items-center gap-1">
                         <Globe2 className="w-3 h-3" /> Continental Federation
                       </div>
-                      <p className="text-slate-300 text-[10px] leading-snug">
+                      <p className="text-app-secondary dark:text-slate-300 text-[10px] leading-snug">
                         Continental confederations governing championships spanning member national federations across a continent.
                       </p>
-                      <p className="text-slate-400 text-[9.5px] mt-1">
-                        <strong className="text-slate-300">Examples:</strong> Pan American Weightlifting Federation (PAWF), European Weightlifting Federation (EWF), Asian Weightlifting Federation (AWF), Weightlifting Federation of Africa (WFA), Oceania Weightlifting Federation (OWF)
+                      <p className="text-app-secondary dark:text-slate-400 text-[9.5px] mt-1">
+                        <strong className="text-app-secondary dark:text-slate-300">Examples:</strong> Pan American Weightlifting Federation (PAWF), European Weightlifting Federation (EWF), Asian Weightlifting Federation (AWF), Weightlifting Federation of Africa (WFA), Oceania Weightlifting Federation (OWF)
                       </p>
                     </div>
                   </span>
                   {isContinentInferred && (
-                    <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
                       <Sparkles className="w-2.5 h-2.5" />
                       Inferred
                     </span>
@@ -1690,7 +1690,7 @@ export function GeographyCascade({
                   <button
                     type="button"
                     onClick={() => handleClearTier('continent_id')}
-                    className="text-slate-500 hover:text-rose-400 text-[10px] transition cursor-pointer"
+                    className="text-app-tertiary dark:text-slate-500 hover:text-rose-900 dark:hover:text-rose-400 text-[10px] transition cursor-pointer"
                   >
                     Clear
                   </button>
@@ -1699,8 +1699,8 @@ export function GeographyCascade({
               <div className="relative" ref={contTriggerRef}>
                 <div
                   onClick={() => openDropdown('continent', contTriggerRef)}
-                  className={`w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border text-xs text-left text-slate-200 flex items-center justify-between hover:border-slate-600 transition cursor-pointer ${
-                    contRel.isPrimary ? 'border-indigo-500/50 shadow-sm shadow-indigo-950/20' : 'border-slate-700'
+                  className={`w-full px-2.5 py-1.5 rounded-lg bg-app-primary dark:bg-slate-950 border text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer ${
+                    contRel.isPrimary ? 'border-indigo-500/50 shadow-sm shadow-indigo-950/20' : 'border-app-primary dark:border-slate-700'
                   }`}
                 >
                   <span className="truncate select-text cursor-text font-medium">
@@ -1708,33 +1708,33 @@ export function GeographyCascade({
                       ? formatDefinedFederation(selectedContinent.canonical_name, selectedContinent.short_code)
                       : 'None'}
                   </span>
-                  <ChevronDown className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'continent' ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-3.5 h-3.5 text-app-secondary dark:text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'continent' ? 'rotate-180' : ''}`} />
                 </div>
               </div>
             </div>
 
             {/* Tier 3: Regional Federation (Multi-Country) — Indented under Continental */}
-            <div className={`ml-8 pl-3 border-l-2 border-slate-800 space-y-1 transition-opacity duration-200 ${regRel.isDesaturated ? 'opacity-60 hover:opacity-100' : 'opacity-100'}`}>
-              <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <div className={`ml-8 pl-3 border-l-2 border-app-primary dark:border-slate-800 space-y-1 transition-opacity duration-200 ${regRel.isDesaturated ? 'opacity-60 hover:opacity-100' : 'opacity-100'}`}>
+              <div className="flex items-center justify-between text-[11px] text-app-secondary dark:text-slate-400">
                 <span className="flex items-center gap-1.5 flex-wrap">
-                  <Globe2 className="w-3 h-3 text-cyan-400" />
+                  <Globe2 className="w-3 h-3 text-cyan-800 dark:text-cyan-400" />
                   Regional Federation (Multi-Country)
                   <span className="relative group/regHelp inline-flex items-center">
-                    <HelpCircle className="w-3.5 h-3.5 text-slate-400 hover:text-cyan-300 cursor-help transition-colors" />
-                    <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/regHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-slate-900/98 backdrop-blur border border-slate-700 shadow-2xl text-left pointer-events-none">
-                      <div className="font-semibold text-cyan-300 text-[11px] mb-1 flex items-center gap-1">
+                    <HelpCircle className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400 hover:text-cyan-900 dark:hover:text-cyan-300 cursor-help transition-colors" />
+                    <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/regHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-app-secondary dark:bg-slate-900/[0.98] backdrop-blur border border-app-primary dark:border-slate-700 shadow-md dark:shadow-2xl text-left pointer-events-none">
+                      <div className="font-semibold text-cyan-800 dark:text-cyan-300 text-[11px] mb-1 flex items-center gap-1">
                         <Globe2 className="w-3 h-3" /> Regional Federation (Multi-Country)
                       </div>
-                      <p className="text-slate-300 text-[10px] leading-snug">
+                      <p className="text-app-secondary dark:text-slate-300 text-[10px] leading-snug">
                         Multi-nation regional or intercontinental weightlifting federations established by charter or treaty (not domestic state or provincial regions).
                       </p>
-                      <p className="text-slate-400 text-[9.5px] mt-1">
-                        <strong className="text-slate-300">Examples:</strong> South American Weightlifting Confederation (CSLP), Commonwealth Weightlifting Federation (CWF), Nordic Weightlifting Federation (NWF), Mediterranean Weightlifting Federation (MWF)
+                      <p className="text-app-secondary dark:text-slate-400 text-[9.5px] mt-1">
+                        <strong className="text-app-secondary dark:text-slate-300">Examples:</strong> South American Weightlifting Confederation (CSLP), Commonwealth Weightlifting Federation (CWF), Nordic Weightlifting Federation (NWF), Mediterranean Weightlifting Federation (MWF)
                       </p>
                     </div>
                   </span>
                   {isRegionalInferred && (
-                    <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
                       <Sparkles className="w-2.5 h-2.5" />
                       Inferred
                     </span>
@@ -1744,7 +1744,7 @@ export function GeographyCascade({
                   <button
                     type="button"
                     onClick={() => handleClearTier('regional_id')}
-                    className="text-slate-500 hover:text-rose-400 text-[10px] transition cursor-pointer"
+                    className="text-app-tertiary dark:text-slate-500 hover:text-rose-900 dark:hover:text-rose-400 text-[10px] transition cursor-pointer"
                   >
                     Clear
                   </button>
@@ -1753,8 +1753,8 @@ export function GeographyCascade({
               <div className="relative" ref={regTriggerRef}>
                 <div
                   onClick={() => openDropdown('regional', regTriggerRef)}
-                  className={`w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border text-xs text-left text-slate-200 flex items-center justify-between hover:border-slate-600 transition cursor-pointer ${
-                    regRel.isPrimary ? 'border-cyan-500/50 shadow-sm shadow-cyan-950/20' : 'border-slate-700'
+                  className={`w-full px-2.5 py-1.5 rounded-lg bg-app-primary dark:bg-slate-950 border text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer ${
+                    regRel.isPrimary ? 'border-cyan-500/50 shadow-sm shadow-cyan-950/20' : 'border-app-primary dark:border-slate-700'
                   }`}
                 >
                   <span className="truncate select-text cursor-text font-medium">
@@ -1770,46 +1770,46 @@ export function GeographyCascade({
                       ? 'None / Not Applicable (National Event)'
                       : 'None'}
                   </span>
-                  <ChevronDown className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'regional' ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-3.5 h-3.5 text-app-secondary dark:text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'regional' ? 'rotate-180' : ''}`} />
                 </div>
               </div>
             </div>
 
             {/* Tier 4: National Federation — Indented under Regional */}
-            <div className={`ml-12 pl-3 border-l-2 border-slate-800 space-y-1 transition-opacity duration-200 ${countryRel.isDesaturated ? 'opacity-60 hover:opacity-100' : 'opacity-100'}`}>
-              <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <div className={`ml-12 pl-3 border-l-2 border-app-primary dark:border-slate-800 space-y-1 transition-opacity duration-200 ${countryRel.isDesaturated ? 'opacity-60 hover:opacity-100' : 'opacity-100'}`}>
+              <div className="flex items-center justify-between text-[11px] text-app-secondary dark:text-slate-400">
                 <span className="flex items-center gap-1.5 flex-wrap">
-                  <Flag className="w-3 h-3 text-sky-400" />
+                  <Flag className="w-3 h-3 text-sky-800 dark:text-sky-400" />
                   National Federation
                   <span className="relative group/natHelp inline-flex items-center">
-                    <HelpCircle className="w-3.5 h-3.5 text-slate-400 hover:text-sky-300 cursor-help transition-colors" />
-                    <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/natHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-slate-900/98 backdrop-blur border border-slate-700 shadow-2xl text-left pointer-events-none">
-                      <div className="font-semibold text-sky-300 text-[11px] mb-1 flex items-center gap-1">
+                    <HelpCircle className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400 hover:text-sky-900 dark:hover:text-sky-300 cursor-help transition-colors" />
+                    <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/natHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-app-secondary dark:bg-slate-900/[0.98] backdrop-blur border border-app-primary dark:border-slate-700 shadow-md dark:shadow-2xl text-left pointer-events-none">
+                      <div className="font-semibold text-sky-800 dark:text-sky-300 text-[11px] mb-1 flex items-center gap-1">
                         <Flag className="w-3 h-3" /> National Federation
                       </div>
-                      <p className="text-slate-300 text-[10px] leading-snug">
+                      <p className="text-app-secondary dark:text-slate-300 text-[10px] leading-snug">
                         Sovereign country-wide governing bodies recognized by international apex federations.
                       </p>
-                      <p className="text-slate-400 text-[9.5px] mt-1">
-                        <strong className="text-slate-300">Examples:</strong> USA Weightlifting (USAW), Weightlifting Canada Haltérophilie (WCH), Federación Panameña de Levantamiento de Pesas
+                      <p className="text-app-secondary dark:text-slate-400 text-[9.5px] mt-1">
+                        <strong className="text-app-secondary dark:text-slate-300">Examples:</strong> USA Weightlifting (USAW), Weightlifting Canada Haltérophilie (WCH), Federación Panameña de Levantamiento de Pesas
                       </p>
                     </div>
                   </span>
                   {isCountryInferred && (
-                    <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
                       <Sparkles className="w-2.5 h-2.5" />
                       Inferred
                     </span>
                   )}
                   {isCountryRequired && (
-                    <span className="text-rose-400 font-bold">*</span>
+                    <span className="text-rose-800 dark:text-rose-400 font-bold">*</span>
                   )}
                 </span>
                 {uploaderSelections.country_id && (
                   <button
                     type="button"
                     onClick={() => handleClearTier('country_id')}
-                    className="text-slate-500 hover:text-rose-400 text-[10px] transition cursor-pointer"
+                    className="text-app-tertiary dark:text-slate-500 hover:text-rose-900 dark:hover:text-rose-400 text-[10px] transition cursor-pointer"
                   >
                     Clear
                   </button>
@@ -1818,8 +1818,8 @@ export function GeographyCascade({
               <div className="relative" ref={countryTriggerRef}>
                 <div
                   onClick={() => openDropdown('country', countryTriggerRef)}
-                  className={`w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border text-xs text-left text-slate-200 flex items-center justify-between hover:border-slate-600 transition cursor-pointer ${
-                    countryRel.isPrimary ? 'border-sky-500/50 shadow-sm shadow-sky-950/20' : 'border-slate-700'
+                  className={`w-full px-2.5 py-1.5 rounded-lg bg-app-primary dark:bg-slate-950 border text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer ${
+                    countryRel.isPrimary ? 'border-sky-500/50 shadow-sm shadow-sky-950/20' : 'border-app-primary dark:border-slate-700'
                   }`}
                 >
                   <span className="truncate select-text cursor-text font-medium">
@@ -1833,33 +1833,33 @@ export function GeographyCascade({
                       ? 'None / Not Applicable (Regional (Multi-Country) Event)'
                       : 'None'}
                   </span>
-                  <ChevronDown className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'country' ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-3.5 h-3.5 text-app-secondary dark:text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'country' ? 'rotate-180' : ''}`} />
                 </div>
               </div>
             </div>
 
             {/* Tier 5: State / Provincial Federation — Indented under Country */}
-            <div className={`ml-16 pl-3 border-l-2 border-slate-800 space-y-1 transition-opacity duration-200 ${orgRel.isDesaturated ? 'opacity-60 hover:opacity-100' : 'opacity-100'}`}>
-              <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <div className={`ml-16 pl-3 border-l-2 border-app-primary dark:border-slate-800 space-y-1 transition-opacity duration-200 ${orgRel.isDesaturated ? 'opacity-60 hover:opacity-100' : 'opacity-100'}`}>
+              <div className="flex items-center justify-between text-[11px] text-app-secondary dark:text-slate-400">
                 <span className="flex items-center gap-1.5 flex-wrap">
-                  <Building2 className="w-3 h-3 text-emerald-400" />
+                  <Building2 className="w-3 h-3 text-emerald-800 dark:text-emerald-400" />
                   State / Provincial Federation
                   <span className="relative group/orgHelp inline-flex items-center">
-                    <HelpCircle className="w-3.5 h-3.5 text-slate-400 hover:text-emerald-300 cursor-help transition-colors" />
-                    <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/orgHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-slate-900/98 backdrop-blur border border-slate-700 shadow-2xl text-left pointer-events-none">
-                      <div className="font-semibold text-emerald-300 text-[11px] mb-1 flex items-center gap-1">
+                    <HelpCircle className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400 hover:text-emerald-900 dark:hover:text-emerald-300 cursor-help transition-colors" />
+                    <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/orgHelp:block z-50 w-72 sm:w-80 p-2.5 rounded-xl bg-app-secondary dark:bg-slate-900/[0.98] backdrop-blur border border-app-primary dark:border-slate-700 shadow-md dark:shadow-2xl text-left pointer-events-none">
+                      <div className="font-semibold text-emerald-800 dark:text-emerald-300 text-[11px] mb-1 flex items-center gap-1">
                         <Building2 className="w-3 h-3" /> State / Provincial Federation
                       </div>
-                      <p className="text-slate-300 text-[10px] leading-snug">
+                      <p className="text-app-secondary dark:text-slate-300 text-[10px] leading-snug">
                         Domestic regional, provincial, or state organizations subordinate to the parent national federation.
                       </p>
-                      <p className="text-slate-400 text-[9.5px] mt-1">
-                        <strong className="text-slate-300">Examples:</strong> Missouri Valley WSO (USAW), Florida WSO (USAW), Fédération d'haltérophilie du Québec (WCH), Ontario Weightlifting Association (WCH)
+                      <p className="text-app-secondary dark:text-slate-400 text-[9.5px] mt-1">
+                        <strong className="text-app-secondary dark:text-slate-300">Examples:</strong> Missouri Valley WSO (USAW), Florida WSO (USAW), Fédération d'haltérophilie du Québec (WCH), Ontario Weightlifting Association (WCH)
                       </p>
                     </div>
                   </span>
                   {isOrganizerInferred && (
-                    <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
                       <Sparkles className="w-2.5 h-2.5" />
                       Inferred
                     </span>
@@ -1869,7 +1869,7 @@ export function GeographyCascade({
                   <button
                     type="button"
                     onClick={() => handleClearTier('organizer_id')}
-                    className="text-slate-500 hover:text-rose-400 text-[10px] transition cursor-pointer"
+                    className="text-app-tertiary dark:text-slate-500 hover:text-rose-900 dark:hover:text-rose-400 text-[10px] transition cursor-pointer"
                   >
                     Clear
                   </button>
@@ -1878,8 +1878,8 @@ export function GeographyCascade({
               <div className="relative" ref={organizerTriggerRef}>
                 <div
                   onClick={() => openDropdown('organizer', organizerTriggerRef)}
-                  className={`w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border text-xs text-left text-slate-200 flex items-center justify-between hover:border-slate-600 transition cursor-pointer ${
-                    orgRel.isPrimary ? 'border-emerald-500/50 shadow-sm shadow-emerald-950/20' : 'border-slate-700'
+                  className={`w-full px-2.5 py-1.5 rounded-lg bg-app-primary dark:bg-slate-950 border text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer ${
+                    orgRel.isPrimary ? 'border-emerald-500/50 shadow-sm shadow-emerald-950/20' : 'border-app-primary dark:border-slate-700'
                   }`}
                 >
                   <span className="truncate select-text cursor-text font-medium">
@@ -1895,7 +1895,7 @@ export function GeographyCascade({
                       ? 'None / Not Applicable (Regional (Multi-Country) Event)'
                       : 'None'}
                   </span>
-                  <ChevronDown className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'organizer' ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-3.5 h-3.5 text-app-secondary dark:text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'organizer' ? 'rotate-180' : ''}`} />
                 </div>
               </div>
             </div>
@@ -1907,13 +1907,13 @@ export function GeographyCascade({
       {appliedInferenceCount > 0 && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="mt-1.5 rounded-lg bg-sky-950/40 border border-sky-500/30 text-[11px] select-text cursor-text"
+          className="mt-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-500/30 text-[11px] select-text cursor-text"
         >
           <div className="flex items-start justify-between gap-2 p-2.5">
             <div className="flex items-start gap-1.5 flex-1 min-w-0">
-              <Sparkles className="w-3.5 h-3.5 text-sky-400 flex-shrink-0 mt-0.5" />
-              <div className="flex-1 break-words whitespace-normal text-slate-300 leading-relaxed text-[11px]">
-                <div className="text-[10px] text-sky-300 font-medium pb-1">
+              <Sparkles className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0 mt-0.5" />
+              <div className="flex-1 break-words whitespace-normal text-app-secondary dark:text-slate-300 leading-relaxed text-[11px]">
+                <div className="text-[10px] text-sky-800 dark:text-sky-300 font-medium pb-1">
                   {appliedInferenceCount === 1
                     ? 'This inferred selection has been applied by default. You can adjust, change, or clear any tier above:'
                     : 'These inferred selections have been applied by default. You can adjust, change, or clear any tier above:'}
@@ -1921,12 +1921,12 @@ export function GeographyCascade({
                 <div className="space-y-1">
                   {inferredPillItems.map((item) => (
                     <div key={item.field} className="flex items-start gap-1.5 leading-snug">
-                      <span className="text-sky-300 font-semibold flex-shrink-0">• {item.field}:</span>
-                      <span className="text-slate-200">{item.explanation}</span>
+                      <span className="text-sky-800 dark:text-sky-300 font-semibold flex-shrink-0">• {item.field}:</span>
+                      <span className="text-app-primary dark:text-slate-200">{item.explanation}</span>
                     </div>
                   ))}
                   {!isHostCountryInferred && !uploaderSelections.host_country_code && (
-                    <div className="text-[10px] text-amber-300/90 italic pt-0.5">
+                    <div className="text-[10px] text-amber-800 dark:text-amber-300/90 italic pt-0.5">
                       (Host country could not be determined from the file—please select the Host Country above if known)
                     </div>
                   )}
@@ -1938,7 +1938,7 @@ export function GeographyCascade({
                 <button
                   type="button"
                   onClick={handleReapplySuggestion}
-                  className="px-2 py-0.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 font-medium text-[11px] transition cursor-pointer flex items-center gap-1"
+                  className="px-2 py-0.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-800 dark:text-sky-300 border border-sky-500/40 font-medium text-[11px] transition cursor-pointer flex items-center gap-1"
                 >
                   <Check className="w-3 h-3" />
                   Re-apply
@@ -1947,7 +1947,7 @@ export function GeographyCascade({
               <button
                 type="button"
                 onClick={() => setShowProvenance(!showProvenance)}
-                className="text-sky-400 hover:text-sky-300 font-medium flex items-center gap-0.5 transition px-1 py-0.5 cursor-pointer"
+                className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 font-medium flex items-center gap-0.5 transition px-1 py-0.5 cursor-pointer"
               >
                 Details
                 <ChevronDown className={`w-3 h-3 transition-transform ${showProvenance ? 'rotate-180' : ''}`} />
@@ -1955,29 +1955,29 @@ export function GeographyCascade({
             </div>
           </div>
           {showProvenance && (
-            <div className="mx-2 mb-2 p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-2">
-              <p className="font-semibold text-sky-300">
+            <div className="mx-2 mb-2 p-2.5 rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800 space-y-2">
+              <p className="font-semibold text-sky-800 dark:text-sky-300">
                 Suggested Jurisdiction &amp; Scope Audit Details
               </p>
-              <div className="p-2.5 rounded bg-slate-950/70 border border-slate-800 space-y-2 text-xs">
+              <div className="p-2.5 rounded bg-app-primary dark:bg-slate-950/70 border border-app-primary dark:border-slate-800 space-y-2 text-xs">
                 {sourceField && sourceValue && (
                   <>
                     <div className="flex items-baseline gap-2">
-                      <span className="w-24 flex-shrink-0 text-slate-400 font-medium">Source Field:</span>
-                      <code className="text-sky-300 font-mono select-text cursor-text">{sourceField}</code>
+                      <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Source Field:</span>
+                      <code className="text-sky-800 dark:text-sky-300 font-mono select-text cursor-text">{sourceField}</code>
                     </div>
                     <div className="flex items-baseline gap-2">
-                      <span className="w-24 flex-shrink-0 text-slate-400 font-medium">Raw Value:</span>
-                      <span className="text-white font-medium break-words select-text cursor-text">&quot;{sourceValue}&quot;</span>
+                      <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Raw Value:</span>
+                      <span className="text-app-primary dark:text-white font-medium break-words select-text cursor-text">&quot;{sourceValue}&quot;</span>
                     </div>
                   </>
                 )}
 
                 {/* Scope Details */}
-                <div className="flex items-baseline gap-2 pt-1 border-t border-slate-800/80">
-                  <span className="w-24 flex-shrink-0 text-slate-400 font-medium">Scope:</span>
-                  <span className="text-slate-200">
-                    <strong className="text-sky-300 capitalize">{uploaderSelections.competition_scope || 'local'}</strong>
+                <div className="flex items-baseline gap-2 pt-1 border-t border-app-primary dark:border-slate-800/80">
+                  <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Scope:</span>
+                  <span className="text-app-primary dark:text-slate-200">
+                    <strong className="text-sky-800 dark:text-sky-300 capitalize">{uploaderSelections.competition_scope || 'local'}</strong>
                     {geographyInference?.has_derived_scope
                       ? (geographyInference.scope_inference_source ? ` — ${geographyInference.scope_inference_source}` : ` — derived from ${canonicalName || 'governing body'} level`)
                       : ' — defaulted to Local for club/open meets lacking higher governing bodies'}
@@ -1986,40 +1986,40 @@ export function GeographyCascade({
 
                 {/* Host Country Details */}
                 <div className="flex items-baseline gap-2">
-                  <span className="w-24 flex-shrink-0 text-slate-400 font-medium">Host Country:</span>
+                  <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Host Country:</span>
                   {geographyInference?.host_country?.match ? (
-                    <span className="text-slate-200">
-                      <strong className="text-emerald-300">
+                    <span className="text-app-primary dark:text-slate-200">
+                      <strong className="text-emerald-800 dark:text-emerald-300">
                         {formatHostCountryDisplay(uploaderSelections.host_country_code, uploaderSelections.custom_host_country_name)}
                       </strong>
                       {geographyInference.host_country.raw_input && (
-                        <span className="text-slate-400 text-[11px]">
+                        <span className="text-app-secondary dark:text-slate-400 text-[11px]">
                           {' '}({geographyInference.host_country.raw_input})
                         </span>
                       )}
                     </span>
                   ) : (
-                    <span className="text-amber-300/90 text-[11px]">
+                    <span className="text-amber-800 dark:text-amber-300/90 text-[11px]">
                       Unresolved — checked meet country field, competitor nationalities, and venue/city location via global geocoding, but none yielded a recognized sovereign host country.
                     </span>
                   )}
                 </div>
 
                 {isTranslation && canonicalName && (
-                  <div className="mt-1 pt-1.5 border-t border-slate-800 flex items-start gap-1.5 text-slate-300">
-                    <Globe2 className="w-3.5 h-3.5 text-sky-400 flex-shrink-0 mt-0.5" />
+                  <div className="mt-1 pt-1.5 border-t border-app-primary dark:border-slate-800 flex items-start gap-1.5 text-app-secondary dark:text-slate-300">
+                    <Globe2 className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0 mt-0.5" />
                     <div className="leading-snug">
-                      <span className="text-sky-300 font-medium">Translation Resolution:</span>{' '}
-                      &quot;<span className="text-white">{sourceValue}</span>&quot;{' '}
-                      {matchedAcronym && <span className="text-slate-400 font-mono font-medium">({matchedAcronym}) </span>}
-                      is the <strong className="text-slate-200">{languageLabel ? `${languageLabel} ` : ''}{nameTypeLabel}</strong> for{' '}
-                      <strong className="text-sky-200">{formatDefinedFederation(canonicalName, canonicalShortCode)}</strong>.
+                      <span className="text-sky-800 dark:text-sky-300 font-medium">Translation Resolution:</span>{' '}
+                      &quot;<span className="text-app-primary dark:text-white">{sourceValue}</span>&quot;{' '}
+                      {matchedAcronym && <span className="text-app-secondary dark:text-slate-400 font-mono font-medium">({matchedAcronym}) </span>}
+                      is the <strong className="text-app-primary dark:text-slate-200">{languageLabel ? `${languageLabel} ` : ''}{nameTypeLabel}</strong> for{' '}
+                      <strong className="text-sky-900 dark:text-sky-200">{formatDefinedFederation(canonicalName, canonicalShortCode)}</strong>.
                     </div>
                   </div>
                 )}
               </div>
               {geographyInference?.caveats && geographyInference.caveats.length > 0 && (
-                <div className="text-amber-300 text-[10px] pt-1 space-y-0.5">
+                <div className="text-amber-800 dark:text-amber-300 text-[10px] pt-1 space-y-0.5">
                   {geographyInference.caveats.map((c, i) => <div key={i}>• {c}</div>)}
                 </div>
               )}
@@ -2029,12 +2029,12 @@ export function GeographyCascade({
       )}
 
       {/* Additional Information / Upload Notes (Optional) */}
-      <div className="mt-2.5 p-2.5 rounded-lg bg-slate-950/40 border border-slate-800/80 space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] text-slate-400">
-          <label className="flex items-center gap-1.5 font-medium text-slate-300">
-            <FileText className="w-3.5 h-3.5 text-sky-400" />
+      <div className="mt-2.5 p-2.5 rounded-lg bg-app-primary dark:bg-slate-950/40 border border-app-primary dark:border-slate-800/80 space-y-1.5">
+        <div className="flex items-center justify-between text-[11px] text-app-secondary dark:text-slate-400">
+          <label className="flex items-center gap-1.5 font-medium text-app-secondary dark:text-slate-300">
+            <FileText className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400" />
             <span>Additional Information / Upload Notes</span>
-            <span className="text-[10px] text-slate-500 font-normal">(Optional)</span>
+            <span className="text-[10px] text-app-tertiary dark:text-slate-500 font-normal">(Optional)</span>
           </label>
           {uploaderSelections.additional_notes && !disabled && (
             <button
@@ -2045,7 +2045,7 @@ export function GeographyCascade({
                   additional_notes: null
                 });
               }}
-              className="text-slate-500 hover:text-rose-400 text-[10px] transition cursor-pointer"
+              className="text-app-tertiary dark:text-slate-500 hover:text-rose-900 dark:hover:text-rose-400 text-[10px] transition cursor-pointer"
             >
               Clear
             </button>
@@ -2062,10 +2062,10 @@ export function GeographyCascade({
           }}
           disabled={disabled}
           placeholder="Provide any additional context or notes about this specific upload..."
-          className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-900 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 transition resize-none disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-700/80 text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none focus:border-sky-700 dark:focus:border-sky-500 transition resize-none disabled:opacity-50 disabled:cursor-not-allowed"
         />
-        <div className="flex items-center gap-1.5 text-[10.5px] text-amber-400/90 leading-snug">
-          <Clock className="w-3 h-3 text-amber-400 flex-shrink-0" />
+        <div className="flex items-center gap-1.5 text-[10.5px] text-amber-800 dark:text-amber-400/90 leading-snug">
+          <Clock className="w-3 h-3 text-amber-800 dark:text-amber-400 flex-shrink-0" />
           <span>Note: Filling this out will queue this upload for administrative review prior to publication.</span>
         </div>
       </div>
@@ -2082,10 +2082,10 @@ export function GeographyCascade({
             width: `${dropdownPos.width}px`,
             zIndex: 9999
           }}
-          className="bg-slate-900 border border-slate-700 rounded-lg shadow-2xl overflow-hidden flex flex-col max-h-64"
+          className="bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-700 rounded-lg shadow-md dark:shadow-2xl overflow-hidden flex flex-col max-h-64"
         >
           {activeTier === 'scope' && (
-            <div className="divide-y divide-slate-800 max-h-64 overflow-y-auto">
+            <div className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800 max-h-64 overflow-y-auto">
               {SCOPE_OPTIONS.map((opt) => {
                 const isSelected = (uploaderSelections.competition_scope || 'unknown') === opt.value;
                 return (
@@ -2098,20 +2098,20 @@ export function GeographyCascade({
                       setDropdownPos(null);
                     }}
                     className={`w-full px-3 py-2 text-left transition flex flex-col gap-0.5 cursor-pointer ${
-                      isSelected ? 'bg-sky-950/60' : 'hover:bg-slate-800'
+                      isSelected ? 'bg-sky-50 dark:bg-sky-950/60' : 'hover:bg-app-surface dark:hover:bg-slate-800'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-white text-xs">
+                      <span className="font-semibold text-app-primary dark:text-white text-xs">
                         {opt.label}
                       </span>
-                      {isSelected && <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />}
+                      {isSelected && <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />}
                     </div>
-                    <div className="text-[11px] text-slate-300 leading-snug">
+                    <div className="text-[11px] text-app-secondary dark:text-slate-300 leading-snug">
                       {opt.description}
                     </div>
-                    <div className="text-[10px] text-slate-400">
-                      <strong className="text-slate-300 font-medium">Examples:</strong> {opt.examples}
+                    <div className="text-[10px] text-app-secondary dark:text-slate-400">
+                      <strong className="text-app-secondary dark:text-slate-300 font-medium">Examples:</strong> {opt.examples}
                     </div>
                   </button>
                 );
@@ -2121,20 +2121,20 @@ export function GeographyCascade({
 
           {activeTier === 'host_country' && (
             <>
-              <div className="p-2 border-b border-slate-800 bg-slate-950 sticky top-0 z-10">
-                <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-900 border border-slate-700">
-                  <Search className="w-3.5 h-3.5 text-slate-400" />
+              <div className="p-2 border-b border-app-primary dark:border-slate-800 bg-app-primary dark:bg-slate-950 sticky top-0 z-10">
+                <div className="flex items-center gap-2 px-2 py-1 rounded bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-700">
+                  <Search className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400" />
                   <input
                     type="text"
                     autoFocus
                     placeholder="Type country name (e.g. Ecuador, Canada, USA)..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none"
+                    className="w-full bg-transparent text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none"
                   />
                 </div>
               </div>
-              <div className="divide-y divide-slate-800 max-h-48 overflow-y-auto">
+              <div className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800 max-h-48 overflow-y-auto">
                 {visibleHostCountryOptions.length > 0 ? (
                   visibleHostCountryOptions.map((opt) => (
                     <button
@@ -2145,16 +2145,16 @@ export function GeographyCascade({
                         setActiveTier(null);
                         setDropdownPos(null);
                       }}
-                      className="w-full px-3 py-1.5 text-xs text-left text-white hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                      className="w-full px-3 py-1.5 text-xs text-left text-app-primary dark:text-white hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                     >
                       <span className="truncate">{opt.label}</span>
                       {uploaderSelections.host_country_code === opt.code && (
-                        <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />
                       )}
                     </button>
                   ))
                 ) : (
-                  <div className="p-3 text-center text-xs text-slate-500">
+                  <div className="p-3 text-center text-xs text-app-tertiary dark:text-slate-500">
                     {searchQuery ? `No matching country for "${searchQuery}"` : 'Type to search countries...'}
                   </div>
                 )}
@@ -2166,7 +2166,7 @@ export function GeographyCascade({
                       setActiveTier(null);
                       setDropdownPos(null);
                     }}
-                    className="w-full px-3 py-2 text-xs text-left text-sky-400 hover:bg-slate-800 flex items-center gap-1.5 border-t border-slate-800 cursor-pointer"
+                    className="w-full px-3 py-2 text-xs text-left text-sky-800 dark:text-sky-400 hover:bg-app-surface dark:hover:bg-slate-800 flex items-center gap-1.5 border-t border-app-primary dark:border-slate-800 cursor-pointer"
                   >
                     <span className="font-bold">+</span> Use &quot;{searchQuery.trim()}&quot; as new / unlisted country
                   </button>
@@ -2177,20 +2177,20 @@ export function GeographyCascade({
 
           {activeTier === 'international' && (
             <>
-              <div className="p-2 border-b border-slate-800 bg-slate-950 sticky top-0 z-10">
-                <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-900 border border-slate-700">
-                  <Search className="w-3.5 h-3.5 text-slate-400" />
+              <div className="p-2 border-b border-app-primary dark:border-slate-800 bg-app-primary dark:bg-slate-950 sticky top-0 z-10">
+                <div className="flex items-center gap-2 px-2 py-1 rounded bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-700">
+                  <Search className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400" />
                   <input
                     type="text"
                     autoFocus
                     placeholder="Search international federations (e.g. International Weightlifting Federation [IWF])..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none"
+                    className="w-full bg-transparent text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none"
                   />
                 </div>
               </div>
-              <div className="divide-y divide-slate-800 max-h-48 overflow-y-auto">
+              <div className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800 max-h-48 overflow-y-auto">
                 <button
                   type="button"
                   onClick={() => {
@@ -2198,10 +2198,10 @@ export function GeographyCascade({
                     setActiveTier(null);
                     setDropdownPos(null);
                   }}
-                  className="w-full px-3 py-1.5 text-xs text-left text-slate-400 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                  className="w-full px-3 py-1.5 text-xs text-left text-app-secondary dark:text-slate-400 hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                 >
                   <span>None</span>
-                  {!uploaderSelections.international_id && <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />}
+                  {!uploaderSelections.international_id && <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />}
                 </button>
                 {visibleInternationalOptions.length > 0 ? (
                   visibleInternationalOptions.map((opt) => (
@@ -2213,25 +2213,25 @@ export function GeographyCascade({
                         setActiveTier(null);
                         setDropdownPos(null);
                       }}
-                      className="w-full px-3 py-1.5 text-xs text-left text-white hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                      className="w-full px-3 py-1.5 text-xs text-left text-app-primary dark:text-white hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                     >
                       <div className="flex items-center gap-1.5 flex-wrap min-w-0 pr-2">
                         <span className="truncate">
                           {formatDefinedFederation(opt.canonical_name, opt.short_code)}
                         </span>
                         {opt.level && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-slate-800 text-sky-400 border border-slate-700/80 flex-shrink-0">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-app-tertiary dark:bg-slate-800 text-sky-800 dark:text-sky-400 border border-app-primary dark:border-slate-700/80 flex-shrink-0">
                             {FEDERATION_LEVEL_LABELS[opt.level] || opt.level}
                           </span>
                         )}
                       </div>
                       {uploaderSelections.international_id === opt.id && (
-                        <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />
                       )}
                     </button>
                   ))
                 ) : (
-                  <div className="p-3 text-center text-xs text-slate-500">
+                  <div className="p-3 text-center text-xs text-app-tertiary dark:text-slate-500">
                     {searchQuery ? `No registered international bodies match "${searchQuery}"` : 'Type to search international bodies...'}
                   </div>
                 )}
@@ -2243,9 +2243,9 @@ export function GeographyCascade({
                       setActiveTier(null);
                       setDropdownPos(null);
                     }}
-                    className="w-full px-3 py-2 text-xs text-left text-sky-300 hover:bg-sky-950/70 border-t border-slate-800 flex items-center gap-2 cursor-pointer font-medium"
+                    className="w-full px-3 py-2 text-xs text-left text-sky-800 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70 border-t border-app-primary dark:border-slate-800 flex items-center gap-2 cursor-pointer font-medium"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                    <Sparkles className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />
                     <span>+ Use &quot;{searchQuery.trim()}&quot; as new / unlisted entity</span>
                   </button>
                 )}
@@ -2254,7 +2254,7 @@ export function GeographyCascade({
           )}
 
           {activeTier === 'continent' && (
-            <div className="divide-y divide-slate-800 max-h-48 overflow-y-auto">
+            <div className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800 max-h-48 overflow-y-auto">
               <button
                 type="button"
                 onClick={() => {
@@ -2262,10 +2262,10 @@ export function GeographyCascade({
                   setActiveTier(null);
                   setDropdownPos(null);
                 }}
-                className="w-full px-3 py-1.5 text-xs text-left text-slate-400 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                className="w-full px-3 py-1.5 text-xs text-left text-app-secondary dark:text-slate-400 hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
               >
                 <span>None</span>
-                {!uploaderSelections.continent_id && <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />}
+                {!uploaderSelections.continent_id && <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />}
               </button>
               {visibleContinentOptions.map((opt) => (
                 <button
@@ -2276,18 +2276,18 @@ export function GeographyCascade({
                     setActiveTier(null);
                     setDropdownPos(null);
                   }}
-                  className="w-full px-3 py-1.5 text-xs text-left text-white hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                  className="w-full px-3 py-1.5 text-xs text-left text-app-primary dark:text-white hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                 >
                     <div className="flex items-center gap-1.5 flex-wrap min-w-0 pr-2">
                       <span className="truncate">
                         {formatDefinedFederation(opt.canonical_name, opt.short_code)}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-slate-800 text-sky-400 border border-slate-700/80 flex-shrink-0">
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-app-tertiary dark:bg-slate-800 text-sky-800 dark:text-sky-400 border border-app-primary dark:border-slate-700/80 flex-shrink-0">
                         Continental
                       </span>
                     </div>
                   {uploaderSelections.continent_id === opt.id && (
-                    <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                    <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />
                   )}
                 </button>
               ))}
@@ -2296,20 +2296,20 @@ export function GeographyCascade({
 
           {activeTier === 'regional' && (
             <>
-              <div className="p-2 border-b border-slate-800 bg-slate-950 sticky top-0 z-10">
-                <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-900 border border-slate-700">
-                  <Search className="w-3.5 h-3.5 text-slate-400" />
+              <div className="p-2 border-b border-app-primary dark:border-slate-800 bg-app-primary dark:bg-slate-950 sticky top-0 z-10">
+                <div className="flex items-center gap-2 px-2 py-1 rounded bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-700">
+                  <Search className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400" />
                   <input
                     type="text"
                     autoFocus
                     placeholder="Search regional (multi-country) or intercontinental federations..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none"
+                    className="w-full bg-transparent text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none"
                   />
                 </div>
               </div>
-              <div className="divide-y divide-slate-800 max-h-48 overflow-y-auto">
+              <div className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800 max-h-48 overflow-y-auto">
                 <button
                   type="button"
                   onClick={() => {
@@ -2317,10 +2317,10 @@ export function GeographyCascade({
                     setActiveTier(null);
                     setDropdownPos(null);
                   }}
-                  className="w-full px-3 py-1.5 text-xs text-left text-slate-400 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                  className="w-full px-3 py-1.5 text-xs text-left text-app-secondary dark:text-slate-400 hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                 >
                   <span>{uploaderSelections.competition_scope === 'international' ? 'None / Not Applicable (International Event)' : 'None'}</span>
-                  {!uploaderSelections.regional_id && <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />}
+                  {!uploaderSelections.regional_id && <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />}
                 </button>
                 {visibleRegionalOptions.length > 0 ? (
                   visibleRegionalOptions.map((opt) => (
@@ -2332,23 +2332,23 @@ export function GeographyCascade({
                         setActiveTier(null);
                         setDropdownPos(null);
                       }}
-                      className="w-full px-3 py-1.5 text-xs text-left text-white hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                      className="w-full px-3 py-1.5 text-xs text-left text-app-primary dark:text-white hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                     >
                       <div className="flex items-center gap-1.5 flex-wrap min-w-0 pr-2">
                         <span className="truncate">
                           {formatDefinedFederation(opt.canonical_name, opt.short_code)}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-slate-800 text-cyan-400 border border-slate-700/80 flex-shrink-0">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-app-tertiary dark:bg-slate-800 text-cyan-800 dark:text-cyan-400 border border-app-primary dark:border-slate-700/80 flex-shrink-0">
                           {FEDERATION_LEVEL_LABELS[opt.level] || 'Regional (Multi-Country)'}
                         </span>
                       </div>
                       {uploaderSelections.regional_id === opt.id && (
-                        <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />
                       )}
                     </button>
                   ))
                 ) : (
-                  <div className="p-3 text-center text-xs text-slate-500">
+                  <div className="p-3 text-center text-xs text-app-tertiary dark:text-slate-500">
                     {searchQuery ? `No registered regional (multi-country) bodies match "${searchQuery}"` : 'Type to search regional (multi-country) bodies...'}
                   </div>
                 )}
@@ -2360,9 +2360,9 @@ export function GeographyCascade({
                       setActiveTier(null);
                       setDropdownPos(null);
                     }}
-                    className="w-full px-3 py-2 text-xs text-left text-sky-300 hover:bg-sky-950/70 border-t border-slate-800 flex items-center gap-2 cursor-pointer font-medium"
+                    className="w-full px-3 py-2 text-xs text-left text-sky-800 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70 border-t border-app-primary dark:border-slate-800 flex items-center gap-2 cursor-pointer font-medium"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                    <Sparkles className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />
                     <span>+ Use &quot;{searchQuery.trim()}&quot; as new / unlisted regional (multi-country) entity</span>
                   </button>
                 )}
@@ -2372,20 +2372,20 @@ export function GeographyCascade({
 
           {activeTier === 'country' && (
             <>
-              <div className="p-2 border-b border-slate-800 bg-slate-950 sticky top-0 z-10">
-                <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-900 border border-slate-700">
-                  <Search className="w-3.5 h-3.5 text-slate-400" />
+              <div className="p-2 border-b border-app-primary dark:border-slate-800 bg-app-primary dark:bg-slate-950 sticky top-0 z-10">
+                <div className="flex items-center gap-2 px-2 py-1 rounded bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-700">
+                  <Search className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400" />
                   <input
                     type="text"
                     autoFocus
                     placeholder="Search countries or enter new federation name..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none"
+                    className="w-full bg-transparent text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none"
                   />
                 </div>
               </div>
-              <div className="divide-y divide-slate-800 max-h-48 overflow-y-auto">
+              <div className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800 max-h-48 overflow-y-auto">
                 {!isCountryRequired && (
                   <button
                     type="button"
@@ -2394,10 +2394,10 @@ export function GeographyCascade({
                       setActiveTier(null);
                       setDropdownPos(null);
                     }}
-                    className="w-full px-3 py-1.5 text-xs text-left text-slate-400 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                    className="w-full px-3 py-1.5 text-xs text-left text-app-secondary dark:text-slate-400 hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                   >
                     <span>{uploaderSelections.competition_scope === 'continental' ? 'None / Not Applicable (Continental Event)' : 'None'}</span>
-                    {!uploaderSelections.country_id && <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />}
+                    {!uploaderSelections.country_id && <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />}
                   </button>
                 )}
                 {visibleCountryOptions.length > 0 ? (
@@ -2410,23 +2410,23 @@ export function GeographyCascade({
                         setActiveTier(null);
                         setDropdownPos(null);
                       }}
-                      className="w-full px-3 py-1.5 text-xs text-left text-white hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                      className="w-full px-3 py-1.5 text-xs text-left text-app-primary dark:text-white hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                     >
                       <div className="flex items-center gap-1.5 flex-wrap min-w-0 pr-2">
                         <span className="truncate">
                           {formatDefinedFederation(opt.canonical_name, opt.short_code, opt.country_code)}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-slate-800 text-sky-400 border border-slate-700/80 flex-shrink-0">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-app-tertiary dark:bg-slate-800 text-sky-800 dark:text-sky-400 border border-app-primary dark:border-slate-700/80 flex-shrink-0">
                           National
                         </span>
                       </div>
                       {uploaderSelections.country_id === opt.id && (
-                        <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />
                       )}
                     </button>
                   ))
                 ) : (
-                  <div className="p-3 text-center text-xs text-slate-500">
+                  <div className="p-3 text-center text-xs text-app-tertiary dark:text-slate-500">
                     {searchQuery ? `No registered national federations match "${searchQuery}"` : 'Type to search national federations...'}
                   </div>
                 )}
@@ -2438,9 +2438,9 @@ export function GeographyCascade({
                       setActiveTier(null);
                       setDropdownPos(null);
                     }}
-                    className="w-full px-3 py-2 text-xs text-left text-sky-300 hover:bg-sky-950/70 border-t border-slate-800 flex items-center gap-2 cursor-pointer font-medium"
+                    className="w-full px-3 py-2 text-xs text-left text-sky-800 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70 border-t border-app-primary dark:border-slate-800 flex items-center gap-2 cursor-pointer font-medium"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                    <Sparkles className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />
                     <span>+ Use &quot;{searchQuery.trim()}&quot; as new / unlisted entity</span>
                   </button>
                 )}
@@ -2450,20 +2450,20 @@ export function GeographyCascade({
 
           {activeTier === 'organizer' && (
             <>
-              <div className="p-2 border-b border-slate-800 bg-slate-950 sticky top-0 z-10">
-                <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-900 border border-slate-700">
-                  <Search className="w-3.5 h-3.5 text-slate-400" />
+              <div className="p-2 border-b border-app-primary dark:border-slate-800 bg-app-primary dark:bg-slate-950 sticky top-0 z-10">
+                <div className="flex items-center gap-2 px-2 py-1 rounded bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-700">
+                  <Search className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400" />
                   <input
                     type="text"
                     autoFocus
                     placeholder="Search or enter state/provincial body..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none"
+                    className="w-full bg-transparent text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none"
                   />
                 </div>
               </div>
-              <div className="divide-y divide-slate-800 max-h-48 overflow-y-auto">
+              <div className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800 max-h-48 overflow-y-auto">
                 <button
                   type="button"
                   onClick={() => {
@@ -2471,10 +2471,10 @@ export function GeographyCascade({
                     setActiveTier(null);
                     setDropdownPos(null);
                   }}
-                  className="w-full px-3 py-1.5 text-xs text-left text-slate-400 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                  className="w-full px-3 py-1.5 text-xs text-left text-app-secondary dark:text-slate-400 hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                 >
                   <span>None</span>
-                  {!uploaderSelections.organizer_id && <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />}
+                  {!uploaderSelections.organizer_id && <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />}
                 </button>
                 {visibleOrganizerOptions.length > 0 ? (
                   visibleOrganizerOptions.map((opt) => (
@@ -2486,25 +2486,25 @@ export function GeographyCascade({
                         setActiveTier(null);
                         setDropdownPos(null);
                       }}
-                      className="w-full px-3 py-1.5 text-xs text-left text-white hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                      className="w-full px-3 py-1.5 text-xs text-left text-app-primary dark:text-white hover:bg-app-surface dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                     >
                       <div className="flex items-center gap-1.5 flex-wrap min-w-0 pr-2">
                         <span className="truncate">
                           {formatDefinedFederation(opt.canonical_name, opt.short_code)}
                         </span>
                         {opt.level && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-slate-800 text-sky-400 border border-slate-700/80 flex-shrink-0">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-app-tertiary dark:bg-slate-800 text-sky-800 dark:text-sky-400 border border-app-primary dark:border-slate-700/80 flex-shrink-0">
                             {FEDERATION_LEVEL_LABELS[opt.level] || opt.level}
                           </span>
                         )}
                       </div>
                       {uploaderSelections.organizer_id === opt.id && (
-                        <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />
                       )}
                     </button>
                   ))
                 ) : (
-                  <div className="p-3 text-center text-xs text-slate-500">
+                  <div className="p-3 text-center text-xs text-app-tertiary dark:text-slate-500">
                     {searchQuery ? `No registered regional bodies match "${searchQuery}"` : 'Type to search regional bodies...'}
                   </div>
                 )}
@@ -2516,9 +2516,9 @@ export function GeographyCascade({
                       setActiveTier(null);
                       setDropdownPos(null);
                     }}
-                    className="w-full px-3 py-2 text-xs text-left text-sky-300 hover:bg-sky-950/70 border-t border-slate-800 flex items-center gap-2 cursor-pointer font-medium"
+                    className="w-full px-3 py-2 text-xs text-left text-sky-800 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70 border-t border-app-primary dark:border-slate-800 flex items-center gap-2 cursor-pointer font-medium"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                    <Sparkles className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />
                     <span>+ Use &quot;{searchQuery.trim()}&quot; as new / unlisted entity</span>
                   </button>
                 )}

@@ -231,7 +231,7 @@ export function AmbiguousReviewQueue({
       {/* Federation Pair Filter Bar */}
       <div className="card-primary p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="text-[11px] font-semibold text-app-muted uppercase tracking-wider">
+          <span className="text-[11px] font-semibold text-app-tertiary dark:text-app-muted uppercase tracking-wider">
             Filter Pairing Direction:
           </span>
           <select
@@ -248,7 +248,7 @@ export function AmbiguousReviewQueue({
             <option value="OWLCMS">Source: OWLCMS</option>
           </select>
 
-          <ArrowRight className="w-3.5 h-3.5 text-app-muted" />
+          <ArrowRight className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted" />
 
           <select
             value={targetFedFilter}
@@ -265,10 +265,10 @@ export function AmbiguousReviewQueue({
           </select>
         </div>
 
-        <div className="text-xs text-app-muted">
+        <div className="text-xs text-app-tertiary dark:text-app-muted">
           Showing <strong className="text-app-primary">{items.length}</strong> of{' '}
           <strong className="text-app-primary">{totalItems.toLocaleString()}</strong> evaluation(s) in{' '}
-          <code className="text-indigo-400">{mappedEvalStatus}</code>
+          <code className="text-indigo-800 dark:text-indigo-400">{mappedEvalStatus}</code>
         </div>
       </div>
 
@@ -276,14 +276,14 @@ export function AmbiguousReviewQueue({
         <div
           className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 ${
             notice.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
           }`}
         >
           {notice.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-800 dark:text-emerald-400 shrink-0" />
           ) : (
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 shrink-0" />
           )}
           <span>{notice.text}</span>
         </div>
@@ -291,16 +291,16 @@ export function AmbiguousReviewQueue({
 
       {loading ? (
         <div className="p-12 text-center rounded-2xl card-primary text-app-secondary space-y-2">
-          <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-400" />
+          <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-800 dark:text-indigo-400" />
           <p className="text-xs">Loading cross-federation candidate evaluations...</p>
         </div>
       ) : items.length === 0 ? (
         <div className="p-12 text-center rounded-2xl card-primary text-app-secondary space-y-2">
-          <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+          <CheckCircle2 className="w-8 h-8 text-emerald-800 dark:text-emerald-400 mx-auto" />
           <h4 className="text-sm font-semibold text-app-primary">
             No Cross-Federation Evaluations in {mappedEvalStatus}
           </h4>
-          <p className="text-xs text-app-muted max-w-md mx-auto">
+          <p className="text-xs text-app-tertiary dark:text-app-muted max-w-md mx-auto">
             All queued candidate pairings for the selected filter have been triaged. Use the batch worker above to evaluate pending tasks or seed a historical backfill.
           </p>
         </div>
@@ -326,20 +326,20 @@ export function AmbiguousReviewQueue({
                         {cAth?.name || 'Candidate Athlete'} ({item.targetFederation.code})
                       </span>
 
-                      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                         Confidence: {item.confidenceScore}%
                       </span>
 
-                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 text-purple-800 dark:text-purple-300 border border-purple-500/30">
                         Cross-Federation Identity Evaluation
                       </span>
 
-                      <code className="px-2 py-0.5 rounded text-[10px] font-mono bg-white/[0.03] border border-white/5 text-app-muted">
+                      <code className="px-2 py-0.5 rounded text-[10px] font-mono bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 text-app-tertiary dark:text-app-muted">
                         athlete_linking_evaluations.evaluation_id: #{item.evaluationId}
                       </code>
                     </div>
 
-                    <div className="text-[11px] text-app-muted flex items-center gap-2 flex-wrap">
+                    <div className="text-[11px] text-app-tertiary dark:text-app-muted flex items-center gap-2 flex-wrap">
                       <span>
                         Algorithm: <code className="text-app-secondary">{item.algorithmVersion}</code>
                       </span>
@@ -350,7 +350,7 @@ export function AmbiguousReviewQueue({
                       {item.isBlacklisted && (
                         <>
                           <span>•</span>
-                          <span className="text-rose-400 font-semibold">Blacklisted Pairing</span>
+                          <span className="text-rose-800 dark:text-rose-400 font-semibold">Blacklisted Pairing</span>
                         </>
                       )}
                     </div>
@@ -361,7 +361,7 @@ export function AmbiguousReviewQueue({
                     onClick={() =>
                       setOpenNotesId(isNotesOpen ? null : item.evaluationId)
                     }
-                    className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary transition flex items-center gap-1 text-xs"
+                    className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-app-primary transition flex items-center gap-1 text-xs"
                     title="Attach or edit reviewer notes"
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
@@ -370,45 +370,45 @@ export function AmbiguousReviewQueue({
                 </div>
 
                 {/* 3-Panel Operational Diagnostic Brief (Rule 13 Compliance) */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                  <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/5 space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 block">
+                <div className="p-3.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div className="p-2.5 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-400 block">
                       1. Current Database State
                     </span>
                     <p className="text-app-secondary leading-relaxed">
-                      <strong>{sAth?.name}</strong> (<code className="text-sky-400">{sAth?.tableColumn}: #{sAth?.id}</code>) in {item.sourceFederation.name} and <strong>{cAth?.name}</strong> (<code className="text-emerald-400">{cAth?.tableColumn}: #{cAth?.id}</code>) in {item.targetFederation.name} are currently unlinked profiles with no pairwise edge in <code className="text-indigo-400">athlete_aliases</code>.
+                      <strong>{sAth?.name}</strong> (<code className="text-sky-800 dark:text-sky-400">{sAth?.tableColumn}: #{sAth?.id}</code>) in {item.sourceFederation.name} and <strong>{cAth?.name}</strong> (<code className="text-emerald-800 dark:text-emerald-400">{cAth?.tableColumn}: #{cAth?.id}</code>) in {item.targetFederation.name} are currently unlinked profiles with no pairwise edge in <code className="text-indigo-800 dark:text-indigo-400">athlete_aliases</code>.
                     </p>
                   </div>
 
-                  <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/5 space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">
+                  <div className="p-2.5 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400 block">
                       2. Flagged Hypothesis ({item.confidenceScore}% Score)
                     </span>
                     <p className="text-app-secondary leading-relaxed">
-                      Flagged by the symmetrical evaluator worker in the 60–79% human review band based on shared demographic cohort (<code className="text-amber-300">{formatDivisionFromGender(sAth?.gender)}, b. {sAth?.birthYear || '—'}</code>) and multi-factor name/country/performance scoring.
+                      Flagged by the symmetrical evaluator worker in the 60–79% human review band based on shared demographic cohort (<code className="text-amber-800 dark:text-amber-300">{formatDivisionFromGender(sAth?.gender)}, b. {sAth?.birthYear || '—'}</code>) and multi-factor name/country/performance scoring.
                     </p>
                   </div>
 
-                  <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/5 space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                  <div className="p-2.5 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400 block">
                       3. Administrative Decision Impact
                     </span>
                     <p className="text-app-secondary leading-relaxed">
-                      <strong>Confirm Match</strong> inserts a pairwise edge into <code className="text-emerald-400">athlete_aliases</code> (<code className="text-app-muted">check_alias_type = 2</code>) and marks <code className="text-emerald-400">MATCHED</code>. <strong>Reject &amp; Blacklist</strong> records candidate <code className="text-rose-400">#{cAth?.id}</code> in <code className="text-rose-400">rejected_candidate_ids</code> and marks <code className="text-app-muted">VETTED_ISOLATED</code>.
+                      <strong>Confirm Match</strong> inserts a pairwise edge into <code className="text-emerald-800 dark:text-emerald-400">athlete_aliases</code> (<code className="text-app-tertiary dark:text-app-muted">check_alias_type = 2</code>) and marks <code className="text-emerald-800 dark:text-emerald-400">MATCHED</code>. <strong>Reject &amp; Blacklist</strong> records candidate <code className="text-rose-800 dark:text-rose-400">#{cAth?.id}</code> in <code className="text-rose-800 dark:text-rose-400">rejected_candidate_ids</code> and marks <code className="text-app-tertiary dark:text-app-muted">VETTED_ISOLATED</code>.
                     </p>
                   </div>
                 </div>
 
                 {/* Side-by-Side Comparison Grid */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)_300px] items-stretch gap-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)_300px] items-stretch gap-3 text-xs">
                   {/* Left: Source Athlete */}
-                  <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col justify-between space-y-3">
+                  <div className="p-3.5 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 flex flex-col justify-between space-y-3">
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-400">
                           Source Profile • {item.sourceFederation.name} ({item.sourceFederation.code})
                         </span>
-                        <code className="text-[10px] font-mono text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/20">
+                        <code className="text-[10px] font-mono text-sky-800 dark:text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/20">
                           {sAth?.tableColumn}: #{sAth?.id}
                         </code>
                       </div>
@@ -418,27 +418,27 @@ export function AmbiguousReviewQueue({
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 pt-1">
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
-                          <span className="text-[10px] text-app-muted block">Division</span>
+                        <div className="p-2 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 min-w-0">
+                          <span className="text-[10px] text-app-tertiary dark:text-app-muted block">Division</span>
                           <span className="font-semibold text-app-primary block break-words">
                             {formatDivisionFromGender(sAth?.gender)}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
-                          <span className="text-[10px] text-app-muted block">Birth Year</span>
+                        <div className="p-2 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 min-w-0">
+                          <span className="text-[10px] text-app-tertiary dark:text-app-muted block">Birth Year</span>
                           <span className="font-semibold text-app-primary block break-words">
                             {sAth?.birthYear || '—'}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
-                          <span className="text-[10px] text-app-muted block">Country / Club</span>
+                        <div className="p-2 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 min-w-0">
+                          <span className="text-[10px] text-app-tertiary dark:text-app-muted block">Country / Club</span>
                           <span className="font-semibold text-app-primary block break-words">
                             {sAth?.country || sAth?.clubName || '—'}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
-                          <span className="text-[10px] text-app-muted block">Career Best Total</span>
-                          <span className="font-semibold text-emerald-400 block break-words">
+                        <div className="p-2 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 min-w-0">
+                          <span className="text-[10px] text-app-tertiary dark:text-app-muted block">Career Best Total</span>
+                          <span className="font-semibold text-emerald-800 dark:text-emerald-400 block break-words">
                             {sAth?.bestTotal ? `${sAth.bestTotal} kg` : '—'}
                           </span>
                         </div>
@@ -446,7 +446,7 @@ export function AmbiguousReviewQueue({
                     </div>
 
                     {/* Verification Links */}
-                    <div className="pt-2 border-t border-white/5 flex items-center gap-2 flex-wrap">
+                    <div className="pt-2 border-t border-app-primary dark:border-white/5 flex items-center gap-2 flex-wrap">
                       {sAth?.owlanalyticsUrl && (
                         <Link
                           href={sAth.owlanalyticsUrl}
@@ -454,7 +454,7 @@ export function AmbiguousReviewQueue({
                           className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/80 dark:hover:bg-indigo-900/60 dark:border-indigo-700/60 dark:text-indigo-300 transition flex items-center gap-1.5"
                         >
                           <span>OWLanalytics Athlete Profile</span>
-                          <ExternalLink className="w-3 h-3 text-indigo-400" />
+                          <ExternalLink className="w-3 h-3 text-indigo-800 dark:text-indigo-400" />
                         </Link>
                       )}
                       {sAth?.officialUrl && (
@@ -469,15 +469,15 @@ export function AmbiguousReviewQueue({
                               ? `Official IWF Athlete Profile (#${sAth.iwfLifterId})`
                               : `Official Sport80 Member Profile (#${sAth.sport80InternalId})`}
                           </span>
-                          <ExternalLink className="w-3 h-3 text-sky-400" />
+                          <ExternalLink className="w-3 h-3 text-sky-800 dark:text-sky-400" />
                         </a>
                       )}
                     </div>
                   </div>
 
                   {/* Middle: Evidence Chips */}
-                  <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col items-center justify-center gap-2 min-w-0 w-full">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-app-muted">
+                  <div className="p-3 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 flex flex-col items-center justify-center gap-2 min-w-0 w-full">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-app-tertiary dark:text-app-muted">
                       Scoring Breakdown
                     </span>
                     <div className="flex flex-col items-center gap-1.5 w-full">
@@ -488,8 +488,8 @@ export function AmbiguousReviewQueue({
                             key={idx}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border text-center w-full break-words whitespace-normal leading-snug ${
                               isNegative
-                                ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                ? 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/30'
+                                : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30'
                             }`}
                           >
                             {chip}
@@ -497,19 +497,19 @@ export function AmbiguousReviewQueue({
                         );
                       })}
                     </div>
-                    <span className="mt-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    <span className="mt-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40">
                       Total Score: {item.confidenceScore}%
                     </span>
                   </div>
 
                   {/* Right: Candidate Athlete */}
-                  <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col justify-between space-y-3">
+                  <div className="p-3.5 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 flex flex-col justify-between space-y-3">
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
                           Candidate Profile • {item.targetFederation.name} ({item.targetFederation.code})
                         </span>
-                        <code className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                        <code className="text-[10px] font-mono text-emerald-800 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
                           {cAth?.tableColumn}: #{cAth?.id}
                         </code>
                       </div>
@@ -519,27 +519,27 @@ export function AmbiguousReviewQueue({
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 pt-1">
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
-                          <span className="text-[10px] text-app-muted block">Division</span>
+                        <div className="p-2 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 min-w-0">
+                          <span className="text-[10px] text-app-tertiary dark:text-app-muted block">Division</span>
                           <span className="font-semibold text-app-primary block break-words">
                             {formatDivisionFromGender(cAth?.gender)}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
-                          <span className="text-[10px] text-app-muted block">Birth Year</span>
+                        <div className="p-2 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 min-w-0">
+                          <span className="text-[10px] text-app-tertiary dark:text-app-muted block">Birth Year</span>
                           <span className="font-semibold text-app-primary block break-words">
                             {cAth?.birthYear || '—'}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
-                          <span className="text-[10px] text-app-muted block">Country / Club</span>
+                        <div className="p-2 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 min-w-0">
+                          <span className="text-[10px] text-app-tertiary dark:text-app-muted block">Country / Club</span>
                           <span className="font-semibold text-app-primary block break-words">
                             {cAth?.country || cAth?.clubName || '—'}
                           </span>
                         </div>
-                        <div className="p-2 rounded-lg bg-white/[0.02] border border-white/5 min-w-0">
-                          <span className="text-[10px] text-app-muted block">Career Best Total</span>
-                          <span className="font-semibold text-emerald-400 block break-words">
+                        <div className="p-2 rounded-lg bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 min-w-0">
+                          <span className="text-[10px] text-app-tertiary dark:text-app-muted block">Career Best Total</span>
+                          <span className="font-semibold text-emerald-800 dark:text-emerald-400 block break-words">
                             {cAth?.bestTotal ? `${cAth.bestTotal} kg` : '—'}
                           </span>
                         </div>
@@ -547,7 +547,7 @@ export function AmbiguousReviewQueue({
                     </div>
 
                     {/* Verification Links */}
-                    <div className="pt-2 border-t border-white/5 flex items-center gap-2 flex-wrap">
+                    <div className="pt-2 border-t border-app-primary dark:border-white/5 flex items-center gap-2 flex-wrap">
                       {cAth?.owlanalyticsUrl && (
                         <Link
                           href={cAth.owlanalyticsUrl}
@@ -555,7 +555,7 @@ export function AmbiguousReviewQueue({
                           className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/80 dark:hover:bg-indigo-900/60 dark:border-indigo-700/60 dark:text-indigo-300 transition flex items-center gap-1.5"
                         >
                           <span>OWLanalytics Athlete Profile</span>
-                          <ExternalLink className="w-3 h-3 text-indigo-400" />
+                          <ExternalLink className="w-3 h-3 text-indigo-800 dark:text-indigo-400" />
                         </Link>
                       )}
                       {cAth?.officialUrl && (
@@ -570,7 +570,7 @@ export function AmbiguousReviewQueue({
                               ? `Official IWF Athlete Profile (#${cAth.iwfLifterId})`
                               : `Official Sport80 Member Profile (#${cAth.sport80InternalId})`}
                           </span>
-                          <ExternalLink className="w-3 h-3 text-sky-400" />
+                          <ExternalLink className="w-3 h-3 text-sky-800 dark:text-sky-400" />
                         </a>
                       )}
                     </div>
@@ -579,7 +579,7 @@ export function AmbiguousReviewQueue({
 
                 {/* Optional Reviewer Notes Box */}
                 {(isNotesOpen || item.reviewerNotes) && (
-                  <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 space-y-1.5">
+                  <div className="p-3 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-1.5">
                     <label className="text-[11px] font-semibold text-app-secondary block">
                       Administrative Reviewer Notes:
                     </label>
@@ -593,7 +593,7 @@ export function AmbiguousReviewQueue({
                         }))
                       }
                       placeholder="e.g. Verified via competition video / official federation roster..."
-                      className="w-full px-3 py-1.5 rounded-lg bg-app-secondary border border-app-primary text-xs text-app-primary placeholder-app-muted focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-1.5 rounded-lg bg-app-secondary border border-app-primary text-xs text-app-primary placeholder:text-app-tertiary focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                 )}
@@ -615,10 +615,10 @@ export function AmbiguousReviewQueue({
                   return (
                     <div className="p-3.5 rounded-xl bg-indigo-500/[0.06] border border-indigo-500/25 space-y-3 text-xs">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="font-semibold text-indigo-300">
+                        <span className="font-semibold text-indigo-800 dark:text-indigo-300">
                           Display Name &amp; Alternate Spelling Policy
                         </span>
-                        <span className="text-[11px] text-app-muted">
+                        <span className="text-[11px] text-app-tertiary dark:text-app-muted">
                           Choose how the linked athlete profile name will appear on the site
                         </span>
                       </div>
@@ -650,7 +650,7 @@ export function AmbiguousReviewQueue({
                                   }
                                   className={`px-2.5 py-1.5 rounded-lg border text-left transition cursor-pointer disabled:opacity-50 ${
                                     selected
-                                      ? 'bg-indigo-600/25 border-indigo-400 text-white font-semibold'
+                                      ? 'bg-indigo-600/25 border-indigo-400 text-app-primary dark:text-white font-semibold'
                                       : 'bg-app-secondary border-app-primary text-app-secondary hover:text-app-primary'
                                   }`}
                                 >
@@ -682,7 +682,7 @@ export function AmbiguousReviewQueue({
                                     },
                                   }))
                                 }
-                                className="text-indigo-500 focus:ring-indigo-500"
+                                className="text-indigo-800 dark:text-indigo-500 focus:ring-indigo-500"
                               />
                               <span>
                                 <strong>Hide alternate spelling (typo)</strong> — do not show &ldquo;Also competed as {altName}&rdquo;
@@ -703,7 +703,7 @@ export function AmbiguousReviewQueue({
                                     },
                                   }))
                                 }
-                                className="text-indigo-500 focus:ring-indigo-500"
+                                className="text-indigo-800 dark:text-indigo-500 focus:ring-indigo-500"
                               />
                               <span>
                                 <strong>Show both</strong> — display &ldquo;Also competed as {altName}&rdquo;
@@ -717,8 +717,8 @@ export function AmbiguousReviewQueue({
                 })()}
 
                 {/* Bottom Decision Bar */}
-                <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-                  <div className="text-[11px] text-app-muted">
+                <div className="p-3 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                  <div className="text-[11px] text-app-tertiary dark:text-app-muted">
                     {item.status === 'REVIEW_NEEDED'
                       ? 'Select an administrative resolution for this cross-federation candidate pairing:'
                       : `Current ledger state: ${item.status}`}
@@ -731,7 +731,7 @@ export function AmbiguousReviewQueue({
                           type="button"
                           onClick={() => handleAction(item, 'CONFIRM_MATCH')}
                           disabled={isActing}
-                          className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
+                          className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
                         >
                           {isActing ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -745,9 +745,9 @@ export function AmbiguousReviewQueue({
                           type="button"
                           onClick={() => handleAction(item, 'REJECT_BLACKLIST')}
                           disabled={isActing}
-                          className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 transition flex items-center gap-1.5 disabled:opacity-50"
+                          className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-800 dark:text-rose-300 border border-rose-500/40 transition flex items-center gap-1.5 disabled:opacity-50"
                         >
-                          <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                          <ShieldAlert className="w-3.5 h-3.5 text-rose-800 dark:text-rose-400" />
                           <span>Reject &amp; Blacklist Pairing</span>
                         </button>
 
@@ -755,7 +755,7 @@ export function AmbiguousReviewQueue({
                           type="button"
                           onClick={() => handleAction(item, 'DISMISS_ISOLATED')}
                           disabled={isActing}
-                          className="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary transition flex items-center gap-1.5 disabled:opacity-50"
+                          className="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-app-primary bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-app-primary transition flex items-center gap-1.5 disabled:opacity-50"
                         >
                           <XCircle className="w-3.5 h-3.5" />
                           <span>Dismiss as Isolated</span>
@@ -766,7 +766,7 @@ export function AmbiguousReviewQueue({
                         type="button"
                         onClick={() => handleAction(item, 'REOPEN_REVIEW')}
                         disabled={isActing}
-                        className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50"
+                        className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Restore to Review Queue</span>
@@ -783,7 +783,7 @@ export function AmbiguousReviewQueue({
       {/* Pagination Controls */}
       {totalPages > 1 && (
         <div className="p-3 card-primary flex items-center justify-between text-xs">
-          <span className="text-app-muted">
+          <span className="text-app-tertiary dark:text-app-muted">
             Page <strong className="text-app-primary">{page}</strong> of{' '}
             <strong className="text-app-primary">{totalPages}</strong>
           </span>
@@ -792,7 +792,7 @@ export function AmbiguousReviewQueue({
               type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary disabled:opacity-40 flex items-center gap-1"
+              className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-surface text-app-secondary disabled:opacity-40 flex items-center gap-1"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>Previous</span>
@@ -801,7 +801,7 @@ export function AmbiguousReviewQueue({
               type="button"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary disabled:opacity-40 flex items-center gap-1"
+              className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-surface text-app-secondary disabled:opacity-40 flex items-center gap-1"
             >
               <span>Next</span>
               <ChevronRight className="w-3.5 h-3.5" />

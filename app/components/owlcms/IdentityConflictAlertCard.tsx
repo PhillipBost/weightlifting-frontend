@@ -353,11 +353,11 @@ export function IdentityConflictAlertCard({
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="space-y-1.5 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <AlertOctagon className="w-4 h-4 text-rose-400 shrink-0" />
+            <AlertOctagon className="w-4 h-4 text-rose-800 dark:text-rose-400 shrink-0" />
             <span className="text-sm font-bold text-app-primary">
               {item.title}
             </span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/30">
               {isSharedMembership
                 ? 'Shared Membership Number'
                 : 'Conflicting Shard Write'}
@@ -365,14 +365,14 @@ export function IdentityConflictAlertCard({
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
                 isPending
-                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30'
+                  : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30'
               }`}
             >
               Status: {completedStatus || item.status}
             </span>
           </div>
-          <p className="text-[11px] text-app-muted flex items-center gap-2 flex-wrap">
+          <p className="text-[11px] text-app-tertiary dark:text-app-muted flex items-center gap-2 flex-wrap">
             <span>Detected {formatEasternDateTime(detectedAt)}</span>
             {membershipNumber && (
               <>
@@ -392,8 +392,8 @@ export function IdentityConflictAlertCard({
 
       <div className="p-3.5 rounded-xl bg-rose-500/[0.04] border border-rose-500/20">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          <section className="p-3 rounded-lg bg-white/[0.03] border border-white/5 space-y-2">
-            <h3 className="text-[10px] uppercase font-bold text-rose-400 tracking-wider">
+          <section className="p-3 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-2">
+            <h3 className="text-[10px] uppercase font-bold text-rose-800 dark:text-rose-400 tracking-wider">
               1. Detected Conflict
             </h3>
             <p className="text-app-secondary leading-relaxed">
@@ -404,7 +404,7 @@ export function IdentityConflictAlertCard({
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
               {conflictingLifterIds.length > 0 && (
                 <>
-                  <dt className="text-app-muted">Conflicting Lifter IDs</dt>
+                  <dt className="text-app-tertiary dark:text-app-muted">Conflicting Lifter IDs</dt>
                   <dd className="text-app-primary font-mono">
                     {conflictingLifterIds.map((id) => `#${id}`).join(', ')}
                   </dd>
@@ -412,7 +412,7 @@ export function IdentityConflictAlertCard({
               )}
               {conflictingInternalIds.length > 0 && (
                 <>
-                  <dt className="text-app-muted">Distinct Sport80 IDs</dt>
+                  <dt className="text-app-tertiary dark:text-app-muted">Distinct Sport80 IDs</dt>
                   <dd className="text-app-primary font-mono">
                     {conflictingInternalIds.map((id) => `#${id}`).join(', ')}
                   </dd>
@@ -421,8 +421,8 @@ export function IdentityConflictAlertCard({
             </dl>
           </section>
 
-          <section className="p-3 rounded-lg bg-white/[0.03] border border-white/5 space-y-2">
-            <h3 className="text-[10px] uppercase font-bold text-amber-400 tracking-wider">
+          <section className="p-3 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-2">
+            <h3 className="text-[10px] uppercase font-bold text-amber-800 dark:text-amber-400 tracking-wider">
               2. Alert Triage Impact
             </h3>
             <p className="text-app-secondary leading-relaxed">
@@ -431,7 +431,7 @@ export function IdentityConflictAlertCard({
               Split, Fractured Profile Merge, Alias Separation, or a direct
               database correction, then clear this alert.
             </p>
-            <p className="text-[11px] text-app-muted">
+            <p className="text-[11px] text-app-tertiary dark:text-app-muted">
               If the conflict still exists on the next lifter update or shard
               build, a fresh pending alert will be staged automatically.
             </p>
@@ -440,12 +440,12 @@ export function IdentityConflictAlertCard({
       </div>
 
       {profiles.length > 0 && (
-        <section className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-3">
+        <section className="p-3.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="text-xs font-bold text-app-primary">
               Conflicting USAW Profiles
             </h3>
-            <span className="text-[10px] text-app-muted">
+            <span className="text-[10px] text-app-tertiary dark:text-app-muted">
               Profile links open each lifter directly via /athlete/u-&lt;id&gt;
             </span>
           </div>
@@ -461,21 +461,21 @@ export function IdentityConflictAlertCard({
               return (
                 <div
                   key={`${lifterId || internalId || index}`}
-                  className="p-3 rounded-lg border border-app-primary bg-white/[0.02] space-y-1.5"
+                  className="p-3 rounded-lg border border-app-primary bg-app-primary dark:bg-white/[0.02] space-y-1.5"
                 >
                   <div className="font-semibold text-app-primary text-xs">
                     {name}
                   </div>
                   <dl className="text-[10px] grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-                    <dt className="text-app-muted">Lifter</dt>
+                    <dt className="text-app-tertiary dark:text-app-muted">Lifter</dt>
                     <dd className="text-app-secondary">
                       #{lifterId || 'unknown'}
                     </dd>
-                    <dt className="text-app-muted">Membership</dt>
+                    <dt className="text-app-tertiary dark:text-app-muted">Membership</dt>
                     <dd className="text-app-secondary">
                       {member || 'Unassigned'}
                     </dd>
-                    <dt className="text-app-muted">Sport80 ID</dt>
+                    <dt className="text-app-tertiary dark:text-app-muted">Sport80 ID</dt>
                     <dd className="text-app-secondary">
                       {internalId || 'Unavailable'}
                     </dd>
@@ -485,7 +485,7 @@ export function IdentityConflictAlertCard({
                       href={href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-400 hover:text-indigo-300"
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300"
                     >
                       <span>Open isolated lifter profile</span>
                       <ExternalLink className="w-3 h-3" />
@@ -499,7 +499,7 @@ export function IdentityConflictAlertCard({
       )}
 
       {completedStatus ? (
-        <section className="p-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-200 text-xs flex items-center gap-2">
+        <section className="p-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>
             Alert status updated to <strong>{completedStatus}</strong>.
@@ -509,12 +509,12 @@ export function IdentityConflictAlertCard({
         <div className="space-y-3 pt-1">
           <section className="flex items-center justify-between gap-3 flex-wrap">
             {errorMessage ? (
-              <div className="text-xs text-rose-300 flex items-center gap-1.5">
+              <div className="text-xs text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
                 <XCircle className="w-4 h-4 shrink-0" />
                 <span>{errorMessage}</span>
               </div>
             ) : (
-              <span className="text-[11px] text-app-muted">
+              <span className="text-[11px] text-app-tertiary dark:text-app-muted">
                 Push conflicting lifters to an actionable review card (automatically clears this alert), or archive it manually.
               </span>
             )}
@@ -529,8 +529,8 @@ export function IdentityConflictAlertCard({
                   }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                     pushOpen
-                      ? 'bg-indigo-600 text-white border-indigo-500'
-                      : 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 border-indigo-500/40'
+                      ? 'bg-indigo-700 dark:bg-indigo-600 text-white border-indigo-500'
+                      : 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-800 dark:text-indigo-300 border-indigo-500/40'
                   }`}
                 >
                   <Send className="w-3.5 h-3.5" />
@@ -543,7 +543,7 @@ export function IdentityConflictAlertCard({
                 type="button"
                 disabled={submittingStatus !== null || promoting}
                 onClick={() => handleTriage('REJECTED')}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-app-primary bg-app-secondary text-app-primary hover:bg-app-hover transition disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-app-primary bg-app-secondary text-app-primary hover:bg-app-surface transition disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {submittingStatus === 'REJECTED' && (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -554,7 +554,7 @@ export function IdentityConflictAlertCard({
                 type="button"
                 disabled={submittingStatus !== null || promoting}
                 onClick={() => handleTriage('RESOLVED')}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/50 transition disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white border border-emerald-500/50 transition disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {submittingStatus === 'RESOLVED' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -567,7 +567,7 @@ export function IdentityConflictAlertCard({
           </section>
 
           {pushOpen && selectableProfiles.length > 0 && (
-            <section className="p-4 rounded-xl bg-white/[0.03] border border-indigo-500/35 space-y-3 text-xs">
+            <section className="p-4 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-indigo-500/35 space-y-3 text-xs">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="block text-[11px] font-semibold text-app-secondary">
@@ -592,7 +592,7 @@ export function IdentityConflictAlertCard({
                       </option>
                     ))}
                   </select>
-                  <p className="text-[11px] text-app-muted leading-snug">
+                  <p className="text-[11px] text-app-tertiary dark:text-app-muted leading-snug">
                     {activeStreamMeta.shortDescription}
                   </p>
                 </div>
@@ -669,7 +669,7 @@ export function IdentityConflictAlertCard({
                     <span className="text-app-secondary font-semibold">
                       Default Direction:
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-app-primary/80 border border-app-primary font-mono">
+                    <span className="px-2 py-0.5 rounded bg-app-primary border border-app-primary font-mono">
                       Donor: {directionPreview.donor.athlete_name} (#
                       {directionPreview.donor.lifter_id}
                       {directionPreview.donor.internal_id
@@ -677,7 +677,7 @@ export function IdentityConflictAlertCard({
                         : ' • No Sport80 ID'}
                       )
                     </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-sky-400" />
+                    <ArrowRight className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400" />
                     <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-mono font-semibold">
                       Surviving Primary: {directionPreview.survivor.athlete_name}{' '}
                       (#{directionPreview.survivor.lifter_id}
@@ -690,7 +690,7 @@ export function IdentityConflictAlertCard({
                   <button
                     type="button"
                     onClick={() => setSwapDirection((prev) => !prev)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-app-secondary hover:bg-app-hover border border-app-primary text-app-primary transition cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-app-secondary hover:bg-app-surface border border-app-primary text-app-primary transition cursor-pointer"
                     title="Reverse donor and surviving primary direction (also swappable on the Review Dashboard card)"
                   >
                     <Repeat className="w-3 h-3" />
@@ -708,7 +708,7 @@ export function IdentityConflictAlertCard({
                   value={promotionNotes}
                   onChange={(e) => setPromotionNotes(e.target.value)}
                   placeholder="Optional context attached to the promoted review card..."
-                  className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-muted"
+                  className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted"
                 />
               </div>
 
@@ -720,7 +720,7 @@ export function IdentityConflictAlertCard({
               )}
 
               <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
-                <span className="text-[11px] text-app-muted">
+                <span className="text-[11px] text-app-tertiary dark:text-app-muted">
                   Pushing creates the review card and immediately clears this alert as Resolved.
                 </span>
                 <button
@@ -734,7 +734,7 @@ export function IdentityConflictAlertCard({
                           selectedPrimaryProfile.lifter_id))
                   }
                   onClick={handlePromote}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50 transition cursor-pointer shadow"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-700 dark:bg-indigo-600 hover:bg-indigo-800 dark:hover:bg-indigo-500 text-white disabled:opacity-50 transition cursor-pointer shadow"
                 >
                   {promoting ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -753,7 +753,7 @@ export function IdentityConflictAlertCard({
         <button
           type="button"
           onClick={() => setShowRawEvidence((current) => !current)}
-          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 bg-white/[0.02] hover:bg-white/[0.04] text-xs text-app-secondary"
+          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.04] text-xs text-app-secondary"
         >
           <span className="flex items-center gap-2 font-semibold">
             <FileText className="w-3.5 h-3.5" />
@@ -766,7 +766,7 @@ export function IdentityConflictAlertCard({
           )}
         </button>
         {showRawEvidence && (
-          <pre className="max-h-80 overflow-auto p-3 text-[10px] leading-relaxed bg-slate-950/70 text-slate-300 whitespace-pre-wrap break-words">
+          <pre className="max-h-80 overflow-auto p-3 text-[10px] leading-relaxed bg-app-primary dark:bg-slate-950/70 text-app-secondary dark:text-slate-300 whitespace-pre-wrap break-words">
             {JSON.stringify(evidence, null, 2)}
           </pre>
         )}

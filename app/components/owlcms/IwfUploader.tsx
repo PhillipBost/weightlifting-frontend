@@ -3,6 +3,7 @@
 import { latestIwfImport } from '../../admin/latestIwfImport';
 import { LatestIwfCompetition } from './LatestIwfCompetition';
 import { IwfDiscovery } from './IwfDiscovery';
+import { LocalhostBadge, LocalhostNotice, useIsLocalhost } from './LocalExecution';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -217,6 +218,7 @@ function extractEventId(input?: string | number | null): string {
 }
 
 export function IwfUploader() {
+  const isLocalhost = useIsLocalhost();
   const [coverageVersion, setCoverageVersion] = useState(0);
   const refreshCoverage = () => setCoverageVersion(version => version + 1);
   const [year, setYear] = useState<string>(new Date().getFullYear().toString());
@@ -672,22 +674,22 @@ export function IwfUploader() {
   return (
     <div className="space-y-6">
       {/* IWF Results Pipeline & Scraper Card */}
-      <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-5">
+      <div className="p-5 rounded-2xl bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-800 shadow-sm dark:shadow-xl space-y-5">
         {/* Header Banner */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+            <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-400">
               <Globe className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-app-primary dark:text-white flex flex-wrap items-center gap-2">
                 <span>IWF Results Pipeline &amp; Scraper</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-950 text-emerald-300 border border-emerald-800">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                   Primary Source: iwf.sport
                 </span>
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-app-secondary dark:text-slate-400">
                 Check for new or revised competition results, review publications, or run a manual import by event or year.
               </p>
             </div>
@@ -696,24 +698,24 @@ export function IwfUploader() {
 
         <div className="flex flex-wrap items-center gap-2.5 xl:max-w-md">
           <div
-            className="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-300 flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-xl bg-app-primary dark:bg-slate-950/80 border border-app-primary dark:border-slate-800 text-[11px] text-app-secondary dark:text-slate-300 flex items-center gap-1.5"
             title="Latest successful import in recent run history. The date shows when the import ran."
           >
-            <Clock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <Clock className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400 shrink-0" />
             {loadingHistory ? (
-              <span className="text-slate-400">Checking last import...</span>
+              <span className="text-app-secondary dark:text-slate-400">Checking last import...</span>
             ) : lastSuccessfulRun ? (
               <span>
-                <span className="text-slate-400">Last successful manual pipeline import:</span>{' '}
-                <strong className="text-white">
+                <span className="text-app-secondary dark:text-slate-400">Last successful manual pipeline import:</span>{' '}
+                <strong className="text-app-primary dark:text-white">
                   {formatEasternTime(lastSuccessfulRun.completed_at || lastSuccessfulRun.created_at)}
                 </strong>
-                <span className="text-slate-400 ml-1">
+                <span className="text-app-secondary dark:text-slate-400 ml-1">
                   ({lastSuccessfulRun.event_id ? `Event #${lastSuccessfulRun.event_id}` : `Year ${lastSuccessfulRun.year ?? '—'}`})
                 </span>
               </span>
             ) : (
-              <span className="text-slate-400">No successful imports in recent history</span>
+              <span className="text-app-secondary dark:text-slate-400">No successful imports in recent history</span>
             )}
           </div>
 
@@ -721,7 +723,7 @@ export function IwfUploader() {
             href="https://iwf.sport/downloads/?category=5&sortby=date"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 hover:text-emerald-200 underline underline-offset-4 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-emerald-200 underline underline-offset-4 whitespace-nowrap"
             title="Open IWF results and start lists in a new tab"
           >
             <span>Open IWF Downloads</span>
@@ -730,7 +732,7 @@ export function IwfUploader() {
         </div>
       </div>
 
-      <div className="border-t border-slate-700 pt-4">
+      <div className="border-t border-app-primary dark:border-slate-700 pt-4">
         <LatestIwfCompetition refresh={coverageVersion} />
       </div>
       <IwfDiscovery refreshCoverage={refreshCoverage} />
@@ -739,14 +741,15 @@ export function IwfUploader() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Workflow Parameters */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-4">
+          <div className="p-4 rounded-xl bg-app-primary dark:bg-slate-950/60 border border-app-primary dark:border-slate-800/80 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Hash className="w-3.5 h-3.5 text-emerald-400" />
+              <div className="text-xs font-bold uppercase tracking-wider text-app-secondary dark:text-slate-400 flex flex-wrap items-center gap-1.5">
+                <Hash className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400" />
                 <span>Manual import settings</span>
+                <LocalhostBadge />
               </div>
               {isCheckingMeet && (
-                <span className="text-[11px] text-emerald-400 flex items-center gap-1">
+                <span className="text-[11px] text-emerald-800 dark:text-emerald-400 flex items-center gap-1">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   <span>Checking database...</span>
                 </span>
@@ -755,20 +758,20 @@ export function IwfUploader() {
 
             {/* Existing Meet Relay Card */}
             {existingDbMeet && (
-              <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-800/60 space-y-2">
+              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800/60 space-y-2">
                 <div className="flex items-start justify-between gap-2 flex-wrap">
                   <div className="flex items-start gap-2 min-w-0">
-                    <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 mt-0.5 shrink-0">
+                    <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 mt-0.5 shrink-0">
                       <Database className="w-4 h-4" />
                     </div>
                     <div className="min-w-0 space-y-0.5">
-                      <div className="text-xs font-bold text-white truncate flex items-center gap-2 flex-wrap">
+                      <div className="text-xs font-bold text-app-primary dark:text-white truncate flex items-center gap-2 flex-wrap">
                         <span>{existingDbMeet.meet}</span>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-900 text-emerald-300 border border-emerald-700">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
                           {existingDbMeet.resultsCount} Scorecard{existingDbMeet.resultsCount === 1 ? '' : 's'} in Database
                         </span>
                       </div>
-                      <div className="text-[11px] text-emerald-300/80">
+                      <div className="text-[11px] text-emerald-800 dark:text-emerald-300/80">
                         IWF Event #{existingDbMeet.iwf_meet_id} • Date: {existingDbMeet.date || 'Unrecorded'}
                       </div>
                     </div>
@@ -799,7 +802,7 @@ export function IwfUploader() {
                   </div>
                 </div>
 
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-app-secondary dark:text-slate-400">
                   {force
                     ? "Running with 'Force Re-import' will upsert existing scorecards while preserving manual overrides."
                     : "Running without 'Force Re-import' retains existing scorecards and only appends missing categories."}
@@ -809,8 +812,8 @@ export function IwfUploader() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Year to Scrape <span className="text-emerald-400">*</span>
+                <label className="block text-xs font-medium text-app-secondary dark:text-slate-300 mb-1">
+                  Year to Scrape <span className="text-emerald-800 dark:text-emerald-400">*</span>
                 </label>
                 <input
                   type="text"
@@ -818,15 +821,15 @@ export function IwfUploader() {
                   onChange={(e) => setYear(e.target.value)}
                   placeholder="e.g. 2000, 2025"
                   disabled={isRunning}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3 py-2 rounded-xl bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-800 text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none focus:border-emerald-700 dark:focus:border-emerald-500"
                 />
-                <span className="text-[10px] text-slate-500 mt-1 block">Default: Current competition year</span>
+                <span className="text-[10px] text-app-tertiary dark:text-slate-500 mt-1 block">Default: Current competition year</span>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1 flex items-center justify-between">
+                <label className="block text-xs font-medium text-app-secondary dark:text-slate-300 mb-1 flex items-center justify-between">
                   <span>Target IWF Event URL or ID(s)</span>
-                  <span className="text-[10px] text-slate-500 font-normal">(Single or Comma-Separated)</span>
+                  <span className="text-[10px] text-app-tertiary dark:text-slate-500 font-normal">(Single or Comma-Separated)</span>
                 </label>
                 <input
                   type="text"
@@ -834,20 +837,20 @@ export function IwfUploader() {
                   onChange={(e) => handleEventInputChange(e.target.value)}
                   placeholder="e.g. 676, 676,700, or https://iwf.sport/results/.../?event_id=676"
                   disabled={isRunning}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3 py-2 rounded-xl bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-800 text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none focus:border-emerald-700 dark:focus:border-emerald-500"
                 />
                 {detectedUrlId ? (
-                  <span className="text-[10px] text-emerald-400 font-medium mt-1 flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3 text-emerald-400" />
+                  <span className="text-[10px] text-emerald-800 dark:text-emerald-400 font-medium mt-1 flex items-center gap-1">
+                    <CheckCircle className="w-3 h-3 text-emerald-800 dark:text-emerald-400" />
                     <span>Target Event #{detectedUrlId} detected from URL (Single Event Mode)</span>
                   </span>
                 ) : eventId.includes(',') ? (
-                  <span className="text-[10px] text-sky-400 font-medium mt-1 flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3 text-sky-400" />
+                  <span className="text-[10px] text-sky-800 dark:text-sky-400 font-medium mt-1 flex items-center gap-1">
+                    <CheckCircle className="w-3 h-3 text-sky-800 dark:text-sky-400" />
                     <span>Multi-event batch detected (--event-ids shared browser session)</span>
                   </span>
                 ) : (
-                  <span className="text-[10px] text-slate-500 mt-1 block">
+                  <span className="text-[10px] text-app-tertiary dark:text-slate-500 mt-1 block">
                     Paste 1 event URL/ID, comma-separated IDs (676,700), or leave blank for full-year
                   </span>
                 )}
@@ -856,8 +859,8 @@ export function IwfUploader() {
 
             {/* Targeted Athlete Filter */}
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
-                Filter to Specific Athlete Name <span className="text-slate-500 font-normal">(Optional)</span>
+              <label className="block text-xs font-medium text-app-secondary dark:text-slate-300 mb-1">
+                Filter to Specific Athlete Name <span className="text-app-tertiary dark:text-slate-500 font-normal">(Optional)</span>
               </label>
               <input
                 type="text"
@@ -865,27 +868,27 @@ export function IwfUploader() {
                 onChange={(e) => setAthleteName(e.target.value)}
                 placeholder="e.g. Robert HAWKINS"
                 disabled={isRunning}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                className="w-full px-3 py-2 rounded-xl bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-800 text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none focus:border-emerald-700 dark:focus:border-emerald-500"
               />
-              <span className="text-[10px] text-slate-500 mt-1 block">
+              <span className="text-[10px] text-app-tertiary dark:text-slate-500 mt-1 block">
                 Isolates scorecards matching this athlete (matches GitHub Actions parameter).
               </span>
             </div>
 
             {/* Checkboxes: Sync Names, Force & Dry Run */}
-            <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
+            <div className="pt-2 border-t border-app-primary dark:border-slate-800/80 space-y-2.5">
               <label className="flex items-start gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={syncNames}
                   onChange={(e) => setSyncNames(e.target.checked)}
                   disabled={isRunning}
-                  className="mt-0.5 rounded border-slate-700 bg-slate-950 text-sky-500 focus:ring-0"
+                  className="mt-0.5 rounded border-app-primary dark:border-slate-700 bg-app-primary dark:bg-slate-950 text-sky-800 dark:text-sky-500 focus:ring-0"
                 />
                 <div className="text-xs">
-                  <span className="font-semibold text-slate-200">Sync Athlete Names Only (--sync-names)</span>
-                  <p className="text-[11px] text-slate-400">
-                    Matches live IWF names against existing database athletes and updates <code className="text-slate-300">iwf_lifters.athlete_name</code> &amp; <code className="text-slate-300">iwf_meet_results.lifter_name</code> (skipping <code className="text-slate-300">manual_override = true</code>) without touching scores.
+                  <span className="font-semibold text-app-primary dark:text-slate-200">Sync Athlete Names Only (--sync-names)</span>
+                  <p className="text-[11px] text-app-secondary dark:text-slate-400">
+                    Matches live IWF names against existing database athletes and updates <code className="text-app-secondary dark:text-slate-300">iwf_lifters.athlete_name</code> &amp; <code className="text-app-secondary dark:text-slate-300">iwf_meet_results.lifter_name</code> (skipping <code className="text-app-secondary dark:text-slate-300">manual_override = true</code>) without touching scores.
                   </p>
                 </div>
               </label>
@@ -896,12 +899,12 @@ export function IwfUploader() {
                   checked={syncNames ? false : force}
                   onChange={(e) => setForce(e.target.checked)}
                   disabled={isRunning || syncNames}
-                  className="mt-0.5 rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-0"
+                  className="mt-0.5 rounded border-app-primary dark:border-slate-700 bg-app-primary dark:bg-slate-950 text-emerald-800 dark:text-emerald-500 focus:ring-0"
                 />
                 <div className="text-xs">
-                  <span className="font-semibold text-slate-200">Force Re-import Existing Meet Results</span>
-                  <p className="text-[11px] text-slate-400">
-                    Upserts meet results keyed on <code className="text-slate-300">(db_meet_id, db_lifter_id, weight_class)</code> while preserving locked overrides.
+                  <span className="font-semibold text-app-primary dark:text-slate-200">Force Re-import Existing Meet Results</span>
+                  <p className="text-[11px] text-app-secondary dark:text-slate-400">
+                    Upserts meet results keyed on <code className="text-app-secondary dark:text-slate-300">(db_meet_id, db_lifter_id, weight_class)</code> while preserving locked overrides.
                   </p>
                 </div>
               </label>
@@ -912,26 +915,27 @@ export function IwfUploader() {
                   checked={dryRun}
                   onChange={(e) => setDryRun(e.target.checked)}
                   disabled={isRunning}
-                  className="mt-0.5 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-0"
+                  className="mt-0.5 rounded border-app-primary dark:border-slate-700 bg-app-primary dark:bg-slate-950 text-amber-800 dark:text-amber-500 focus:ring-0"
                 />
                 <div className="text-xs">
-                  <span className="font-semibold text-slate-200">Dry Run (Scrape &amp; validate without writing to database)</span>
-                  <p className="text-[11px] text-slate-400">
-                    Navigates, solves challenge, scrapes attempts, and logs stats without committing rows to PostgreSQL.
+                  <span className="font-semibold text-app-primary dark:text-slate-200">Dry Run (Scrape &amp; validate without writing to database)</span>
+                  <p className="text-[11px] text-app-secondary dark:text-slate-400">
+                    Complete Cloudflare verification in Chrome to check attempts without saving results.
                   </p>
                 </div>
               </label>
             </div>
 
             {/* Run Button */}
+            {!isLocalhost && <LocalhostNotice />}
             <div className="pt-2 flex items-center gap-2">
               <button
                 type="button"
-                disabled={isRunning}
+                disabled={!isLocalhost || isRunning}
                 onClick={handleRunPipeline}
-                className={`flex-1 py-3 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 cursor-pointer ${dryRun
-                  ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                  : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                className={`flex-1 py-3 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed ${dryRun
+                  ? 'bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 text-white'
+                  : 'bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white'
                   }`}
               >
                 {isRunning ? (
@@ -959,7 +963,7 @@ export function IwfUploader() {
                 <button
                   type="button"
                   onClick={handleAbortPipeline}
-                  className="py-3 px-4 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow-lg cursor-pointer shrink-0"
+                  className="py-3 px-4 rounded-xl text-xs font-bold bg-rose-700 dark:bg-rose-600 hover:bg-rose-800 dark:hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow-lg cursor-pointer shrink-0"
                   title="Abort running IWF pipeline"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
@@ -974,23 +978,23 @@ export function IwfUploader() {
         <div className="lg:col-span-7 space-y-4">
           {/* Active Cloudflare Instruction Banner while running */}
           {isRunning && (
-            <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-800/80 text-amber-200 shadow-xl space-y-2 animate-pulse">
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 shadow-sm dark:shadow-xl space-y-2 animate-pulse">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-                <span className="text-xs font-bold text-white">Browser Window Active — Cloudflare Action Required</span>
+                <Sparkles className="w-4 h-4 text-amber-800 dark:text-amber-400 shrink-0" />
+                <span className="text-xs font-bold text-app-primary dark:text-white">Browser Window Active — Cloudflare Action Required</span>
               </div>
-              <p className="text-xs leading-relaxed text-amber-200/90">
-                A Google Chrome window has opened on your screen. When Cloudflare presents the <strong className="text-white">&quot;Verify you are human&quot;</strong> checkbox, click it once. The automated pipeline will immediately take over, scrape Men&apos;s and Women&apos;s divisions, close the browser, and upsert records into Supabase.
+              <p className="text-xs leading-relaxed text-amber-900 dark:text-amber-200/90">
+                A Google Chrome window has opened on your screen. When Cloudflare presents the <strong className="text-app-primary dark:text-white">&quot;Verify you are human&quot;</strong> checkbox, click it once. The automated pipeline will immediately take over, scrape Men&apos;s and Women&apos;s divisions, close the browser, and upsert records into Supabase.
               </p>
             </div>
           )}
 
           {/* Error Banner */}
           {errorMessage && (
-            <div className="p-4 rounded-2xl bg-rose-950/30 border border-rose-800/60 text-xs text-rose-200 flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 text-xs text-rose-900 dark:text-rose-200 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <div className="font-bold text-rose-300">Pipeline Execution Error</div>
+                <div className="font-bold text-rose-800 dark:text-rose-300">Pipeline Execution Error</div>
                 <p className="leading-relaxed">{errorMessage}</p>
               </div>
             </div>
@@ -1016,16 +1020,16 @@ export function IwfUploader() {
             const closeMatches = response.importStats?.closeMatches || [];
 
             return (
-              <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-4">
+              <div className="p-4 rounded-xl bg-app-primary dark:bg-slate-950/60 border border-app-primary dark:border-slate-800/80 space-y-4">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       {response.success ? (
-                        <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <CheckCircle className="w-4 h-4 text-emerald-800 dark:text-emerald-400 shrink-0" />
                       ) : (
-                        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                        <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 shrink-0" />
                       )}
-                      <span className="text-sm font-bold text-white">
+                      <span className="text-sm font-bold text-app-primary dark:text-white">
                         {response.dryRun
                           ? 'Dry-Run Scrape Completed'
                           : response.success
@@ -1033,8 +1037,8 @@ export function IwfUploader() {
                             : 'Pipeline Completed with Warnings'}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400">
-                      Mode: <strong className="text-white">{response.mode === 'single_event' ? `Event #${response.event_id}` : `Year ${response.year} Discovery`}</strong> • {response.dryRun ? `Dry-Run Simulation: Would upsert ${simulatedCount} scorecard(s) across iwf_meets, iwf_lifters, and iwf_meet_results (0 written)` : 'Committed to Supabase & Static Shard Enqueued'}
+                    <p className="text-xs text-app-secondary dark:text-slate-400">
+                      Mode: <strong className="text-app-primary dark:text-white">{response.mode === 'single_event' ? `Event #${response.event_id}` : `Year ${response.year} Discovery`}</strong> • {response.dryRun ? `Dry-Run Simulation: Would upsert ${simulatedCount} scorecard(s) across iwf_meets, iwf_lifters, and iwf_meet_results (0 written)` : 'Committed to Supabase & Static Shard Enqueued'}
                     </p>
                   </div>
 
@@ -1067,29 +1071,29 @@ export function IwfUploader() {
                   // 1. Simulation Result: Non-Forced Skip Advisory
                   if (response.dryRun && response.importStats?.wouldSkip) {
                     return (
-                      <div className="p-4 rounded-xl bg-amber-950/40 border border-amber-800/80 text-amber-200 text-xs space-y-3 shadow-lg">
+                      <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 text-xs space-y-3 shadow-lg">
                         <div className="flex items-start justify-between gap-3 flex-wrap">
                           <div className="space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1.5">
-                                <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40 flex items-center gap-1.5">
+                                <AlertTriangle className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400" />
                                 <span>Simulation Result • Live Execution Would Skip</span>
                               </span>
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-app-tertiary dark:bg-slate-800 text-app-secondary dark:text-slate-300 border border-app-primary dark:border-slate-700">
                                 0 Database Writes
                               </span>
                             </div>
-                            <h4 className="text-sm font-bold text-white">
+                            <h4 className="text-sm font-bold text-app-primary dark:text-white">
                               Meet #{response.event_id || eventId} Already in Database ({response.importStats.existingResults ?? '254'} Results)
                             </h4>
-                            <p className="text-xs text-amber-200/90 leading-relaxed">
+                            <p className="text-xs text-amber-900 dark:text-amber-200/90 leading-relaxed">
                               {response.importStats.skipReason || `Meet #${response.event_id || eventId} already exists in the database. Live non-forced execution would skip this competition with zero database writes.`}
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => setForce(true)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow"
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow"
                           >
                             <RefreshCw className="w-3.5 h-3.5" />
                             <span>Enable Force Overwrite</span>
@@ -1103,8 +1107,8 @@ export function IwfUploader() {
                     return (
                       <div className="space-y-3">
                         {matchedScorecards.length > 1 && (
-                          <div className="p-2.5 rounded-xl bg-indigo-950/40 border border-indigo-800/60 text-indigo-200 text-xs flex items-center gap-2">
-                            <Info className="w-4 h-4 text-indigo-400 shrink-0" />
+                          <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-300 dark:border-indigo-800/60 text-indigo-900 dark:text-indigo-200 text-xs flex items-center gap-2">
+                            <Info className="w-4 h-4 text-indigo-800 dark:text-indigo-400 shrink-0" />
                             <span>
                               <strong>Multi-Category Competition Entry:</strong> {matchedScorecards.length} distinct scorecards matched for this athlete in Event #{response.event_id || eventId}. Both primary-source records are verified below.
                             </span>
@@ -1140,104 +1144,104 @@ export function IwfUploader() {
                           return (
                             <div
                               key={scIdx}
-                              className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-800/80 space-y-3.5 shadow-lg"
+                              className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800/80 space-y-3.5 shadow-lg"
                             >
                               <div className="flex items-start justify-between gap-3 flex-wrap">
                                 <div className="space-y-1">
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5">
-                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5">
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400" />
                                       <span>
                                         Dry Run Preview • 0 DB Writes
                                         {matchedScorecards.length > 1 ? ` (Scorecard ${scIdx + 1} of ${matchedScorecards.length})` : ''}
                                       </span>
                                     </span>
                                     {sc.simulatedAction === 'UPDATE' && (
-                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40 flex items-center gap-1">
                                         <span>Simulated Update</span>
-                                        {sc.existingResultId && <span className="font-mono text-amber-400">(ID #{sc.existingResultId})</span>}
+                                        {sc.existingResultId && <span className="font-mono text-amber-800 dark:text-amber-400">(ID #{sc.existingResultId})</span>}
                                       </span>
                                     )}
                                     {sc.simulatedAction === 'INSERT' && (
-                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
                                         <span>Simulated Insert</span>
-                                        <span className="text-emerald-400 font-semibold">(New Scorecard)</span>
+                                        <span className="text-emerald-800 dark:text-emerald-400 font-semibold">(New Scorecard)</span>
                                       </span>
                                     )}
                                     {sc.simulatedAction === 'LOCKED_SKIP' && (
-                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/40 flex items-center gap-1">
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-500/20 text-purple-800 dark:text-purple-300 border border-purple-500/40 flex items-center gap-1">
                                         <span>Locked (Manual Override)</span>
                                       </span>
                                     )}
                                     {divisionDisplay && (
-                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-app-tertiary dark:bg-slate-800 text-app-secondary dark:text-slate-300 border border-app-primary dark:border-slate-700">
                                         {divisionDisplay}
                                       </span>
                                     )}
                                     {weightClassDisplay && (
-                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-app-tertiary dark:bg-slate-800 text-app-secondary dark:text-slate-300 border border-app-primary dark:border-slate-700">
                                         {weightClassDisplay}
                                       </span>
                                     )}
                                     {groupDisplay && (
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-900 border border-slate-700 text-slate-400">
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-700 text-app-secondary dark:text-slate-400">
                                         {groupDisplay}
                                       </span>
                                     )}
                                   </div>
-                                  <h4 className="text-base font-bold text-white flex items-center gap-2">
+                                  <h4 className="text-base font-bold text-app-primary dark:text-white flex items-center gap-2">
                                     <span>{athleteNameDisplay}</span>
                                     {nationDisplay && (
-                                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-emerald-400">
+                                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-700 text-emerald-800 dark:text-emerald-400">
                                         {nationDisplay}
                                       </span>
                                     )}
                                   </h4>
-                                  <p className="text-xs text-slate-400">
+                                  <p className="text-xs text-app-secondary dark:text-slate-400">
                                     {birthYearDisplay ? `Birth Year: ${birthYearDisplay}` : 'Birth year unrecorded'}
                                     {bodyWeightDisplay ? ` • Bodyweight: ${bodyWeightDisplay} kg` : ''}
                                     {rankDisplay ? ` • Rank: #${rankDisplay}` : ''}
                                   </p>
                                   {sc.simulatedAction === 'UPDATE' && sc.diffFields && sc.diffFields.length > 0 && (
-                                    <div className="text-[11px] text-amber-300/90 font-medium bg-amber-950/30 px-2.5 py-1 rounded-lg border border-amber-800/40 inline-block">
+                                    <div className="text-[11px] text-amber-800 dark:text-amber-300/90 font-medium bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-800/40 inline-block">
                                       Fields with changes: <strong>{sc.diffFields.join(', ')}</strong>
                                     </div>
                                   )}
                                   {sc.simulatedAction === 'UPDATE' && (!sc.diffFields || sc.diffFields.length === 0) && (
-                                    <div className="text-[11px] text-slate-400 font-normal bg-slate-900/60 px-2.5 py-1 rounded-lg border border-slate-800/60 inline-block">
+                                    <div className="text-[11px] text-app-secondary dark:text-slate-400 font-normal bg-app-secondary dark:bg-slate-900/60 px-2.5 py-1 rounded-lg border border-app-primary dark:border-slate-800/60 inline-block">
                                       Primary-source values match current database row
                                     </div>
                                   )}
                                   {sc.simulatedAction === 'INSERT' && (
-                                    <div className="text-[11px] text-emerald-300/90 font-medium bg-emerald-950/30 px-2.5 py-1 rounded-lg border border-emerald-800/40 inline-block">
+                                    <div className="text-[11px] text-emerald-800 dark:text-emerald-300/90 font-medium bg-emerald-50 dark:bg-emerald-950/30 px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800/40 inline-block">
                                       Missing from database • Will add new category entry (increments meet total: {response.importStats?.existingResults ?? 254} → {(response.importStats?.existingResults ?? 254) + 1})
                                     </div>
                                   )}
                                 </div>
 
                                 <div className="text-right">
-                                  <div className="text-[10px] uppercase font-semibold text-slate-400">Scraped Total</div>
-                                  <div className="text-xl font-black text-emerald-400">
+                                  <div className="text-[10px] uppercase font-semibold text-app-secondary dark:text-slate-400">Scraped Total</div>
+                                  <div className="text-xl font-black text-emerald-800 dark:text-emerald-400">
                                     {totalDisplay ? `${totalDisplay} kg` : '—'}
                                   </div>
                                 </div>
                               </div>
 
                               {/* Scorecard Attempts Table */}
-                              <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/80">
+                              <div className="overflow-x-auto rounded-lg border border-app-primary dark:border-slate-800 bg-app-primary dark:bg-slate-950/80">
                                 <table className="w-full text-xs text-left">
                                   <thead>
-                                    <tr className="border-b border-slate-800 text-[10px] uppercase font-semibold text-slate-400 bg-slate-900/60">
+                                    <tr className="border-b border-app-primary dark:border-slate-800 text-[10px] uppercase font-semibold text-app-secondary dark:text-slate-400 bg-app-secondary dark:bg-slate-900/60">
                                       <th className="px-3 py-2">Discipline</th>
                                       <th className="px-3 py-2 text-center">Attempt 1</th>
                                       <th className="px-3 py-2 text-center">Attempt 2</th>
                                       <th className="px-3 py-2 text-center">Attempt 3</th>
-                                      <th className="px-3 py-2 text-center font-bold text-white">Best</th>
+                                      <th className="px-3 py-2 text-center font-bold text-app-primary dark:text-white">Best</th>
                                     </tr>
                                   </thead>
-                                  <tbody className="divide-y divide-slate-800/60">
+                                  <tbody className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800/60">
                                     <tr>
-                                      <td className="px-3 py-2 font-medium text-amber-400">Snatch</td>
+                                      <td className="px-3 py-2 font-medium text-amber-800 dark:text-amber-400">Snatch</td>
                                       <td className="px-3 py-2 text-center">
                                         {renderAttemptPill(snatch1)}
                                       </td>
@@ -1247,12 +1251,12 @@ export function IwfUploader() {
                                       <td className="px-3 py-2 text-center">
                                         {renderAttemptPill(snatch3)}
                                       </td>
-                                      <td className="px-3 py-2 text-center font-bold text-amber-300">
+                                      <td className="px-3 py-2 text-center font-bold text-amber-800 dark:text-amber-300">
                                         {bestSnatch ? `${bestSnatch} kg` : '—'}
                                       </td>
                                     </tr>
                                     <tr>
-                                      <td className="px-3 py-2 font-medium text-sky-400">Clean &amp; Jerk</td>
+                                      <td className="px-3 py-2 font-medium text-sky-800 dark:text-sky-400">Clean &amp; Jerk</td>
                                       <td className="px-3 py-2 text-center">
                                         {renderAttemptPill(cj1)}
                                       </td>
@@ -1262,7 +1266,7 @@ export function IwfUploader() {
                                       <td className="px-3 py-2 text-center">
                                         {renderAttemptPill(cj3)}
                                       </td>
-                                      <td className="px-3 py-2 text-center font-bold text-sky-300">
+                                      <td className="px-3 py-2 text-center font-bold text-sky-800 dark:text-sky-300">
                                         {bestCj ? `${bestCj} kg` : '—'}
                                       </td>
                                     </tr>
@@ -1274,17 +1278,17 @@ export function IwfUploader() {
                               {(sc.gamx_total || sc.qpoints) && (
                                 <div className="grid grid-cols-2 gap-2 text-xs">
                                   {sc.gamx_total && (
-                                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                                      <span className="text-[10px] text-slate-400 uppercase font-semibold">GAMX-Total</span>
-                                      <div className="text-sm font-bold text-amber-400">
+                                    <div className="p-2.5 rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800">
+                                      <span className="text-[10px] text-app-secondary dark:text-slate-400 uppercase font-semibold">GAMX-Total</span>
+                                      <div className="text-sm font-bold text-amber-800 dark:text-amber-400">
                                         {sc.gamx_total}
                                       </div>
                                     </div>
                                   )}
                                   {sc.qpoints && (
-                                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                                      <span className="text-[10px] text-slate-400 uppercase font-semibold">Q-Points</span>
-                                      <div className="text-sm font-bold text-emerald-400">
+                                    <div className="p-2.5 rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800">
+                                      <span className="text-[10px] text-app-secondary dark:text-slate-400 uppercase font-semibold">Q-Points</span>
+                                      <div className="text-sm font-bold text-emerald-800 dark:text-emerald-400">
                                         {sc.qpoints}
                                       </div>
                                     </div>
@@ -1292,8 +1296,8 @@ export function IwfUploader() {
                                 </div>
                               )}
 
-                              <div className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 text-[11px] text-slate-400 flex items-center gap-2">
-                                <Info className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              <div className="p-2.5 rounded-lg bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-800 text-[11px] text-app-secondary dark:text-slate-400 flex items-center gap-2">
+                                <Info className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400 shrink-0" />
                                 <span>
                                   Primary-source scorecard parsed from live competition markup on <strong>iwf.sport</strong>. Zero records were inserted or modified in Supabase.
                                 </span>
@@ -1307,17 +1311,17 @@ export function IwfUploader() {
 
                   if (response.dryRun && athleteName.trim() && (athleteFound === false || !matchedScorecards.length)) {
                     return (
-                      <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-800/60 text-amber-200 text-xs space-y-2.5">
-                        <div className="font-bold text-amber-300 flex items-center gap-1.5">
-                          <AlertTriangle className="w-4 h-4 text-amber-400" />
+                      <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs space-y-2.5">
+                        <div className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                          <AlertTriangle className="w-4 h-4 text-amber-800 dark:text-amber-400" />
                           <span>Target Athlete &quot;{athleteName.trim()}&quot; Not Found in Parsed Meet Markup</span>
                         </div>
-                        <p className="text-[11px] text-amber-200/80">
+                        <p className="text-[11px] text-amber-900 dark:text-amber-200/80">
                           The scraper verified Event #{response.event_id || eventId} without database writes, but did not match &quot;{athleteName.trim()}&quot; in the competition scorecards.
                         </p>
                         {closeMatches.length > 0 && (
-                          <div className="space-y-1.5 pt-1.5 border-t border-amber-800/40">
-                            <div className="text-[10px] uppercase font-semibold text-amber-300/90 tracking-wider">
+                          <div className="space-y-1.5 pt-1.5 border-t border-amber-300 dark:border-amber-800/40">
+                            <div className="text-[10px] uppercase font-semibold text-amber-800 dark:text-amber-300/90 tracking-wider">
                               Closest Matching Athletes in Event #{response.event_id || eventId} (click to select):
                             </div>
                             <div className="flex flex-wrap gap-1.5">
@@ -1326,11 +1330,11 @@ export function IwfUploader() {
                                   key={candIdx}
                                   type="button"
                                   onClick={() => setAthleteName(cand)}
-                                  className="px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-900/40 hover:bg-amber-800/70 border border-amber-700/60 text-amber-200 transition flex items-center gap-1.5 cursor-pointer shadow-sm"
+                                  className="px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-100 dark:bg-amber-900/40 hover:bg-amber-100 dark:hover:bg-amber-800/70 border border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 transition flex items-center gap-1.5 cursor-pointer shadow-sm"
                                   title={`Set athlete filter to "${cand}"`}
                                 >
                                   <span>{cand}</span>
-                                  <span className="text-[10px] text-amber-400 font-bold">↵</span>
+                                  <span className="text-[10px] text-amber-800 dark:text-amber-400 font-bold">↵</span>
                                 </button>
                               ))}
                             </div>
@@ -1346,75 +1350,75 @@ export function IwfUploader() {
                 {/* Statistics Grid */}
                 {response.importStats && (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                    <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
-                      <span className="text-[10px] text-slate-400 uppercase font-semibold">Total Parsed</span>
-                      <div className="text-base font-bold text-white">
+                    <div className="p-3 rounded-xl bg-app-primary dark:bg-slate-950/80 border border-app-primary dark:border-slate-800 space-y-1">
+                      <span className="text-[10px] text-app-secondary dark:text-slate-400 uppercase font-semibold">Total Parsed</span>
+                      <div className="text-base font-bold text-app-primary dark:text-white">
                         {response.importStats.totalAthletesParsed ?? 0}
                       </div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-app-secondary dark:text-slate-400">
                         {response.importStats.athleteFilter || response.importStats.athleteName ? 'Targeted athlete results' : 'Scorecards scraped'}
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-indigo-950/30 border border-indigo-800/50 space-y-1">
-                      <span className="text-[10px] text-indigo-300 uppercase font-semibold">Men&apos;s Division</span>
-                      <div className="text-base font-bold text-indigo-200">
+                    <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-300 dark:border-indigo-800/50 space-y-1">
+                      <span className="text-[10px] text-indigo-800 dark:text-indigo-300 uppercase font-semibold">Men&apos;s Division</span>
+                      <div className="text-base font-bold text-indigo-900 dark:text-indigo-200">
                         {response.importStats.menCount ?? 0}
                       </div>
-                      <div className="text-[11px] text-indigo-300/80">Athletes parsed</div>
+                      <div className="text-[11px] text-indigo-800 dark:text-indigo-300/80">Athletes parsed</div>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-800/50 space-y-1">
-                      <span className="text-[10px] text-rose-300 uppercase font-semibold">Women&apos;s Division</span>
-                      <div className="text-base font-bold text-rose-200">
+                    <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/50 space-y-1">
+                      <span className="text-[10px] text-rose-800 dark:text-rose-300 uppercase font-semibold">Women&apos;s Division</span>
+                      <div className="text-base font-bold text-rose-900 dark:text-rose-200">
                         {response.importStats.womenCount ?? 0}
                       </div>
-                      <div className="text-[11px] text-rose-300/80">Athletes parsed</div>
+                      <div className="text-[11px] text-rose-800 dark:text-rose-300/80">Athletes parsed</div>
                     </div>
 
                     {response.importStats.syncNames ? (
-                      <div className="p-3 rounded-xl bg-sky-950/30 border border-sky-800/50 space-y-2">
-                        <span className="text-[10px] text-sky-300 uppercase font-semibold flex items-center justify-between">
+                      <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-300 dark:border-sky-800/50 space-y-2">
+                        <span className="text-[10px] text-sky-800 dark:text-sky-300 uppercase font-semibold flex items-center justify-between">
                           <span>{response.dryRun ? 'Simulated Name Sync' : 'Athlete Name Sync'}</span>
                           {response.dryRun && (
-                            <span className="px-1.5 py-0.5 rounded bg-sky-900/60 text-sky-200 text-[9px] font-bold">DRY RUN</span>
+                            <span className="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200 text-[9px] font-bold">DRY RUN</span>
                           )}
                         </span>
                         {((response.importStats.syncFailedCount ?? 0) > 0 ||
                           (response.importStats.syncUnmatchedCount ?? 0) > 0 ||
                           (response.importStats.syncConflictsStagedCount ?? 0) > 0) && (
-                          <div className="p-2 rounded-lg bg-amber-950/40 border border-amber-700/50 space-y-1 text-[11px]">
+                          <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/50 space-y-1 text-[11px]">
                             {(response.importStats.syncFailedCount ?? 0) > 0 && (
-                              <div className="text-rose-300 font-semibold">
+                              <div className="text-rose-800 dark:text-rose-300 font-semibold">
                                 {response.importStats.syncFailedCount} failed update(s)
                               </div>
                             )}
                             {(response.importStats.syncConflictsStagedCount ?? 0) > 0 && (
-                              <div className="text-amber-200 space-y-0.5">
+                              <div className="text-amber-900 dark:text-amber-200 space-y-0.5">
                                 <div className="flex items-center justify-between gap-2 font-semibold">
                                   <span>
                                     {response.importStats.syncConflictsStagedCount} IWF ID conflict(s) newly staged for review:
                                   </span>
-                                  <Link href="/admin/review" className="text-sky-300 hover:text-sky-200 underline text-[10px]">
+                                  <Link href="/admin/review" className="text-sky-800 dark:text-sky-300 hover:text-sky-900 dark:hover:text-sky-200 underline text-[10px]">
                                     Open Review
                                   </Link>
                                 </div>
                                 {Array.isArray(response.importStats.syncFlaggedConflicts) &&
                                   response.importStats.syncFlaggedConflicts.map((entry, idx) => (
-                                    <div key={idx} className="text-[10px] text-amber-100/90 pl-2">
+                                    <div key={idx} className="text-[10px] text-amber-900 dark:text-amber-100/90 pl-2">
                                       • {formatSyncEntry(entry)}
                                     </div>
                                   ))}
                               </div>
                             )}
                             {(response.importStats.syncUnmatchedCount ?? 0) > 0 && (
-                              <div className="text-amber-300 space-y-0.5">
+                              <div className="text-amber-800 dark:text-amber-300 space-y-0.5">
                                 <div className="font-semibold">
                                   {response.importStats.syncUnmatchedCount} unmatched in meet DB records:
                                 </div>
                                 {Array.isArray(response.importStats.syncUnmatchedAthletes) &&
                                   response.importStats.syncUnmatchedAthletes.map((entry, idx) => (
-                                    <div key={idx} className="text-[10px] text-amber-200/90 pl-2">
+                                    <div key={idx} className="text-[10px] text-amber-900 dark:text-amber-200/90 pl-2">
                                       • {formatSyncEntry(entry)}
                                     </div>
                                   ))}
@@ -1422,42 +1426,42 @@ export function IwfUploader() {
                             )}
                           </div>
                         )}
-                        <div className="text-base font-bold text-sky-200">
+                        <div className="text-base font-bold text-sky-900 dark:text-sky-200">
                           {response.importStats.nameUpdatesCount ?? 0} Name Update{(response.importStats.nameUpdatesCount ?? 0) === 1 ? '' : 's'}
                         </div>
-                        <div className="text-[11px] text-sky-300/80">
+                        <div className="text-[11px] text-sky-800 dark:text-sky-300/80">
                           {response.importStats.lockedSkipped ?? 0} locked override(s) skipped
                         </div>
                       </div>
                     ) : response.dryRun ? (
                       response.importStats.wouldSkip ? (
-                        <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-800/50 space-y-1">
-                          <span className="text-[10px] text-amber-300 uppercase font-semibold flex items-center justify-between">
+                        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/50 space-y-1">
+                          <span className="text-[10px] text-amber-800 dark:text-amber-300 uppercase font-semibold flex items-center justify-between">
                             <span>Would Skip Meet</span>
-                            <span className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-200 text-[9px] font-bold">DRY RUN</span>
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-[9px] font-bold">DRY RUN</span>
                           </span>
-                          <div className="text-base font-bold text-amber-300">
+                          <div className="text-base font-bold text-amber-800 dark:text-amber-300">
                             0 Actions
                           </div>
-                          <div className="text-[11px] text-amber-300/80">
+                          <div className="text-[11px] text-amber-800 dark:text-amber-300/80">
                             Meet exists ({response.importStats.existingResults ?? 0} in DB) • Pass Force to write
                           </div>
                         </div>
                       ) : (
-                        <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-800/50 space-y-1">
-                          <span className="text-[10px] text-amber-300 uppercase font-semibold flex items-center justify-between">
+                        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/50 space-y-1">
+                          <span className="text-[10px] text-amber-800 dark:text-amber-300 uppercase font-semibold flex items-center justify-between">
                             <span>Simulated Actions</span>
-                            <span className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-200 text-[9px] font-bold">DRY RUN</span>
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-[9px] font-bold">DRY RUN</span>
                           </span>
-                          <div className="text-base font-bold text-amber-300">
+                          <div className="text-base font-bold text-amber-800 dark:text-amber-300">
                             {(response.importStats.simulatedUpdates ?? 0) + (response.importStats.simulatedInserts ?? 0)} Scorecards
                           </div>
-                          <div className="text-[11px] text-amber-300/80">
+                          <div className="text-[11px] text-amber-800 dark:text-amber-300/80">
                             {response.importStats.simulatedUpdates ?? 0} to update • {response.importStats.simulatedInserts ?? 0} to insert
                             {response.importStats.simulatedLocked ? ` • ${response.importStats.simulatedLocked} locked` : ''}
                           </div>
                           {response.importStats.simulatedInsertAthletes && response.importStats.simulatedInsertAthletes.length > 0 && (
-                            <div className="pt-1.5 mt-1.5 border-t border-amber-800/40 space-y-0.5 text-[10px] text-amber-200/90">
+                            <div className="pt-1.5 mt-1.5 border-t border-amber-300 dark:border-amber-800/40 space-y-0.5 text-[10px] text-amber-900 dark:text-amber-200/90">
                               {response.importStats.simulatedInsertAthletes.map((ath, idx) => (
                                 <div key={`${ath.name}-${idx}`} className="truncate">
                                   + {ath.name}
@@ -1470,12 +1474,12 @@ export function IwfUploader() {
                         </div>
                       )
                     ) : (
-                      <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-800/50 space-y-1">
-                        <span className="text-[10px] text-emerald-300 uppercase font-semibold">Database Actions</span>
-                        <div className="text-base font-bold text-emerald-200">
+                      <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800/50 space-y-1">
+                        <span className="text-[10px] text-emerald-800 dark:text-emerald-300 uppercase font-semibold">Database Actions</span>
+                        <div className="text-base font-bold text-emerald-900 dark:text-emerald-200">
                           {(response.importStats.imported ?? 0) + (response.importStats.updated ?? 0)}
                         </div>
-                        <div className="text-[11px] text-emerald-300/80">
+                        <div className="text-[11px] text-emerald-800 dark:text-emerald-300/80">
                           {response.importStats.imported ?? 0} new • {response.importStats.updated ?? 0} updated
                         </div>
                       </div>
@@ -1485,27 +1489,27 @@ export function IwfUploader() {
                       (response.importStats.linkerStats.totalAliasesLinked > 0 ||
                         response.importStats.linkerStats.shardsRefreshed > 0 ||
                         newlyStaged > 0) && (
-                      <div className="p-3 rounded-xl bg-sky-950/30 border border-sky-800/50 space-y-1 sm:col-span-2">
-                        <span className="text-[10px] text-sky-300 uppercase font-semibold flex items-center justify-between gap-2">
+                      <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-300 dark:border-sky-800/50 space-y-1 sm:col-span-2">
+                        <span className="text-[10px] text-sky-800 dark:text-sky-300 uppercase font-semibold flex items-center justify-between gap-2">
                           <span>{response.dryRun ? 'Simulated Cross-Federation Links' : 'Cross-Federation Athlete Links'}</span>
                           <span className="flex items-center gap-2">
                             {newlyStaged > 0 && (
                               <Link
                                 href="/admin/review"
-                                className="text-[10px] text-amber-300 hover:text-amber-200 underline"
+                                className="text-[10px] text-amber-800 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 underline"
                               >
                                 {newlyStaged} newly staged for review
                               </Link>
                             )}
                             {response.dryRun && (
-                              <span className="px-1.5 py-0.5 rounded bg-sky-900/60 text-sky-200 text-[9px] font-bold">DRY RUN</span>
+                              <span className="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200 text-[9px] font-bold">DRY RUN</span>
                             )}
                           </span>
                         </span>
-                        <div className="text-base font-bold text-sky-200">
+                        <div className="text-base font-bold text-sky-900 dark:text-sky-200">
                           +{response.importStats.linkerStats.totalAliasesLinked} Cross-Federation Athlete Pair{response.importStats.linkerStats.totalAliasesLinked === 1 ? '' : 's'} {response.dryRun ? 'Identified (0 Written)' : 'Linked'}
                         </div>
-                        <div className="text-[11px] text-sky-300/80">
+                        <div className="text-[11px] text-sky-800 dark:text-sky-300/80">
                           {response.importStats.linkerStats.usawAliasesLinked} IWF ↔ USAW • {response.importStats.linkerStats.owlcmsAliasesLinked} IWF ↔ OWLCMS
                           {newlyStaged > 0
                             ? ` • ${newlyStaged} ambiguous athlete pair${newlyStaged === 1 ? '' : 's'} newly staged for review`
@@ -1521,23 +1525,23 @@ export function IwfUploader() {
           })()}
 
           {/* Collapsible Scraper Execution Log Block */}
-          <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2">
-            <div className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-slate-300">
+          <div className="p-4 rounded-xl bg-app-primary dark:bg-slate-950/60 border border-app-primary dark:border-slate-800/80 space-y-2">
+            <div className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-app-secondary dark:text-slate-300">
               <button
                 type="button"
                 onClick={() => setShowScraperLogs((prev) => !prev)}
-                className="flex items-center gap-2 hover:text-white transition flex-1 text-left min-w-0"
+                className="flex items-center gap-2 hover:text-app-primary dark:hover:text-white transition flex-1 text-left min-w-0"
               >
-                <Terminal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <Terminal className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400 shrink-0" />
                 <span>Puppeteer Scraper Output Log</span>
                 {isRunning && (
-                  <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800 animate-pulse">
+                  <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 animate-pulse">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                     <span>Live Output Streaming</span>
                   </span>
                 )}
                 {(liveLogs || response?.logs) && !isRunning && (
-                  <span className="text-[10px] text-slate-500 font-normal">
+                  <span className="text-[10px] text-app-tertiary dark:text-slate-500 font-normal">
                     ({(liveLogs || response?.logs || '').length.toLocaleString()} characters)
                   </span>
                 )}
@@ -1548,7 +1552,7 @@ export function IwfUploader() {
                   <button
                     type="button"
                     onClick={jumpScraperLogsToBottom}
-                    className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-950/80 hover:bg-emerald-900/80 text-emerald-300 border border-emerald-700/70 transition shadow-sm cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-50 dark:bg-emerald-950/80 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/70 transition shadow-sm cursor-pointer"
                     title="Scroll to latest output and resume auto-scroll"
                   >
                     Jump to bottom
@@ -1558,17 +1562,17 @@ export function IwfUploader() {
                   <button
                     type="button"
                     onClick={handleCopyScraperLogs}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition shadow-sm"
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-app-tertiary dark:bg-slate-800 hover:bg-app-surface dark:hover:bg-slate-700 text-app-secondary dark:text-slate-300 hover:text-app-primary dark:hover:text-white border border-app-primary dark:border-slate-700/80 transition shadow-sm"
                     title="Copy full log to clipboard"
                   >
                     {copiedScraperLogs ? (
                       <>
-                        <Check className="w-3 h-3 text-emerald-400" />
-                        <span className="text-emerald-300 font-semibold">Copied!</span>
+                        <Check className="w-3 h-3 text-emerald-800 dark:text-emerald-400" />
+                        <span className="text-emerald-800 dark:text-emerald-300 font-semibold">Copied!</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3 h-3 text-slate-400" />
+                        <Copy className="w-3 h-3 text-app-secondary dark:text-slate-400" />
                         <span>Copy Log</span>
                       </>
                     )}
@@ -1577,7 +1581,7 @@ export function IwfUploader() {
                 <button
                   type="button"
                   onClick={() => setShowScraperLogs((prev) => !prev)}
-                  className="p-1 text-slate-400 hover:text-white transition"
+                  className="p-1 text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white transition"
                   aria-label="Toggle scraper logs"
                 >
                   {showScraperLogs ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
@@ -1588,7 +1592,7 @@ export function IwfUploader() {
             {showScraperLogs && (
               <div className="space-y-1.5">
                 {streamStatus && isRunning && (
-                  <div className="text-[11px] text-emerald-400/90 font-mono flex items-center gap-2 px-1">
+                  <div className="text-[11px] text-emerald-800 dark:text-emerald-400/90 font-mono flex items-center gap-2 px-1">
                     <Loader2 className="w-3 h-3 animate-spin" />
                     <span>{streamStatus}</span>
                   </div>
@@ -1596,9 +1600,9 @@ export function IwfUploader() {
                 <pre
                   ref={logContainerRef}
                   onScroll={handleScraperLogScroll}
-                  className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 text-[11px] font-mono text-slate-300 max-h-72 overflow-y-auto whitespace-pre-wrap break-all leading-relaxed select-text cursor-text"
+                  className="bg-app-primary text-app-primary border-app-primary dark:bg-slate-950 dark:text-slate-300 dark:border-slate-800/80 p-3 rounded-xl border text-[11px] font-mono max-h-72 overflow-y-auto whitespace-pre-wrap break-all leading-relaxed select-text cursor-text"
                 >
-                  {liveLogs || response?.logs || (isRunning ? 'Initializing scraper process...' : 'Waiting for pipeline execution...')}
+                  {liveLogs || response?.logs || <span className="text-app-tertiary dark:text-slate-400">{isRunning ? 'Initializing scraper process...' : 'Waiting for pipeline execution...'}</span>}
                 </pre>
               </div>
             )}
@@ -1606,32 +1610,32 @@ export function IwfUploader() {
 
           {/* Collapsible Cross-Federation Athlete Linker Log Block */}
           {response?.linkerLogs && (
-            <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
-              <div className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-slate-300">
+            <div className="p-4 rounded-2xl bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-800 space-y-2">
+              <div className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-app-secondary dark:text-slate-300">
                 <button
                   type="button"
                   onClick={() => setShowLinkerLogs((prev) => !prev)}
-                  className="flex items-center gap-2 hover:text-white transition flex-1 text-left min-w-0"
+                  className="flex items-center gap-2 hover:text-app-primary dark:hover:text-white transition flex-1 text-left min-w-0"
                 >
-                  <Terminal className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                  <span>Cross-Federation Alias Linker Output (<code className="text-slate-400">link-new-iwf-athletes.js</code>)</span>
+                  <Terminal className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 shrink-0" />
+                  <span>Cross-Federation Alias Linker Output (<code className="text-app-secondary dark:text-slate-400">link-new-iwf-athletes.js</code>)</span>
                 </button>
 
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={handleCopyLinkerLogs}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition shadow-sm"
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-app-tertiary dark:bg-slate-800 hover:bg-app-surface dark:hover:bg-slate-700 text-app-secondary dark:text-slate-300 hover:text-app-primary dark:hover:text-white border border-app-primary dark:border-slate-700/80 transition shadow-sm"
                     title="Copy linker log to clipboard"
                   >
                     {copiedLinkerLogs ? (
                       <>
-                        <Check className="w-3 h-3 text-emerald-400" />
-                        <span className="text-emerald-300 font-semibold">Copied!</span>
+                        <Check className="w-3 h-3 text-emerald-800 dark:text-emerald-400" />
+                        <span className="text-emerald-800 dark:text-emerald-300 font-semibold">Copied!</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3 h-3 text-slate-400" />
+                        <Copy className="w-3 h-3 text-app-secondary dark:text-slate-400" />
                         <span>Copy Log</span>
                       </>
                     )}
@@ -1639,7 +1643,7 @@ export function IwfUploader() {
                   <button
                     type="button"
                     onClick={() => setShowLinkerLogs((prev) => !prev)}
-                    className="p-1 text-slate-400 hover:text-white transition"
+                    className="p-1 text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white transition"
                     aria-label="Toggle linker logs"
                   >
                     {showLinkerLogs ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
@@ -1648,7 +1652,7 @@ export function IwfUploader() {
               </div>
 
               {showLinkerLogs && (
-                <pre className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 text-[11px] font-mono text-slate-300 max-h-56 overflow-y-auto whitespace-pre-wrap break-all leading-relaxed select-text cursor-text">
+                <pre className="bg-app-primary text-app-primary border-app-primary dark:bg-slate-950 dark:text-slate-300 dark:border-slate-800/80 p-3 rounded-xl border text-[11px] font-mono max-h-56 overflow-y-auto whitespace-pre-wrap break-all leading-relaxed select-text cursor-text">
                   {response.linkerLogs}
                 </pre>
               )}
@@ -1665,20 +1669,20 @@ export function IwfUploader() {
       <IwfVerbatimRefreshPanel onRunComplete={fetchRunsHistory} />
 
       {/* Execution History Section */}
-      <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4 shadow-xl">
+      <div className="p-5 rounded-2xl bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-800 space-y-4 shadow-sm dark:shadow-xl">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-sky-950/60 border border-sky-800/60 text-sky-400">
+            <div className="p-2 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-300 dark:border-sky-800/60 text-sky-800 dark:text-sky-400">
               <History className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <h3 className="text-sm font-bold text-app-primary dark:text-white flex items-center gap-2">
                 <span>Recent Pipeline Runs &amp; Historical Log Archive</span>
-                <span className="text-xs font-normal text-slate-400">
+                <span className="text-xs font-normal text-app-secondary dark:text-slate-400">
                   ({runsHistory.length} recorded)
                 </span>
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-app-secondary dark:text-slate-400">
                 Review past executions, verify pass/fail outcomes, inspect historical console logs, and jump directly to imported meets.
               </p>
             </div>
@@ -1689,15 +1693,15 @@ export function IwfUploader() {
               type="button"
               onClick={fetchRunsHistory}
               disabled={loadingHistory}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 transition disabled:opacity-50"
+              className="p-1.5 rounded-lg text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white bg-app-tertiary dark:bg-slate-800/80 hover:bg-app-surface dark:hover:bg-slate-700/80 border border-app-primary dark:border-slate-700/60 transition disabled:opacity-50"
               title="Refresh runs history"
             >
-              <RotateCw className={`w-3.5 h-3.5 ${loadingHistory ? 'animate-spin text-sky-400' : ''}`} />
+              <RotateCw className={`w-3.5 h-3.5 ${loadingHistory ? 'animate-spin text-sky-800 dark:text-sky-400' : ''}`} />
             </button>
             <button
               type="button"
               onClick={() => setShowHistorySection((prev) => !prev)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 transition"
+              className="p-1.5 rounded-lg text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white bg-app-tertiary dark:bg-slate-800/80 hover:bg-app-surface dark:hover:bg-slate-700/80 border border-app-primary dark:border-slate-700/60 transition"
               title={showHistorySection ? 'Collapse history' : 'Expand history'}
             >
               {showHistorySection ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
@@ -1708,15 +1712,15 @@ export function IwfUploader() {
         {showHistorySection && (
           <div className="space-y-3">
             {selectedRunIds.size > 0 && (
-              <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700/80 text-xs text-slate-300 animate-in fade-in duration-150">
+              <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-app-primary dark:bg-slate-950/90 border border-app-primary dark:border-slate-700/80 text-xs text-app-secondary dark:text-slate-300 animate-in fade-in duration-150">
                 <div className="flex items-center gap-3">
-                  <span className="font-semibold text-white">
+                  <span className="font-semibold text-app-primary dark:text-white">
                     {selectedRunIds.size} run{selectedRunIds.size === 1 ? '' : 's'} selected
                   </span>
                   <button
                     type="button"
                     onClick={() => { setSelectedRunIds(new Set()); setShowDeleteConfirm(false); }}
-                    className="text-sky-400 hover:text-sky-300 underline text-[11px]"
+                    className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 underline text-[11px]"
                   >
                     Deselect All
                   </button>
@@ -1724,15 +1728,15 @@ export function IwfUploader() {
 
                 <div className="flex items-center gap-2">
                   {showDeleteConfirm ? (
-                    <div className="flex items-center gap-2 bg-rose-950/90 border border-rose-800 px-3 py-1.5 rounded-lg animate-in fade-in duration-150">
-                      <span className="text-rose-200 text-[11px] font-medium">
+                    <div className="flex items-center gap-2 bg-rose-50 dark:bg-rose-950/90 border border-rose-300 dark:border-rose-800 px-3 py-1.5 rounded-lg animate-in fade-in duration-150">
+                      <span className="text-rose-900 dark:text-rose-200 text-[11px] font-medium">
                         Permanently delete {selectedRunIds.size} log{selectedRunIds.size === 1 ? '' : 's'}?
                       </span>
                       <button
                         type="button"
                         onClick={handleDeleteSelectedRuns}
                         disabled={isDeletingRuns}
-                        className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1 disabled:opacity-50"
+                        className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-700 dark:bg-rose-600 hover:bg-rose-800 dark:hover:bg-rose-500 text-white transition flex items-center gap-1 disabled:opacity-50"
                       >
                         {isDeletingRuns ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
                         <span>Confirm Delete</span>
@@ -1741,7 +1745,7 @@ export function IwfUploader() {
                         type="button"
                         onClick={() => setShowDeleteConfirm(false)}
                         disabled={isDeletingRuns}
-                        className="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+                        className="px-2 py-1 rounded-md text-[11px] font-medium bg-app-tertiary dark:bg-slate-800 hover:bg-app-surface dark:hover:bg-slate-700 text-app-secondary dark:text-slate-300 transition"
                       >
                         Cancel
                       </button>
@@ -1750,9 +1754,9 @@ export function IwfUploader() {
                     <button
                       type="button"
                       onClick={() => setShowDeleteConfirm(true)}
-                      className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 hover:text-rose-100 border border-rose-800/60 transition flex items-center gap-1.5 shadow-sm"
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/80 text-rose-800 dark:text-rose-300 hover:text-rose-900 dark:hover:text-rose-100 border border-rose-300 dark:border-rose-800/60 transition flex items-center gap-1.5 shadow-sm"
                     >
-                      <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                      <Trash2 className="w-3.5 h-3.5 text-rose-800 dark:text-rose-400" />
                       <span>Delete Selected ({selectedRunIds.size})</span>
                     </button>
                   )}
@@ -1761,25 +1765,25 @@ export function IwfUploader() {
             )}
 
             {loadingHistory && runsHistory.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+              <div className="p-8 text-center text-xs text-app-secondary dark:text-slate-400 flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-sky-800 dark:text-sky-400" />
                 <span>Loading pipeline run history...</span>
               </div>
             ) : runsHistory.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400 bg-slate-950/60 rounded-xl border border-slate-800/60">
+              <div className="p-8 text-center text-xs text-app-secondary dark:text-slate-400 bg-app-primary dark:bg-slate-950/60 rounded-xl border border-app-primary dark:border-slate-800/60">
                 No pipeline runs recorded in database yet. Executed scrapes and dry-runs will appear here automatically.
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/70">
+              <div className="overflow-x-auto rounded-xl border border-app-primary dark:border-slate-800 bg-app-primary dark:bg-slate-950/70">
                 <table className="w-full text-xs text-left">
                   <thead>
-                    <tr className="border-b border-slate-800 text-[10px] uppercase font-semibold text-slate-400 bg-slate-900/60">
+                    <tr className="border-b border-app-primary dark:border-slate-800 text-[10px] uppercase font-semibold text-app-secondary dark:text-slate-400 bg-app-secondary dark:bg-slate-900/60">
                       <th className="px-2 py-2.5 w-8 text-center">
                         <input
                           type="checkbox"
                           checked={runsHistory.length > 0 && selectedRunIds.size === runsHistory.length}
                           onChange={toggleSelectAllRuns}
-                          className="rounded border-slate-700 bg-slate-900 text-sky-500 focus:ring-sky-500 cursor-pointer"
+                          className="rounded border-app-primary dark:border-slate-700 bg-app-secondary dark:bg-slate-900 text-sky-800 dark:text-sky-500 focus:ring-sky-500 cursor-pointer"
                           title="Select / deselect all runs"
                         />
                       </th>
@@ -1792,7 +1796,7 @@ export function IwfUploader() {
                       <th className="px-2.5 py-2.5 text-right">Logs</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60">
+                  <tbody className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800/60">
                     {runsHistory.map((run) => {
                       const isSelected = selectedRunIds.has(run.id);
                       const isSuccess = run.status === 'SUCCESS';
@@ -1808,37 +1812,37 @@ export function IwfUploader() {
                       const parsedCount = run.import_stats?.totalAthletesParsed ?? run.import_stats?.totalAthletes ?? run.import_stats?.simulatedScorecards;
 
                       return (
-                        <tr key={run.id} className={`hover:bg-slate-900/40 transition ${isSelected ? 'bg-sky-950/20' : ''}`}>
+                        <tr key={run.id} className={`hover:bg-app-surface dark:hover:bg-slate-900/40 transition ${isSelected ? 'bg-sky-50 dark:bg-sky-950/20' : ''}`}>
                           <td className="px-2 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
                             <input
                               type="checkbox"
                               checked={isSelected}
                               onChange={() => toggleSelectRun(run.id)}
-                              className="rounded border-slate-700 bg-slate-900 text-sky-500 focus:ring-sky-500 cursor-pointer"
+                              className="rounded border-app-primary dark:border-slate-700 bg-app-secondary dark:bg-slate-900 text-sky-800 dark:text-sky-500 focus:ring-sky-500 cursor-pointer"
                             />
                           </td>
                           <td className="px-2.5 py-2.5">
                             {isSuccess && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800/80 flex items-center gap-1 w-fit">
-                                <CheckCircle className="w-3 h-3 text-emerald-400" />
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/80 flex items-center gap-1 w-fit">
+                                <CheckCircle className="w-3 h-3 text-emerald-800 dark:text-emerald-400" />
                                 <span>Passed</span>
                               </span>
                             )}
                             {isFailed && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-950/80 text-rose-300 border border-rose-800/80 flex items-center gap-1 w-fit">
-                                <AlertTriangle className="w-3 h-3 text-rose-400" />
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800/80 flex items-center gap-1 w-fit">
+                                <AlertTriangle className="w-3 h-3 text-rose-800 dark:text-rose-400" />
                                 <span>Failed</span>
                               </span>
                             )}
                             {isRunningRun && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-950/80 text-amber-300 border border-amber-800/80 flex items-center gap-1 w-fit animate-pulse">
-                                <Loader2 className="w-3 h-3 text-amber-400 animate-spin" />
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/80 flex items-center gap-1 w-fit animate-pulse">
+                                <Loader2 className="w-3 h-3 text-amber-800 dark:text-amber-400 animate-spin" />
                                 <span>Running</span>
                               </span>
                             )}
                             {isCancelled && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1 w-fit">
-                                <XCircle className="w-3 h-3 text-slate-400" />
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-app-tertiary dark:bg-slate-800 text-app-secondary dark:text-slate-300 border border-app-primary dark:border-slate-700 flex items-center gap-1 w-fit">
+                                <XCircle className="w-3 h-3 text-app-secondary dark:text-slate-400" />
                                 <span>Cancelled</span>
                               </span>
                             )}
@@ -1846,7 +1850,7 @@ export function IwfUploader() {
 
                           <td className="px-2.5 py-2.5 max-w-[200px]">
                             <div className="space-y-0.5 break-words">
-                              <div className="font-semibold text-white flex items-center gap-1.5 flex-wrap">
+                              <div className="font-semibold text-app-primary dark:text-white flex items-center gap-1.5 flex-wrap">
                                 {run.import_stats?.verbatimNameRefresh ? (
                                   <span>
                                     Verbatim Name Refresh ({run.import_stats.scopeLabel || (run.event_id ? `Event #${run.event_id}` : run.year ? `Year ${run.year}` : 'All Events')})
@@ -1877,7 +1881,7 @@ export function IwfUploader() {
                                   <Link
                                     href={`/meet/iwf/${run.db_meet_id}`}
                                     target="_blank"
-                                    className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-950/80 text-emerald-400 hover:text-emerald-300 border border-emerald-800/80 inline-flex items-center gap-1 transition"
+                                    className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-300 border border-emerald-300 dark:border-emerald-800/80 inline-flex items-center gap-1 transition"
                                   >
                                     <span>Meet #{run.db_meet_id}</span>
                                     <ExternalLink className="w-2.5 h-2.5" />
@@ -1885,8 +1889,8 @@ export function IwfUploader() {
                                 )}
                               </div>
                               {run.athlete_name && (
-                                <div className="text-[11px] text-slate-400">
-                                  Lifter: <span className="text-amber-300 font-mono font-medium">{run.athlete_name}</span>
+                                <div className="text-[11px] text-app-secondary dark:text-slate-400">
+                                  Lifter: <span className="text-amber-800 dark:text-amber-300 font-mono font-medium">{run.athlete_name}</span>
                                 </div>
                               )}
                               {run.url && (
@@ -1894,7 +1898,7 @@ export function IwfUploader() {
                                   href={run.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-[10px] text-slate-500 hover:text-sky-400 inline-flex items-center gap-1 truncate max-w-full"
+                                  className="text-[10px] text-app-tertiary dark:text-slate-500 hover:text-sky-900 dark:hover:text-sky-400 inline-flex items-center gap-1 truncate max-w-full"
                                   title={run.url}
                                 >
                                   <span>iwf.sport</span>
@@ -1907,42 +1911,42 @@ export function IwfUploader() {
                           <td className="px-2.5 py-2.5">
                             <div className="flex items-center gap-1 flex-wrap">
                               {run.import_stats?.verbatimNameRefresh && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-teal-950/60 text-teal-300 border border-teal-800/60">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-300 dark:border-teal-800/60">
                                   Verbatim Names
                                 </span>
                               )}
                               {run.import_stats?.standaloneLinker && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-sky-950/60 text-sky-300 border border-sky-800/60">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-800/60">
                                   Linker
                                 </span>
                               )}
                               {run.import_stats?.syncNames && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-sky-950/60 text-sky-300 border border-sky-800/60">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-800/60">
                                   Sync Names
                                 </span>
                               )}
                               {run.dry_run ? (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-950/60 text-amber-300 border border-amber-800/60">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60">
                                   Dry Run
                                 </span>
                               ) : (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-emerald-950/60 text-emerald-300 border border-emerald-800/60">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/60">
                                   Live
                                 </span>
                               )}
                               {run.force && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-rose-950/60 text-rose-300 border border-rose-800/60">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800/60">
                                   Force
                                 </span>
                               )}
                             </div>
                           </td>
 
-                          <td className="px-2.5 py-2.5 text-slate-300 font-mono text-[11px] max-w-[130px]">
+                          <td className="px-2.5 py-2.5 text-app-secondary dark:text-slate-300 font-mono text-[11px] max-w-[130px]">
                             {formatEasternTime(run.created_at)}
                           </td>
 
-                          <td className="px-2.5 py-2.5 whitespace-nowrap text-slate-300 font-mono text-[11px]">
+                          <td className="px-2.5 py-2.5 whitespace-nowrap text-app-secondary dark:text-slate-300 font-mono text-[11px]">
                             {run.duration_seconds !== undefined && run.duration_seconds !== null
                               ? `${run.duration_seconds}s`
                               : run.status === 'RUNNING'
@@ -1952,23 +1956,23 @@ export function IwfUploader() {
 
                           <td className="px-2.5 py-2.5 max-w-[260px] break-words">
                             {run.error_message ? (
-                              <div className="text-[11px] text-rose-300 font-medium truncate max-w-xs" title={run.error_message}>
+                              <div className="text-[11px] text-rose-800 dark:text-rose-300 font-medium truncate max-w-xs" title={run.error_message}>
                                 {run.error_message}
                               </div>
                             ) : run.import_stats?.verbatimNameRefresh ? (
-                              <div className="text-[11px] text-slate-300 space-y-0.5">
-                                <div className="text-teal-300 font-medium">
+                              <div className="text-[11px] text-app-secondary dark:text-slate-300 space-y-0.5">
+                                <div className="text-teal-800 dark:text-teal-300 font-medium">
                                   {run.import_stats.eventsProcessed !== undefined
                                     ? `${run.import_stats.eventsProcessed} event(s)`
                                     : (run.import_stats.scopeLabel || 'Historical refresh')}
                                   {run.import_stats.resultsUpdated !== undefined && (
-                                    <> • <span className="text-white">{run.import_stats.resultsUpdated}</span> result(s)</>
+                                    <> • <span className="text-app-primary dark:text-white">{run.import_stats.resultsUpdated}</span> result(s)</>
                                   )}
                                   {run.import_stats.liftersSynced !== undefined && (
-                                    <> • <span className="text-white">{run.import_stats.liftersSynced}</span> lifter(s)</>
+                                    <> • <span className="text-app-primary dark:text-white">{run.import_stats.liftersSynced}</span> lifter(s)</>
                                   )}
                                 </div>
-                                <div className="text-[10px] text-slate-400">
+                                <div className="text-[10px] text-app-secondary dark:text-slate-400">
                                   {[
                                     run.import_stats.offset !== null && run.import_stats.offset !== undefined
                                       ? `offset ${run.import_stats.offset}`
@@ -1986,51 +1990,51 @@ export function IwfUploader() {
                                 </div>
                               </div>
                             ) : run.import_stats?.standaloneLinker ? (
-                              <div className="text-[11px] text-slate-300 space-y-0.5">
+                              <div className="text-[11px] text-app-secondary dark:text-slate-300 space-y-0.5">
                                 <div>
-                                  <span className="text-white font-medium">{run.import_stats.meetsEvaluated ?? 0}</span> meet(s) •{' '}
-                                  <span className="text-white font-medium">{run.import_stats.athletesEvaluated ?? 0}</span> athlete(s)
+                                  <span className="text-app-primary dark:text-white font-medium">{run.import_stats.meetsEvaluated ?? 0}</span> meet(s) •{' '}
+                                  <span className="text-app-primary dark:text-white font-medium">{run.import_stats.athletesEvaluated ?? 0}</span> athlete(s)
                                 </div>
-                                <div className="text-[10px] text-sky-300 font-medium">
+                                <div className="text-[10px] text-sky-800 dark:text-sky-300 font-medium">
                                   +{run.import_stats.linkerStats?.usawAliasesLinked ?? 0} IWF ↔ USAW •{' '}
                                   +{run.import_stats.linkerStats?.owlcmsAliasesLinked ?? 0} IWF ↔ OWLCMS •{' '}
-                                  <span className="text-amber-300">
+                                  <span className="text-amber-800 dark:text-amber-300">
                                     {runStaged} ambiguous athlete pair{runStaged === 1 ? '' : 's'} newly staged
                                   </span>
                                 </div>
                               </div>
                             ) : run.import_stats?.syncNames ? (
-                              <div className="text-[11px] text-sky-300 space-y-1">
+                              <div className="text-[11px] text-sky-800 dark:text-sky-300 space-y-1">
                                 {((run.import_stats.syncFailedCount ?? 0) > 0 ||
                                   (run.import_stats.syncUnmatchedCount ?? 0) > 0 ||
                                   (run.import_stats.syncConflictsStagedCount ?? 0) > 0) && (
-                                  <div className="space-y-0.5 pb-1 border-b border-slate-800/80">
+                                  <div className="space-y-0.5 pb-1 border-b border-app-primary dark:border-slate-800/80">
                                     {(run.import_stats.syncFailedCount ?? 0) > 0 && (
-                                      <div className="text-[10px] text-rose-300 font-semibold">
+                                      <div className="text-[10px] text-rose-800 dark:text-rose-300 font-semibold">
                                         {run.import_stats.syncFailedCount} failed update(s)
                                       </div>
                                     )}
                                     {(run.import_stats.syncConflictsStagedCount ?? 0) > 0 && (
-                                      <div className="text-[10px] text-amber-200 space-y-0.5">
+                                      <div className="text-[10px] text-amber-900 dark:text-amber-200 space-y-0.5">
                                         <div className="font-semibold">
                                           {run.import_stats.syncConflictsStagedCount} conflict(s) newly staged:
                                         </div>
                                         {Array.isArray(run.import_stats.syncFlaggedConflicts) &&
                                           run.import_stats.syncFlaggedConflicts.map((entry: any, idx: number) => (
-                                            <div key={idx} className="text-[10px] text-amber-100/90 pl-1.5 break-words">
+                                            <div key={idx} className="text-[10px] text-amber-900 dark:text-amber-100/90 pl-1.5 break-words">
                                               • {formatSyncEntry(entry)}
                                             </div>
                                           ))}
                                       </div>
                                     )}
                                     {(run.import_stats.syncUnmatchedCount ?? 0) > 0 && (
-                                      <div className="text-[10px] text-amber-300 space-y-0.5">
+                                      <div className="text-[10px] text-amber-800 dark:text-amber-300 space-y-0.5">
                                         <div className="font-semibold">
                                           {run.import_stats.syncUnmatchedCount} unmatched in DB:
                                         </div>
                                         {Array.isArray(run.import_stats.syncUnmatchedAthletes) &&
                                           run.import_stats.syncUnmatchedAthletes.map((entry: any, idx: number) => (
-                                            <div key={idx} className="text-[10px] text-amber-200/90 pl-1.5 break-words">
+                                            <div key={idx} className="text-[10px] text-amber-900 dark:text-amber-200/90 pl-1.5 break-words">
                                               • {formatSyncEntry(entry)}
                                             </div>
                                           ))}
@@ -2039,7 +2043,7 @@ export function IwfUploader() {
                                   </div>
                                 )}
                                 <div>
-                                  <strong className="text-white">{run.import_stats.nameUpdatesCount ?? 0}</strong>{' '}
+                                  <strong className="text-app-primary dark:text-white">{run.import_stats.nameUpdatesCount ?? 0}</strong>{' '}
                                   {run.dry_run ? 'simulated name update(s)' : 'name update(s)'}
                                   {(run.import_stats.lockedSkipped ?? 0) > 0
                                     ? ` • ${run.import_stats.lockedSkipped} locked skipped`
@@ -2047,7 +2051,7 @@ export function IwfUploader() {
                                 </div>
                               </div>
                             ) : run.dry_run ? (
-                              <div className="text-[11px] text-amber-300/90 font-medium space-y-0.5">
+                              <div className="text-[11px] text-amber-800 dark:text-amber-300/90 font-medium space-y-0.5">
                                 <div>
                                   {run.import_stats?.wouldSkip
                                     ? 'Would Skip (0 writes)'
@@ -2056,13 +2060,13 @@ export function IwfUploader() {
                                 {!run.import_stats?.wouldSkip &&
                                   (run.import_stats?.simulatedUpdates !== undefined ||
                                     run.import_stats?.simulatedInserts !== undefined) && (
-                                    <div className="text-[10px] text-slate-300 font-normal">
+                                    <div className="text-[10px] text-app-secondary dark:text-slate-300 font-normal">
                                       {run.import_stats?.simulatedUpdates ?? 0} update(s) •{' '}
                                       <span
                                         className={
                                           (run.import_stats?.simulatedInserts ?? 0) > 0
-                                            ? 'text-emerald-300 font-semibold'
-                                            : 'text-slate-400'
+                                            ? 'text-emerald-800 dark:text-emerald-300 font-semibold'
+                                            : 'text-app-secondary dark:text-slate-400'
                                         }
                                       >
                                         +{run.import_stats?.simulatedInserts ?? 0} new insert(s)
@@ -2075,7 +2079,7 @@ export function IwfUploader() {
                                 {!run.import_stats?.wouldSkip &&
                                   Array.isArray(run.import_stats?.simulatedInsertAthletes) &&
                                   run.import_stats.simulatedInsertAthletes.length > 0 && (
-                                    <div className="text-[10px] text-emerald-300/90 font-normal space-y-0.5 pt-0.5">
+                                    <div className="text-[10px] text-emerald-800 dark:text-emerald-300/90 font-normal space-y-0.5 pt-0.5">
                                       {run.import_stats.simulatedInsertAthletes.map((ath: any, idx: number) => (
                                         <div key={`${ath.name}-${idx}`} className="truncate max-w-xs" title={`${ath.name}${ath.nation ? ` (${ath.nation})` : ''}${ath.category ? ` · ${ath.category}` : ''}`}>
                                           + {ath.name}
@@ -2088,20 +2092,20 @@ export function IwfUploader() {
                                 {run.import_stats?.linkerStats &&
                                   (run.import_stats.linkerStats.totalAliasesLinked > 0 ||
                                     runStaged > 0) && (
-                                  <div className="text-[10px] text-sky-300 font-medium pt-0.5 space-y-0.5">
+                                  <div className="text-[10px] text-sky-800 dark:text-sky-300 font-medium pt-0.5 space-y-0.5">
                                     {run.import_stats.linkerStats.totalAliasesLinked > 0 && (
                                       <div className="flex items-center gap-1.5 flex-wrap">
                                         <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
                                         <span>
                                           +{run.import_stats.linkerStats.totalAliasesLinked} simulated athlete pair{run.import_stats.linkerStats.totalAliasesLinked === 1 ? '' : 's'}
                                         </span>
-                                        <span className="text-slate-400 font-normal">
+                                        <span className="text-app-secondary dark:text-slate-400 font-normal">
                                           (+{run.import_stats.linkerStats.usawAliasesLinked} IWF ↔ USAW, +{run.import_stats.linkerStats.owlcmsAliasesLinked} IWF ↔ OWLCMS)
                                         </span>
                                       </div>
                                     )}
                                     {runStaged > 0 && (
-                                      <div className="text-[10px] text-amber-300/90 pl-3">
+                                      <div className="text-[10px] text-amber-800 dark:text-amber-300/90 pl-3">
                                         {runStaged} ambiguous athlete pair{runStaged === 1 ? '' : 's'} newly staged for review
                                       </div>
                                     )}
@@ -2109,20 +2113,20 @@ export function IwfUploader() {
                                 )}
                               </div>
                             ) : (
-                              <div className="text-[11px] text-slate-300 space-y-0.5">
+                              <div className="text-[11px] text-app-secondary dark:text-slate-300 space-y-0.5">
                                 <div>
                                   {importedCount > 0 ? (
                                     <>
-                                      <strong className="text-emerald-400">{importedCount}</strong> result(s) imported
+                                      <strong className="text-emerald-800 dark:text-emerald-400">{importedCount}</strong> result(s) imported
                                     </>
                                   ) : run.import_stats?.linkerStats && run.import_stats.linkerStats.totalAliasesLinked === 0 ? (
-                                    <span className="text-slate-400">Results &amp; aliases up to date</span>
+                                    <span className="text-app-secondary dark:text-slate-400">Results &amp; aliases up to date</span>
                                   ) : (
-                                    <span className="text-slate-400">Results up to date</span>
+                                    <span className="text-app-secondary dark:text-slate-400">Results up to date</span>
                                   )}
                                 </div>
                                 {parsedCount !== undefined && parsedCount > 0 && (
-                                  <div className="text-[10px] text-slate-500">
+                                  <div className="text-[10px] text-app-tertiary dark:text-slate-500">
                                     {parsedCount} athletes parsed
                                   </div>
                                 )}
@@ -2130,23 +2134,23 @@ export function IwfUploader() {
                                   (run.import_stats.linkerStats.totalAliasesLinked > 0 ||
                                     run.import_stats.linkerStats.shardsRefreshed > 0 ||
                                     runStaged > 0) && (
-                                  <div className="text-[10px] text-sky-300 font-medium pt-0.5 space-y-0.5">
+                                  <div className="text-[10px] text-sky-800 dark:text-sky-300 font-medium pt-0.5 space-y-0.5">
                                     {run.import_stats.linkerStats.totalAliasesLinked > 0 && (
                                       <div className="flex items-center gap-1.5 flex-wrap">
                                         <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
                                         <span>+{run.import_stats.linkerStats.totalAliasesLinked} athlete pair{run.import_stats.linkerStats.totalAliasesLinked === 1 ? '' : 's'} linked</span>
-                                        <span className="text-slate-400 font-normal">
+                                        <span className="text-app-secondary dark:text-slate-400 font-normal">
                                           (+{run.import_stats.linkerStats.usawAliasesLinked} IWF ↔ USAW, +{run.import_stats.linkerStats.owlcmsAliasesLinked} IWF ↔ OWLCMS)
                                         </span>
                                       </div>
                                     )}
                                     {runStaged > 0 && (
-                                      <div className="text-[10px] text-amber-300/90 pl-3">
+                                      <div className="text-[10px] text-amber-800 dark:text-amber-300/90 pl-3">
                                         {runStaged} ambiguous athlete pair{runStaged === 1 ? '' : 's'} newly staged for review
                                       </div>
                                     )}
                                     {run.import_stats.linkerStats.shardsRefreshed > 0 && (
-                                      <div className="text-[10px] text-emerald-400/90 pl-3">
+                                      <div className="text-[10px] text-emerald-800 dark:text-emerald-400/90 pl-3">
                                         {run.import_stats.linkerStats.shardsRefreshed} shard{run.import_stats.linkerStats.shardsRefreshed === 1 ? '' : 's'} refreshed
                                       </div>
                                     )}
@@ -2160,9 +2164,9 @@ export function IwfUploader() {
                             <button
                               type="button"
                               onClick={() => handleOpenRunLogs(run.id)}
-                              className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 transition inline-flex items-center gap-1 shadow-sm"
+                              className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-app-tertiary dark:bg-slate-800 hover:bg-app-surface dark:hover:bg-slate-700 text-app-primary dark:text-slate-200 hover:text-app-primary dark:hover:text-white border border-app-primary dark:border-slate-700 transition inline-flex items-center gap-1 shadow-sm"
                             >
-                              <Terminal className="w-3 h-3 text-sky-400" />
+                              <Terminal className="w-3 h-3 text-sky-800 dark:text-sky-400" />
                               <span>Logs</span>
                             </button>
                           </td>
@@ -2180,31 +2184,31 @@ export function IwfUploader() {
       {/* Historical Console Log Modal / Inspector */}
       {(selectedRunDetail || loadingRunDetail) && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+          <div className="w-full max-w-4xl bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800 rounded-2xl shadow-md dark:shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
             {/* Modal Header */}
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-950/60">
+            <div className="p-4 border-b border-app-primary dark:border-slate-800 flex items-center justify-between gap-3 bg-app-primary dark:bg-slate-950/60">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-sky-400">
+                <div className="p-2 rounded-xl bg-app-tertiary dark:bg-slate-800 border border-app-primary dark:border-slate-700 text-sky-800 dark:text-sky-400">
                   <Terminal className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-white">
+                    <h3 className="text-sm font-bold text-app-primary dark:text-white">
                       Pipeline Run #{selectedRunDetail?.id || '...'} Console Logs
                     </h3>
                     {selectedRunDetail?.status && (
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                         selectedRunDetail.status === 'SUCCESS'
-                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                          ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
                           : selectedRunDetail.status === 'FAILED'
-                            ? 'bg-rose-950 text-rose-300 border border-rose-800'
-                            : 'bg-amber-950 text-amber-300 border border-amber-800'
+                            ? 'bg-rose-50 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
+                            : 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
                       }`}>
                         {selectedRunDetail.status}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-app-secondary dark:text-slate-400">
                     {formatEasternTime(selectedRunDetail?.created_at)}
                     {selectedRunDetail?.duration_seconds ? ` • Runtime: ${selectedRunDetail.duration_seconds}s` : ''}
                     {selectedRunDetail?.event_id ? ` • Event #${selectedRunDetail.event_id}` : ''}
@@ -2218,17 +2222,17 @@ export function IwfUploader() {
                   type="button"
                   onClick={handleCopyModalLogs}
                   disabled={loadingRunDetail || (!selectedRunDetail?.logs && !selectedRunDetail?.linker_logs)}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-app-tertiary dark:bg-slate-800 hover:bg-app-surface dark:hover:bg-slate-700 text-app-primary dark:text-slate-200 hover:text-app-primary dark:hover:text-white border border-app-primary dark:border-slate-700 transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
                   title="Copy log to clipboard"
                 >
                   {copiedModalLogs ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-emerald-300 font-bold">Copied!</span>
+                      <Check className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400" />
+                      <span className="text-emerald-800 dark:text-emerald-300 font-bold">Copied!</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3.5 h-3.5 text-slate-400" />
+                      <Copy className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400" />
                       <span>Copy Log</span>
                     </>
                   )}
@@ -2237,7 +2241,7 @@ export function IwfUploader() {
                 <button
                   type="button"
                   onClick={() => setSelectedRunDetail(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+                  className="p-1.5 rounded-lg text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white hover:bg-app-surface dark:hover:bg-slate-800 transition"
                   aria-label="Close log viewer"
                 >
                   <X className="w-4 h-4" />
@@ -2247,14 +2251,14 @@ export function IwfUploader() {
 
             {/* Modal Subheader / Tabs if Linker logs exist */}
             {selectedRunDetail?.linker_logs && (
-              <div className="px-4 py-2 bg-slate-950 border-b border-slate-800 flex items-center gap-2">
+              <div className="px-4 py-2 bg-app-primary dark:bg-slate-950 border-b border-app-primary dark:border-slate-800 flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setActiveModalTab('scraper')}
                   className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
                     activeModalTab === 'scraper'
-                      ? 'bg-emerald-600 text-white shadow'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-emerald-700 dark:bg-emerald-600 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white'
                   }`}
                 >
                   Puppeteer Scraper Output
@@ -2264,8 +2268,8 @@ export function IwfUploader() {
                   onClick={() => setActiveModalTab('linker')}
                   className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
                     activeModalTab === 'linker'
-                      ? 'bg-sky-600 text-white shadow'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-sky-700 dark:bg-sky-600 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white'
                   }`}
                 >
                   Cross-Federation Linker Output
@@ -2274,17 +2278,17 @@ export function IwfUploader() {
             )}
 
             {/* Modal Log Body */}
-            <div className="p-4 overflow-y-auto flex-1 bg-slate-950">
+            <div className="p-4 overflow-y-auto flex-1 bg-app-primary dark:bg-slate-950">
               {loadingRunDetail ? (
-                <div className="p-12 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                <div className="p-12 text-center text-xs text-app-secondary dark:text-slate-400 flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-sky-800 dark:text-sky-400" />
                   <span>Loading historical console logs...</span>
                 </div>
               ) : (
-                <pre className="text-[11px] font-mono text-slate-300 whitespace-pre-wrap break-all leading-relaxed select-text cursor-text">
+                <pre className="bg-app-primary text-app-primary dark:bg-slate-950 dark:text-slate-300 text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed select-text cursor-text">
                   {(activeModalTab === 'scraper'
-                    ? selectedRunDetail?.logs || selectedRunDetail?.error_message || 'No log output captured for this run.'
-                    : selectedRunDetail?.linker_logs || 'No cross-federation linker logs recorded for this run.')}
+                    ? selectedRunDetail?.logs || selectedRunDetail?.error_message || <span className="text-app-tertiary dark:text-slate-400">No log output captured for this run.</span>
+                    : selectedRunDetail?.linker_logs || <span className="text-app-tertiary dark:text-slate-400">No cross-federation linker logs recorded for this run.</span>)}
                 </pre>
               )}
             </div>
@@ -2297,20 +2301,20 @@ export function IwfUploader() {
 
 function renderAttemptPill(attempt?: string | number) {
   if (attempt === undefined || attempt === null || attempt === '' || attempt === '---' || attempt === '—') {
-    return <span className="text-slate-500">—</span>;
+    return <span className="text-app-tertiary dark:text-slate-500">—</span>;
   }
   const str = String(attempt).trim();
   const isMiss = str.startsWith('-') || str.toLowerCase().includes('x');
   const cleanVal = str.replace(/^-/, '').trim();
   if (isMiss) {
     return (
-      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-950/70 text-rose-300 line-through border border-rose-800/80">
+      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 line-through border border-rose-300 dark:border-rose-800/80">
         {cleanVal} kg
       </span>
     );
   }
   return (
-    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-950/70 text-emerald-300 border border-emerald-800/80">
+    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/80">
       {cleanVal} kg
     </span>
   );

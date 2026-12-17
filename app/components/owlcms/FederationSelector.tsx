@@ -280,11 +280,11 @@ export function FederationSelector({
   return (
     <div className="w-full relative" ref={dropdownRef}>
       {/* Label matching Submitter Name & Contact Email */}
-      <label className="text-[11px] font-medium text-slate-400 flex items-center justify-between mb-1">
+      <label className="text-[11px] font-medium text-app-secondary dark:text-slate-400 flex items-center justify-between mb-1">
         <span className="flex items-center gap-1">
-          Federation <span className="text-rose-400 font-bold">*</span>
+          Federation <span className="text-rose-800 dark:text-rose-400 font-bold">*</span>
         </span>
-        <span className="text-[10px] text-rose-400/80 font-medium">Required</span>
+        <span className="text-[10px] text-rose-800 dark:text-rose-400/80 font-medium">Required</span>
       </label>
 
       {/* Fillable Pill Selector matching Submitter Name & Contact Email inputs */}
@@ -293,51 +293,51 @@ export function FederationSelector({
         type="button"
         disabled={disabled}
         onClick={() => setIsOpen(!isOpen)}
-        className={`w-full px-3 py-2 text-xs rounded-xl bg-slate-900 border flex items-center justify-between transition cursor-pointer text-left ${
+        className={`w-full px-3 py-2 text-xs rounded-xl bg-app-secondary dark:bg-slate-900 border flex items-center justify-between transition cursor-pointer text-left ${
           hasError && !selectedFederation
             ? 'border-rose-500 ring-1 ring-rose-500/30'
             : isOpen
             ? 'border-sky-500 ring-1 ring-sky-500/30'
             : selectedFederation
-            ? 'border-slate-700 text-white'
-            : 'border-slate-700 text-slate-500'
+            ? 'border-app-primary dark:border-slate-700 text-app-primary dark:text-white'
+            : 'border-app-primary dark:border-slate-700 text-app-tertiary dark:text-slate-500'
         } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       >
         <div className="min-w-0 flex-1 truncate">
           {selectedFederation?.isUnknown ? (
-            <span className="text-slate-300 font-medium flex items-center gap-1.5">
-              <HelpCircle className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+            <span className="text-app-secondary dark:text-slate-300 font-medium flex items-center gap-1.5">
+              <HelpCircle className="w-3.5 h-3.5 text-app-secondary dark:text-slate-400 flex-shrink-0" />
               I don&apos;t know / Unaffiliated
             </span>
           ) : selectedFederation?.isNewUnconfirmed ? (
-            <span className="text-amber-300 font-semibold">
+            <span className="text-amber-800 dark:text-amber-300 font-semibold">
               {selectedFederation.canonical_name} (New from file)
             </span>
           ) : selectedFederation ? (
-            <span className="text-white font-medium">
+            <span className="text-app-primary dark:text-white font-medium">
               {formatDefinedFederation(selectedFederation.canonical_name, selectedFederation.matched_acronym || selectedFederation.short_code)}
             </span>
           ) : (
-            <span className="text-slate-500 italic">Select Federation...</span>
+            <span className="text-app-tertiary dark:text-slate-500 italic">Select Federation...</span>
           )}
         </div>
 
         {/* Suggested badge lives in the pill — not duplicated in the card below */}
         {selectedFederation?.isGuessed && (
-          <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-1 flex-shrink-0">
+          <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30 flex items-center gap-1 flex-shrink-0">
             <Sparkles className="w-2.5 h-2.5" />
             Suggested
           </span>
         )}
 
-        <div className="flex items-center gap-1.5 flex-shrink-0 text-slate-400 ml-2">
+        <div className="flex items-center gap-1.5 flex-shrink-0 text-app-secondary dark:text-slate-400 ml-2">
           {selectedFederation && !disabled && (
             <span
               onClick={(e) => {
                 e.stopPropagation();
                 onSelect(null);
               }}
-              className="p-0.5 rounded hover:bg-slate-800 text-slate-400 hover:text-rose-400 transition cursor-pointer"
+              className="p-0.5 rounded hover:bg-app-surface dark:hover:bg-slate-800 text-app-secondary dark:text-slate-400 hover:text-rose-900 dark:hover:text-rose-400 transition cursor-pointer"
               title="Clear selection"
             >
               <X className="w-3.5 h-3.5" />
@@ -349,15 +349,15 @@ export function FederationSelector({
 
       {/* Longitudinal / Historical Sanction Notice (Rule 10 Compliant) */}
       {selectedFederation?.matched_name_type === 'historical' && (selectedFederation.matched_name || selectedFederation.matched_acronym) && (
-        <div className="text-[11px] text-amber-300/90 pt-1 select-text">
-          Historical Sanction: <span className="text-white font-medium">{selectedFederation.matched_name || selectedFederation.canonical_name}</span>
+        <div className="text-[11px] text-amber-800 dark:text-amber-300/90 pt-1 select-text">
+          Historical Sanction: <span className="text-app-primary dark:text-white font-medium">{selectedFederation.matched_name || selectedFederation.canonical_name}</span>
           {selectedFederation.matched_acronym ? ` (${selectedFederation.matched_acronym})` : ''}
         </div>
       )}
 
       {/* Subtitle notes */}
       {selectedFederation?.isNewUnconfirmed && (
-        <div className="text-[11px] text-amber-400/90 pt-1 select-text">
+        <div className="text-[11px] text-amber-800 dark:text-amber-400/90 pt-1 select-text">
           Note: Will be included in the Federation Registry once confirmed upon import.
         </div>
       )}
@@ -369,22 +369,22 @@ export function FederationSelector({
       {effectiveSuggestion ? (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="mt-1.5 rounded-lg bg-sky-950/40 border border-sky-500/30 text-[11px] select-text cursor-text"
+          className="mt-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-500/30 text-[11px] select-text cursor-text"
         >
           <div className="flex items-center gap-1.5 px-2.5 h-[30px]">
-            <Sparkles className="w-3 h-3 text-sky-400 flex-shrink-0" />
+            <Sparkles className="w-3 h-3 text-sky-800 dark:text-sky-400 flex-shrink-0" />
             <p
-              className="flex-1 min-w-0 truncate text-slate-300 leading-[16px]"
+              className="flex-1 min-w-0 truncate text-app-secondary dark:text-slate-300 leading-[16px]"
               title={`Suggested from ${effectiveSuggestion.guessedFromField || 'competition.competitionOrganizer'}: "${effectiveSuggestion.guessedFrom || ''}"`}
             >
-              Suggested from <code className="text-sky-300 font-mono">{effectiveSuggestion.guessedFromField || 'competition.competitionOrganizer'}</code>
-              {': "'}<span className="text-white font-medium">{effectiveSuggestion.guessedFrom}</span>{'"'}
+              Suggested from <code className="text-sky-800 dark:text-sky-300 font-mono">{effectiveSuggestion.guessedFromField || 'competition.competitionOrganizer'}</code>
+              {': "'}<span className="text-app-primary dark:text-white font-medium">{effectiveSuggestion.guessedFrom}</span>{'"'}
             </p>
             {selectedFederation?.id !== effectiveSuggestion.id && (
               <button
                 type="button"
                 onClick={() => onSelect(effectiveSuggestion)}
-                className="px-2 py-0.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 font-medium text-[11px] transition cursor-pointer flex items-center gap-1 flex-shrink-0"
+                className="px-2 py-0.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-800 dark:text-sky-300 border border-sky-500/40 font-medium text-[11px] transition cursor-pointer flex items-center gap-1 flex-shrink-0"
               >
                 <Check className="w-3 h-3" />
                 Re-apply
@@ -393,35 +393,35 @@ export function FederationSelector({
             <button
               type="button"
               onClick={() => setShowProvenance(!showProvenance)}
-              className="text-sky-400 hover:text-sky-300 font-medium flex items-center gap-0.5 flex-shrink-0 transition"
+              className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 font-medium flex items-center gap-0.5 flex-shrink-0 transition"
             >
               Details
               <ChevronDown className={`w-3 h-3 transition-transform ${showProvenance ? 'rotate-180' : ''}`} />
             </button>
           </div>
           {showProvenance && (
-            <div className="mx-2 mb-2 p-2 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-              <p className="font-semibold text-sky-300">
+            <div className="mx-2 mb-2 p-2 rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800 space-y-1">
+              <p className="font-semibold text-sky-800 dark:text-sky-300">
                 Suggested Federation (not present within JSON file)
               </p>
-              <p className="text-slate-300 leading-relaxed">
-                This meet file does <span className="font-semibold text-amber-300">not</span> have a dedicated <code className="text-amber-300 bg-slate-900 px-1 py-0.5 rounded font-mono text-[10px]">federation</code> field. This suggestion was inferred from the source below.
+              <p className="text-app-secondary dark:text-slate-300 leading-relaxed">
+                This meet file does <span className="font-semibold text-amber-800 dark:text-amber-300">not</span> have a dedicated <code className="text-amber-800 dark:text-amber-300 bg-app-secondary dark:bg-slate-900 px-1 py-0.5 rounded font-mono text-[10px]">federation</code> field. This suggestion was inferred from the source below.
               </p>
-              <p className="text-slate-400">
-                Source Field: <code className="text-sky-300 font-mono">{effectiveSuggestion.guessedFromField || 'competition.competitionOrganizer'}</code>
+              <p className="text-app-secondary dark:text-slate-400">
+                Source Field: <code className="text-sky-800 dark:text-sky-300 font-mono">{effectiveSuggestion.guessedFromField || 'competition.competitionOrganizer'}</code>
               </p>
-              <p className="text-slate-300 break-words whitespace-normal leading-relaxed">
-                Value: &quot;<span className="text-white font-medium">{effectiveSuggestion.guessedFrom}</span>&quot;
+              <p className="text-app-secondary dark:text-slate-300 break-words whitespace-normal leading-relaxed">
+                Value: &quot;<span className="text-app-primary dark:text-white font-medium">{effectiveSuggestion.guessedFrom}</span>&quot;
               </p>
-              <p className="text-[10px] text-slate-400 italic">
+              <p className="text-[10px] text-app-secondary dark:text-slate-400 italic">
                 This suggestion has been selected by default. Click the field above to change or clear it if needed.
               </p>
             </div>
           )}
         </div>
       ) : ((explicitFederation && explicitFederation.trim()) || (candidateQueries && candidateQueries.length > 0)) && !selectedFederation ? (
-        <div className="mt-1.5 px-2.5 h-[30px] flex items-center rounded-lg border border-slate-800 bg-slate-900/40 animate-pulse" aria-hidden="true">
-          <div className="h-4 rounded bg-slate-800 w-2/3" />
+        <div className="mt-1.5 px-2.5 h-[30px] flex items-center rounded-lg border border-app-primary dark:border-slate-800 bg-app-secondary dark:bg-slate-900/40 animate-pulse" aria-hidden="true">
+          <div className="h-4 rounded bg-app-tertiary dark:bg-slate-800 w-2/3" />
         </div>
       ) : null}
 
@@ -438,12 +438,12 @@ export function FederationSelector({
             width: `${dropdownPos.width}px`,
             zIndex: 50
           }}
-          className="rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden divide-y divide-slate-800"
+          className="rounded-xl border border-app-primary dark:border-slate-700 bg-app-secondary dark:bg-slate-900 shadow-md dark:shadow-2xl overflow-hidden divide-y divide-[color:var(--border-primary)] dark:divide-slate-800"
         >
           {/* Search Bar (omnisearch-style: icon + inline input + clear, focus ring on container) */}
-          <div className="p-2.5 bg-slate-950/80">
-            <div className="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700/80 focus-within:ring-2 focus-within:ring-sky-500/40 transition">
-              <Search className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+          <div className="p-2.5 bg-app-primary dark:bg-slate-950/80">
+            <div className="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-700/80 focus-within:ring-2 focus-within:ring-sky-500/40 transition">
+              <Search className="h-3.5 w-3.5 text-app-secondary dark:text-slate-400 flex-shrink-0" />
               <input
                 type="text"
                 autoFocus
@@ -453,7 +453,7 @@ export function FederationSelector({
                   setSearchQuery(e.target.value);
                   setShowAllResults(false);
                 }}
-                className="w-full bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none"
+                className="w-full bg-transparent text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none"
               />
               {searchQuery && (
                 <button
@@ -462,7 +462,7 @@ export function FederationSelector({
                     setSearchQuery('');
                     setShowAllResults(false);
                   }}
-                  className="text-slate-400 hover:text-white p-0.5"
+                  className="text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white p-0.5"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -477,33 +477,33 @@ export function FederationSelector({
               className={`w-full mt-2 px-3 py-2 rounded-lg border transition flex items-center gap-3 text-left group/unknown ${
                 selectedFederation?.isUnknown
                   ? 'border-amber-400/60 bg-amber-400/10'
-                  : 'border-slate-700 bg-slate-900 hover:border-amber-400/40 hover:bg-slate-800'
+                  : 'border-app-primary dark:border-slate-700 bg-app-secondary dark:bg-slate-900 hover:border-amber-400/40 hover:bg-app-surface dark:hover:bg-slate-800'
               }`}
             >
-              <span className="p-1.5 rounded-lg bg-slate-800 group-hover/unknown:bg-amber-400/10 text-slate-400 group-hover/unknown:text-amber-400 transition-colors flex-shrink-0">
+              <span className="p-1.5 rounded-lg bg-app-tertiary dark:bg-slate-800 group-hover/unknown:bg-amber-400/10 text-app-secondary dark:text-slate-400 group-hover/unknown:text-amber-900 dark:group-hover/unknown:text-amber-400 transition-colors flex-shrink-0">
                 <HelpCircle className="w-3.5 h-3.5" />
               </span>
               <span className="flex-1 min-w-0">
-                <span className="block text-xs font-medium text-slate-200 group-hover/unknown:text-amber-300 transition-colors">
+                <span className="block text-xs font-medium text-app-primary dark:text-slate-200 group-hover/unknown:text-amber-900 dark:group-hover/unknown:text-amber-300 transition-colors">
                   I don&apos;t know / Unaffiliated
                 </span>
-                <span className="block text-[10px] text-slate-500 truncate">
+                <span className="block text-[10px] text-app-tertiary dark:text-slate-500 truncate">
                   Select if no federation applies to this meet
                 </span>
               </span>
               {selectedFederation?.isUnknown && (
-                <Check className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                <Check className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400 flex-shrink-0" />
               )}
             </button>
           </div>
 
           {/* Results (omnisearch-style grouped list with show more/fewer toggle) */}
           <div className="max-h-56 overflow-y-auto py-2">
-            <div className="px-4 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-900/80 rounded mb-1 mx-2">
+            <div className="px-4 py-1.5 text-[10px] font-bold text-app-secondary dark:text-slate-400 uppercase tracking-wider bg-app-secondary dark:bg-slate-900/80 rounded mb-1 mx-2">
               {searchQuery.trim() ? 'Search Results' : 'Registered Federations'}
             </div>
             {loading ? (
-              <div className="p-4 text-center text-slate-400 text-xs">Searching...</div>
+              <div className="p-4 text-center text-app-secondary dark:text-slate-400 text-xs">Searching...</div>
             ) : displayList.length > 0 ? (
               <div>
                 {(showAllResults ? displayList : displayList.slice(0, 4)).map((item: FederationMatch) => {
@@ -517,35 +517,35 @@ export function FederationSelector({
                         onSelect(item);
                         setIsOpen(false);
                       }}
-                      className="w-full text-left px-4 py-2 hover:bg-slate-800/80 flex items-center gap-3 transition-colors group"
+                      className="w-full text-left px-4 py-2 hover:bg-app-surface dark:hover:bg-slate-800/80 flex items-center gap-3 transition-colors group"
                     >
-                      <span className="p-2 rounded-lg bg-slate-800 group-hover:bg-sky-500/10 group-hover:text-sky-400 text-slate-400 transition-colors flex-shrink-0">
+                      <span className="p-2 rounded-lg bg-app-tertiary dark:bg-slate-800 group-hover:bg-sky-500/10 group-hover:text-sky-900 dark:group-hover:text-sky-400 text-app-secondary dark:text-slate-400 transition-colors flex-shrink-0">
                         <Building2 className="w-3.5 h-3.5" />
                       </span>
                       <span className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="block text-xs font-medium text-white truncate group-hover:text-sky-300 transition-colors">
+                          <span className="block text-xs font-medium text-app-primary dark:text-white truncate group-hover:text-sky-900 dark:group-hover:text-sky-300 transition-colors">
                             {formatDefinedFederation(item.canonical_name, item.matched_acronym || item.short_code)}
                           </span>
                           {item.level && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-slate-800 text-sky-400 border border-slate-700/80 flex-shrink-0">
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide bg-app-tertiary dark:bg-slate-800 text-sky-800 dark:text-sky-400 border border-app-primary dark:border-slate-700/80 flex-shrink-0">
                               {FEDERATION_LEVEL_LABELS[item.level] || item.level}
                             </span>
                           )}
                         </div>
                         {isHistoricalMatch && (item.matched_name || item.matched_acronym) && (
-                          <span className="block text-[10px] text-amber-400/90 truncate">
+                          <span className="block text-[10px] text-amber-800 dark:text-amber-400/90 truncate">
                             Historical: {item.matched_name || item.canonical_name}
                             {item.matched_acronym ? ` (${item.matched_acronym})` : ''}
                           </span>
                         )}
                         {item.parent_name && !isHistoricalMatch && (
-                          <span className="block text-[10px] text-slate-500 truncate">
+                          <span className="block text-[10px] text-app-tertiary dark:text-slate-500 truncate">
                             {item.parent_name}
                           </span>
                         )}
                       </span>
-                      {isSelected && <Check className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />}
+                      {isSelected && <Check className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 flex-shrink-0" />}
                     </button>
                   );
                 })}
@@ -553,7 +553,7 @@ export function FederationSelector({
                   <button
                     type="button"
                     onClick={() => setShowAllResults(!showAllResults)}
-                    className="w-full text-left px-4 py-2 text-xs font-medium text-sky-400 hover:bg-sky-500/5 transition-colors flex items-center gap-1 pl-12"
+                    className="w-full text-left px-4 py-2 text-xs font-medium text-sky-800 dark:text-sky-400 hover:bg-sky-500/5 transition-colors flex items-center gap-1 pl-12"
                   >
                     {showAllResults ? (
                       <>
@@ -570,7 +570,7 @@ export function FederationSelector({
                 )}
               </div>
             ) : (
-              <div className="p-4 text-center text-xs text-slate-500">
+              <div className="p-4 text-center text-xs text-app-tertiary dark:text-slate-500">
                 {searchQuery ? 'No matching federations found' : 'Type to search federations...'}
               </div>
             )}

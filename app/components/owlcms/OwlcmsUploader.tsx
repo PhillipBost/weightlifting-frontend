@@ -1013,32 +1013,32 @@ export function OwlcmsUploader() {
   const isReadyToImport = queue.length > 0 && (dryRun || (isNameValid && isEmailValid)) && isFederationComplete && !isProcessing;
 
   return (
-    <div className="w-full p-6 sm:p-8 bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 shadow-2xl text-slate-100">
+    <div className="w-full p-6 sm:p-8 bg-app-secondary dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-app-primary dark:border-slate-800 shadow-md dark:shadow-2xl text-app-primary dark:text-slate-100">
       {/* Header */}
       <div className="text-center mb-6">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-400 text-xs font-semibold uppercase tracking-wider mb-2">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-800 dark:text-sky-400 text-xs font-semibold uppercase tracking-wider mb-2">
           <Database className="w-3.5 h-3.5" />
           owlcms Ingestion
         </div>
-        <h2 className="text-3xl font-extrabold tracking-tight text-white">
+        <h2 className="text-3xl font-extrabold tracking-tight text-app-primary dark:text-white">
           owlcms JSON Importer
         </h2>
-        <p className="text-sm text-slate-400 mt-1 max-w-xl mx-auto">
+        <p className="text-sm text-app-secondary dark:text-slate-400 mt-1 max-w-xl mx-auto">
           Upload one or more owlcms competition export files (.json). Meets are checked for duplicate sessions, validated against the federation registry, and staged for ingestion.
         </p>
       </div>
 
       {/* Global / Duplicate Notice Banner */}
       {globalError && (
-        <div className="mb-4 max-w-3xl mx-auto py-2 px-3.5 bg-slate-900/90 border border-slate-700/80 rounded-lg flex items-center justify-between text-xs text-slate-300 shadow-sm">
+        <div className="mb-4 max-w-3xl mx-auto py-2 px-3.5 bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs text-app-secondary dark:text-slate-300 shadow-sm">
           <div className="flex items-center gap-2 min-w-0">
-            <AlertCircle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+            <AlertCircle className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400 flex-shrink-0" />
             <span className="truncate">{globalError}</span>
           </div>
           <button
             type="button"
             onClick={() => setGlobalError(null)}
-            className="text-slate-400 hover:text-white ml-2 p-0.5 rounded cursor-pointer flex-shrink-0"
+            className="text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white ml-2 p-0.5 rounded cursor-pointer flex-shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -1051,10 +1051,10 @@ export function OwlcmsUploader() {
         onDragLeave={handleDragLeave}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
-        className={`mb-5 max-w-3xl mx-auto w-full rounded-2xl border bg-slate-950/50 p-3.5 transition-all ${
+        className={`mb-5 max-w-3xl mx-auto w-full rounded-2xl border bg-app-primary dark:bg-slate-950/50 p-3.5 transition-all ${
           dragActive
             ? 'border-sky-400 bg-sky-500/10 ring-2 ring-sky-500/30'
-            : 'border-slate-800'
+            : 'border-app-primary dark:border-slate-800'
         }`}
       >
         <input
@@ -1069,22 +1069,22 @@ export function OwlcmsUploader() {
         {queue.length === 0 ? (
           <div
             onClick={() => !isAnalyzing && fileInputRef.current?.click()}
-            className="border-2 border-dashed rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer transition-all border-slate-700/80 hover:border-slate-500 hover:bg-slate-900/40 min-h-[160px]"
+            className="border-2 border-dashed rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer transition-all border-app-primary dark:border-slate-700/80 hover:border-[color:var(--border-hover)] dark:hover:border-slate-500 hover:bg-app-surface dark:hover:bg-slate-900/40 min-h-[160px]"
           >
             {isAnalyzing ? (
               <div className="flex flex-col items-center gap-2">
-                <Loader2 className="w-8 h-8 text-sky-400 animate-spin" />
-                <span className="text-sm font-semibold text-sky-300 animate-pulse">
+                <Loader2 className="w-8 h-8 text-sky-800 dark:text-sky-400 animate-spin" />
+                <span className="text-sm font-semibold text-sky-800 dark:text-sky-300 animate-pulse">
                   Analyzing meet file &amp; inferring details...
                 </span>
               </div>
             ) : (
               <>
-                <UploadCloud className="w-8 h-8 text-sky-400 mb-2" />
-                <span className="text-sm font-semibold text-slate-200">
+                <UploadCloud className="w-8 h-8 text-sky-800 dark:text-sky-400 mb-2" />
+                <span className="text-sm font-semibold text-app-primary dark:text-slate-200">
                   Drop owlcms competition export files here
                 </span>
-                <span className="text-xs text-slate-400 mt-1">
+                <span className="text-xs text-app-secondary dark:text-slate-400 mt-1">
                   or click to browse files • Supports multi-file (.json)
                 </span>
               </>
@@ -1092,15 +1092,15 @@ export function OwlcmsUploader() {
           </div>
         ) : (
           <div className="flex flex-col space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-xs">
-              <span className="font-semibold text-slate-300 flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-sky-400" />
+            <div className="flex items-center justify-between pb-2 border-b border-app-primary dark:border-slate-800 text-xs">
+              <span className="font-semibold text-app-secondary dark:text-slate-300 flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-sky-800 dark:text-sky-400" />
                 {queue.length} {queue.length === 1 ? 'file loaded' : 'files loaded'}
               </span>
               <div className="flex items-center gap-2">
                 {isAnalyzing ? (
-                  <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-950/80 border border-sky-500/40 text-[11px] text-sky-300 animate-pulse">
-                    <Loader2 className="w-3 h-3 animate-spin text-sky-400" />
+                  <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/80 border border-sky-500/40 text-[11px] text-sky-800 dark:text-sky-300 animate-pulse">
+                    <Loader2 className="w-3 h-3 animate-spin text-sky-800 dark:text-sky-400" />
                     <span>Analyzing file...</span>
                   </div>
                 ) : (
@@ -1108,15 +1108,15 @@ export function OwlcmsUploader() {
                     <button
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isProcessing}
-                      className="text-xs text-sky-400 hover:text-sky-300 transition"
+                      className="text-xs text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 transition"
                     >
                       + Add More
                     </button>
-                    <span className="text-slate-600">•</span>
+                    <span className="text-app-tertiary dark:text-slate-600">•</span>
                     <button
                       onClick={clearQueue}
                       disabled={isProcessing}
-                      className="text-xs text-slate-400 hover:text-rose-400 transition"
+                      className="text-xs text-app-secondary dark:text-slate-400 hover:text-rose-900 dark:hover:text-rose-400 transition"
                     >
                       Clear
                     </button>
@@ -1126,9 +1126,9 @@ export function OwlcmsUploader() {
             </div>
 
             {isAnalyzing && (
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-sky-950/40 border border-sky-500/30 text-xs text-sky-300 animate-pulse shadow-sm">
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-500/30 text-xs text-sky-800 dark:text-sky-300 animate-pulse shadow-sm">
                 <div className="flex items-center gap-2">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400 flex-shrink-0" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-800 dark:text-sky-400 flex-shrink-0" />
                   <span className="font-medium">Reading file &amp; inferring governance scope...</span>
                 </div>
               </div>
@@ -1138,39 +1138,39 @@ export function OwlcmsUploader() {
               {queue.map((item) => (
                 <div
                   key={item.id}
-                  className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col gap-2.5 shadow-sm"
+                  className="p-3 rounded-xl bg-app-secondary dark:bg-slate-900/80 border border-app-primary dark:border-slate-800 flex flex-col gap-2.5 shadow-sm"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-app-secondary dark:text-slate-400 block">
                         Meet Name
                       </span>
-                      <h4 className="text-sm sm:text-base font-bold text-white break-words whitespace-normal leading-snug">
+                      <h4 className="text-sm sm:text-base font-bold text-app-primary dark:text-white break-words whitespace-normal leading-snug">
                         {item.meetName}
                       </h4>
                       <ul className="mt-2 space-y-1 text-xs">
                         {item.startDate && (
                           <li className="flex items-baseline gap-2">
-                            <span className="w-24 flex-shrink-0 text-slate-400 font-medium">Dates:</span>
-                            <span className="text-slate-200">{formatMeetDates(item.startDate, item.endDate)}</span>
+                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Dates:</span>
+                            <span className="text-app-primary dark:text-slate-200">{formatMeetDates(item.startDate, item.endDate)}</span>
                           </li>
                         )}
                         {item.city && (
                           <li className="flex items-baseline gap-2">
-                            <span className="w-24 flex-shrink-0 text-slate-400 font-medium">Location:</span>
-                            <span className="text-slate-200">{item.city}</span>
+                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Location:</span>
+                            <span className="text-app-primary dark:text-slate-200">{item.city}</span>
                           </li>
                         )}
                         {item.venue && (
                           <li className="flex items-baseline gap-2">
-                            <span className="w-24 flex-shrink-0 text-slate-400 font-medium">Venue:</span>
-                            <span className="text-slate-200">{item.venue}</span>
+                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Venue:</span>
+                            <span className="text-app-primary dark:text-slate-200">{item.venue}</span>
                           </li>
                         )}
                         {item.athleteCount > 0 && (
                           <li className="flex items-baseline gap-2">
-                            <span className="w-24 flex-shrink-0 text-slate-400 font-medium">Participants:</span>
-                            <span className="text-slate-200">
+                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Participants:</span>
+                            <span className="text-app-primary dark:text-slate-200">
                               {item.athleteCount} athletes
                               {item.clubCount > 0 && ` across ${item.clubCount} teams${item.sampleTeams && item.sampleTeams.length > 0 ? ` (e.g., ${item.sampleTeams.slice(0, 3).map(formatDefinedTeam).join(', ')}${item.sampleTeams.length > 3 ? ', etc.' : ''})` : ''}`}
                             </span>
@@ -1178,13 +1178,13 @@ export function OwlcmsUploader() {
                         )}
                         {item.organizer && (
                           <li className="flex items-baseline gap-2">
-                            <span className="w-24 flex-shrink-0 text-slate-400 font-medium">Organizer:</span>
-                            <span className="text-slate-200">{item.organizer}</span>
+                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Organizer:</span>
+                            <span className="text-app-primary dark:text-slate-200">{item.organizer}</span>
                           </li>
                         )}
                         <li className="flex items-baseline gap-2">
-                          <span className="w-24 flex-shrink-0 text-slate-400 font-medium">File Format:</span>
-                          <span className="font-mono text-slate-400">owlcms JSON Export v{item.formatVersion}</span>
+                          <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">File Format:</span>
+                          <span className="font-mono text-app-secondary dark:text-slate-400">owlcms JSON Export v{item.formatVersion}</span>
                         </li>
                       </ul>
                     </div>
@@ -1192,16 +1192,16 @@ export function OwlcmsUploader() {
                       <span
                         className={`px-2 py-0.5 rounded text-[11px] font-medium ${
                           item.status === 'completed'
-                            ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/60'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800/60'
                             : item.status === 'active'
-                            ? 'bg-sky-950/80 text-sky-400 border border-sky-800/60'
+                            ? 'bg-sky-50 dark:bg-sky-950/80 text-sky-800 dark:text-sky-400 border border-sky-300 dark:border-sky-800/60'
                             : item.status === 'staged_revision'
-                            ? 'bg-amber-950/80 text-amber-400 border border-amber-800/60'
+                            ? 'bg-amber-50 dark:bg-amber-950/80 text-amber-800 dark:text-amber-400 border border-amber-300 dark:border-amber-800/60'
                             : item.status === 'exact_duplicate'
-                            ? 'bg-slate-800 text-slate-400 border border-slate-700'
+                            ? 'bg-app-tertiary dark:bg-slate-800 text-app-secondary dark:text-slate-400 border border-app-primary dark:border-slate-700'
                             : item.status === 'error'
-                            ? 'bg-rose-950/80 text-rose-400 border border-rose-800/60'
-                            : 'bg-slate-800/80 text-slate-300 border border-slate-700'
+                            ? 'bg-rose-50 dark:bg-rose-950/80 text-rose-800 dark:text-rose-400 border border-rose-300 dark:border-rose-800/60'
+                            : 'bg-app-tertiary dark:bg-slate-800/80 text-app-secondary dark:text-slate-300 border border-app-primary dark:border-slate-700'
                         }`}
                       >
                         {item.status === 'completed'
@@ -1220,7 +1220,7 @@ export function OwlcmsUploader() {
                         <button
                           type="button"
                           onClick={() => removeQueueItem(item.id)}
-                          className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer"
+                          className="p-1 rounded-lg text-app-tertiary dark:text-slate-500 hover:text-rose-900 dark:hover:text-rose-400 hover:bg-app-surface dark:hover:bg-slate-800 transition cursor-pointer"
                           title="Remove this meet from queue"
                           aria-label="Remove meet"
                         >
@@ -1251,22 +1251,22 @@ export function OwlcmsUploader() {
       </div>
 
       {/* 2. Submitter Contact Details & Ingestion Options (Positioned below drop zone) */}
-      <div className="p-4 mb-5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-4">
-        <div className="flex items-center justify-between pb-1.5 border-b border-slate-800 text-xs font-bold uppercase tracking-wider text-slate-400">
+      <div className="p-4 mb-5 rounded-2xl bg-app-primary dark:bg-slate-950/60 border border-app-primary dark:border-slate-800 space-y-4">
+        <div className="flex items-center justify-between pb-1.5 border-b border-app-primary dark:border-slate-800 text-xs font-bold uppercase tracking-wider text-app-secondary dark:text-slate-400">
           <span className="flex items-center gap-1.5">
-            <UserCheck className="w-3.5 h-3.5 text-sky-400" />
+            <UserCheck className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400" />
             Submitter Contact Details
           </span>
-          <span className="text-[11px] text-slate-500 font-normal">Audit tracking &amp; confirmation</span>
+          <span className="text-[11px] text-app-tertiary dark:text-slate-500 font-normal">Audit tracking &amp; confirmation</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-slate-400 flex items-center justify-between">
+            <label className="text-[11px] font-medium text-app-secondary dark:text-slate-400 flex items-center justify-between">
               <span className="flex items-center gap-1">
-                Submitter Name {dryRun ? <span className="text-slate-500 font-normal">(optional for test)</span> : <span className="text-rose-400 font-bold">*</span>}
+                Submitter Name {dryRun ? <span className="text-app-tertiary dark:text-slate-500 font-normal">(optional for test)</span> : <span className="text-rose-800 dark:text-rose-400 font-bold">*</span>}
               </span>
-              <span className={`text-[10px] font-medium ${dryRun ? 'text-amber-400/80' : 'text-rose-400/80'}`}>
+              <span className={`text-[10px] font-medium ${dryRun ? 'text-amber-800 dark:text-amber-400/80' : 'text-rose-800 dark:text-rose-400/80'}`}>
                 {dryRun ? 'Optional for Dry Run' : 'Required'}
               </span>
             </label>
@@ -1280,24 +1280,24 @@ export function OwlcmsUploader() {
                 if (nameError) setNameError(null);
               }}
               disabled={isProcessing}
-              className={`px-3 py-2 text-xs rounded-xl bg-slate-900 border ${
+              className={`px-3 py-2 text-xs rounded-xl bg-app-secondary dark:bg-slate-900 border ${
                 nameError
-                  ? 'border-rose-500 focus:border-rose-400'
-                  : 'border-slate-700 focus:border-sky-500'
-              } text-white placeholder-slate-500 focus:outline-none transition`}
+                  ? 'border-rose-500 focus:border-rose-700 dark:focus:border-rose-400'
+                  : 'border-app-primary dark:border-slate-700 focus:border-sky-700 dark:focus:border-sky-500'
+              } text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none transition`}
             />
             {nameError && (
-              <span className="text-[11px] text-rose-400 mt-0.5">{nameError}</span>
+              <span className="text-[11px] text-rose-800 dark:text-rose-400 mt-0.5">{nameError}</span>
             )}
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-slate-400 flex items-center justify-between">
+            <label className="text-[11px] font-medium text-app-secondary dark:text-slate-400 flex items-center justify-between">
               <span className="flex items-center gap-1">
-                <Mail className="w-3 h-3 text-slate-500" />
-                Contact Email {dryRun ? <span className="text-slate-500 font-normal">(optional for test)</span> : <span className="text-rose-400 font-bold">*</span>}
+                <Mail className="w-3 h-3 text-app-tertiary dark:text-slate-500" />
+                Contact Email {dryRun ? <span className="text-app-tertiary dark:text-slate-500 font-normal">(optional for test)</span> : <span className="text-rose-800 dark:text-rose-400 font-bold">*</span>}
               </span>
-              <span className={`text-[10px] font-medium ${dryRun ? 'text-amber-400/80' : 'text-rose-400/80'}`}>
+              <span className={`text-[10px] font-medium ${dryRun ? 'text-amber-800 dark:text-amber-400/80' : 'text-rose-800 dark:text-rose-400/80'}`}>
                 {dryRun ? 'Optional for Dry Run' : 'Required'}
               </span>
             </label>
@@ -1311,14 +1311,14 @@ export function OwlcmsUploader() {
                 if (emailError) setEmailError(null);
               }}
               disabled={isProcessing}
-              className={`px-3 py-2 text-xs rounded-xl bg-slate-900 border ${
+              className={`px-3 py-2 text-xs rounded-xl bg-app-secondary dark:bg-slate-900 border ${
                 emailError
-                  ? 'border-rose-500 focus:border-rose-400'
-                  : 'border-slate-700 focus:border-sky-500'
-              } text-white placeholder-slate-500 focus:outline-none transition`}
+                  ? 'border-rose-500 focus:border-rose-700 dark:focus:border-rose-400'
+                  : 'border-app-primary dark:border-slate-700 focus:border-sky-700 dark:focus:border-sky-500'
+              } text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none transition`}
             />
             {emailError && (
-              <span className="text-[11px] text-rose-400 mt-0.5">{emailError}</span>
+              <span className="text-[11px] text-rose-800 dark:text-rose-400 mt-0.5">{emailError}</span>
             )}
           </div>
         </div>
@@ -1326,9 +1326,9 @@ export function OwlcmsUploader() {
       </div>
 
       {/* 3. Ingestion Pipeline Steps Indicator */}
-      <div className="p-4 rounded-xl bg-slate-950/40 border border-slate-800/80">
-        <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
-          <Layers className="w-4 h-4 text-sky-400" />
+      <div className="p-4 rounded-xl bg-app-primary dark:bg-slate-950/40 border border-app-primary dark:border-slate-800/80">
+        <div className="text-xs font-bold uppercase tracking-wider text-app-secondary dark:text-slate-400 mb-3 flex items-center gap-2">
+          <Layers className="w-4 h-4 text-sky-800 dark:text-sky-400" />
           Ingestion Pipeline
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1341,14 +1341,14 @@ export function OwlcmsUploader() {
                 key={step.id}
                 className={`p-2.5 rounded-lg border text-xs flex items-center justify-between ${
                   sComplete
-                    ? 'border-emerald-500/30 bg-emerald-950/10 text-emerald-300'
+                    ? 'border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/10 text-emerald-800 dark:text-emerald-300'
                     : sInProg
-                    ? 'border-sky-500/40 bg-sky-950/20 text-sky-300 animate-pulse'
-                    : 'border-slate-800/80 bg-slate-900/40 text-slate-400'
+                    ? 'border-sky-500/40 bg-sky-50 dark:bg-sky-950/20 text-sky-800 dark:text-sky-300 animate-pulse'
+                    : 'border-app-primary dark:border-slate-800/80 bg-app-secondary dark:bg-slate-900/40 text-app-secondary dark:text-slate-400'
                 }`}
               >
                 <div className="flex items-center gap-2 truncate">
-                  <span className="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] font-bold">
+                  <span className="w-5 h-5 rounded-full bg-app-tertiary dark:bg-slate-800 border border-app-primary dark:border-slate-700 flex items-center justify-center text-[10px] font-bold">
                     {idx + 1}
                   </span>
                   <span className="font-semibold truncate">{step.title}</span>
@@ -1363,9 +1363,9 @@ export function OwlcmsUploader() {
       </div>
 
       {/* 4. Action Controls Bar (Fixed at bottom) */}
-      <div className="flex flex-col gap-3 p-4 rounded-xl bg-slate-950/50 border border-slate-800">
+      <div className="flex flex-col gap-3 p-4 rounded-xl bg-app-primary dark:bg-slate-950/50 border border-app-primary dark:border-slate-800">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div className="text-xs text-slate-400">
+          <div className="text-xs text-app-secondary dark:text-slate-400">
             {queue.length === 0 ? (
               <span>Load JSON meet exports above to begin</span>
             ) : (
@@ -1382,8 +1382,8 @@ export function OwlcmsUploader() {
             <label
               className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer transition select-none ${
                 dryRun
-                  ? 'border-amber-500/50 bg-amber-500/10 text-amber-200'
-                  : 'border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-600'
+                  ? 'border-amber-500/50 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+                  : 'border-app-primary dark:border-slate-700 bg-app-secondary dark:bg-slate-900/60 text-app-secondary dark:text-slate-300 hover:border-[color:var(--border-hover)] dark:hover:border-slate-600'
               } ${isProcessing ? 'opacity-50 cursor-not-allowed' : ''}`}
               title="Test the files and check for duplicate sessions without saving anything to the database."
             >
@@ -1399,7 +1399,7 @@ export function OwlcmsUploader() {
                   }
                 }}
                 disabled={isProcessing}
-                className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 bg-slate-900 border-slate-600 flex-shrink-0"
+                className="w-4 h-4 rounded text-amber-800 dark:text-amber-500 focus:ring-amber-500 bg-app-secondary dark:bg-slate-900 border-[color:var(--border-hover)] dark:border-slate-600 flex-shrink-0"
               />
               <span className="font-semibold whitespace-nowrap">Dry Run (Test Mode)</span>
             </label>
@@ -1409,10 +1409,10 @@ export function OwlcmsUploader() {
               disabled={!isReadyToImport}
               className={`w-full sm:w-auto flex items-center justify-center gap-2 py-2.5 px-6 font-semibold text-sm rounded-xl shadow-lg transition-all ${
                 !isReadyToImport
-                  ? 'bg-slate-800/80 text-slate-500 border border-slate-700/80 cursor-not-allowed opacity-60 shadow-none'
+                  ? 'bg-app-tertiary dark:bg-slate-800/80 text-app-tertiary dark:text-slate-500 border border-app-primary dark:border-slate-700/80 cursor-not-allowed opacity-60 shadow-none'
                   : dryRun
-                  ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/20 text-white cursor-pointer'
-                  : 'bg-sky-600 hover:bg-sky-500 shadow-sky-600/30 text-white cursor-pointer'
+                  ? 'bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 shadow-amber-600/20 text-white cursor-pointer'
+                  : 'bg-sky-700 dark:bg-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500 shadow-sky-600/30 text-white cursor-pointer'
               }`}
             >
               {isProcessing ? (
@@ -1438,15 +1438,15 @@ export function OwlcmsUploader() {
 
         {/* Incomplete / Missing Requirements Instructions */}
         {!isReadyToImport && queue.length > 0 && missingRequirements.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-800/80 text-xs">
-            <span className="flex items-center gap-1.5 font-semibold text-amber-400">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+          <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-app-primary dark:border-slate-800/80 text-xs">
+            <span className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-400">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400 flex-shrink-0" />
               Information Required to Report:
             </span>
             {missingRequirements.map((req, idx) => (
               <span
                 key={idx}
-                className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-[11px] font-medium text-amber-300"
+                className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-[11px] font-medium text-amber-800 dark:text-amber-300"
               >
                 {req}
               </span>

@@ -73,19 +73,19 @@ const FEDERATION_OPTIONS: {
     key: 'usaw',
     shortLabel: 'USAW',
     fullName: 'USA Weightlifting',
-    accentClass: 'bg-indigo-500/20 border-indigo-400/60 text-indigo-200',
+    accentClass: 'bg-indigo-500/20 border-indigo-400/60 text-indigo-900 dark:text-indigo-200',
   },
   {
     key: 'iwf',
     shortLabel: 'IWF',
     fullName: 'International Weightlifting Federation',
-    accentClass: 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200',
+    accentClass: 'bg-emerald-500/20 border-emerald-400/60 text-emerald-900 dark:text-emerald-200',
   },
   {
     key: 'owlcms',
     shortLabel: 'OWLCMS',
     fullName: 'Open Weightlifting Competition Management System',
-    accentClass: 'bg-sky-500/20 border-sky-400/60 text-sky-200',
+    accentClass: 'bg-sky-500/20 border-sky-400/60 text-sky-900 dark:text-sky-200',
   },
 ];
 
@@ -647,15 +647,15 @@ export function AthleteShardRebuilder() {
   return (
     <div className="space-y-6">
       {/* Main Configuration Card */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-800">
+      <div className="bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-800 rounded-2xl p-6 shadow-sm dark:shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-app-primary dark:border-slate-800">
           <div className="flex items-start gap-3.5">
-            <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 shrink-0">
+            <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 shrink-0">
               <Layers className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-white">Athlete Shard Rebuilder</h2>
-              <p className="text-sm text-slate-400 mt-1">
+              <h2 className="text-xl font-bold text-app-primary dark:text-white">Athlete Shard Rebuilder</h2>
+              <p className="text-sm text-app-secondary dark:text-slate-400 mt-1">
                 Compile and publish precomputed athlete profile shards on demand across USA Weightlifting,
                 International Weightlifting Federation, and OWLCMS records via the background admin worker queue.
               </p>
@@ -664,7 +664,7 @@ export function AthleteShardRebuilder() {
 
           {activeRun && (
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs font-mono text-slate-400">Run #{activeRun.id}</span>
+              <span className="text-xs font-mono text-app-secondary dark:text-slate-400">Run #{activeRun.id}</span>
               <span
                 className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${getAdminScriptRunStatusBadgeClass(
                   activeRun.status
@@ -680,14 +680,14 @@ export function AthleteShardRebuilder() {
           {/* Federation Multi-Select */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <label className="text-sm font-semibold text-slate-200">
+              <label className="text-sm font-semibold text-app-primary dark:text-slate-200">
                 Federation Scope
               </label>
-              <span className="text-xs font-mono text-slate-400">
+              <span className="text-xs font-mono text-app-secondary dark:text-slate-400">
                 --federation={federationFlagValue}
               </span>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-app-secondary dark:text-slate-400">
               Select All Federations or toggle one or more federations to rebuild together in a single job.
             </p>
 
@@ -698,14 +698,14 @@ export function AthleteShardRebuilder() {
                 disabled={isRunning}
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
                   isAllSelected
-                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 shadow-sm'
-                    : 'bg-slate-950/60 border-slate-700/80 text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-900 dark:text-amber-200 shadow-sm'
+                    : 'bg-app-primary dark:bg-slate-950/60 border-app-primary dark:border-slate-700/80 text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-slate-200 hover:border-[color:var(--border-hover)] dark:hover:border-slate-600'
                 }`}
               >
                 All Federations
               </button>
 
-              <div className="h-5 w-px bg-slate-800 hidden sm:block" />
+              <div className="h-5 w-px bg-app-tertiary dark:bg-slate-800 hidden sm:block" />
 
               {FEDERATION_OPTIONS.map((fed) => {
                 const isSelected = selectedFederations.includes(fed.key);
@@ -719,14 +719,14 @@ export function AthleteShardRebuilder() {
                     className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
                       isSelected
                         ? fed.accentClass
-                        : 'bg-slate-950/60 border-slate-700/80 text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                        : 'bg-app-primary dark:bg-slate-950/60 border-app-primary dark:border-slate-700/80 text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-slate-200 hover:border-[color:var(--border-hover)] dark:hover:border-slate-600'
                     }`}
                   >
                     <span
                       className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[10px] ${
                         isSelected
-                          ? 'bg-white/20 border-white/50 text-white'
-                          : 'border-slate-600 bg-slate-900'
+                          ? 'bg-app-secondary border-current text-inherit dark:bg-white/20 dark:border-white/50 dark:text-white'
+                          : 'border-[color:var(--border-hover)] dark:border-slate-600 bg-app-secondary dark:bg-slate-900'
                       }`}
                     >
                       {isSelected ? '✓' : ''}
@@ -746,23 +746,23 @@ export function AthleteShardRebuilder() {
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <label
                 htmlFor="shard-athlete-omnisearch"
-                className="text-sm font-semibold text-slate-200"
+                className="text-sm font-semibold text-app-primary dark:text-slate-200"
               >
                 Target Athletes by Name{' '}
-                <span className="text-slate-500 font-normal">(Omnisearch)</span>
+                <span className="text-app-tertiary dark:text-slate-500 font-normal">(Omnisearch)</span>
               </label>
               {selectedAthletes.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setSelectedAthletes([])}
                   disabled={isRunning}
-                  className="text-xs text-slate-400 hover:text-rose-300 transition cursor-pointer disabled:opacity-50"
+                  className="text-xs text-app-secondary dark:text-slate-400 hover:text-rose-900 dark:hover:text-rose-300 transition cursor-pointer disabled:opacity-50"
                 >
                   Clear selected ({selectedAthletes.length})
                 </button>
               )}
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-app-secondary dark:text-slate-400">
               Search USAW, IWF, and OWLCMS athletes by name to target their internal lifter IDs directly.
               Selecting athletes from multiple federations automatically queues one job per federation.
             </p>
@@ -774,24 +774,24 @@ export function AthleteShardRebuilder() {
                   return (
                     <span
                       key={`${athlete.federation}:${athlete.internalId}`}
-                      className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs bg-slate-950/90 border border-slate-700/80 text-slate-100"
+                      className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs bg-app-primary dark:bg-slate-950/90 border border-app-primary dark:border-slate-700/80 text-app-primary dark:text-slate-100"
                     >
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
-                          fedMeta?.accentClass || 'bg-slate-800 border-slate-600 text-slate-300'
+                          fedMeta?.accentClass || 'bg-app-tertiary dark:bg-slate-800 border-[color:var(--border-hover)] dark:border-slate-600 text-app-secondary dark:text-slate-300'
                         }`}
                       >
                         {fedMeta?.shortLabel || athlete.federation.toUpperCase()}
                       </span>
                       <span className="font-medium max-w-[200px] truncate">{athlete.name}</span>
-                      <span className="font-mono text-[11px] text-slate-400">
+                      <span className="font-mono text-[11px] text-app-secondary dark:text-slate-400">
                         #{athlete.internalId}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleRemoveAthlete(athlete.federation, athlete.internalId)}
                         disabled={isRunning}
-                        className="text-slate-400 hover:text-rose-400 transition cursor-pointer disabled:opacity-50"
+                        className="text-app-secondary dark:text-slate-400 hover:text-rose-900 dark:hover:text-rose-400 transition cursor-pointer disabled:opacity-50"
                         aria-label={`Remove ${athlete.name}`}
                       >
                         <X className="w-3.5 h-3.5" />
@@ -803,7 +803,7 @@ export function AthleteShardRebuilder() {
             )}
 
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-app-tertiary dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 id="shard-athlete-omnisearch"
                 type="text"
@@ -817,16 +817,16 @@ export function AthleteShardRebuilder() {
                 }}
                 disabled={isRunning}
                 placeholder="Search athlete name across USAW, IWF, and OWLCMS..."
-                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400/70 disabled:opacity-50"
+                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-app-primary dark:bg-slate-950/80 border border-app-primary dark:border-slate-700/80 text-sm text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none focus:border-amber-700 dark:focus:border-amber-400/70 disabled:opacity-50"
               />
               {isSearchingAthletes && (
-                <Loader2 className="w-4 h-4 text-slate-400 animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />
+                <Loader2 className="w-4 h-4 text-app-secondary dark:text-slate-400 animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />
               )}
 
               {isSearchOpen && searchQuery.trim().length >= 2 && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 z-50 max-h-64 overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl divide-y divide-slate-800">
+                <div className="absolute left-0 right-0 top-full mt-1.5 z-50 max-h-64 overflow-y-auto rounded-xl border border-app-primary dark:border-slate-700 bg-app-secondary dark:bg-slate-900 shadow-md dark:shadow-2xl divide-y divide-[color:var(--border-primary)] dark:divide-slate-800">
                   {searchResults.length === 0 && !isSearchingAthletes ? (
-                    <div className="p-3 text-xs text-slate-400">
+                    <div className="p-3 text-xs text-app-secondary dark:text-slate-400">
                       No matching athletes found for &ldquo;{searchQuery.trim()}&rdquo;.
                     </div>
                   ) : (
@@ -837,24 +837,24 @@ export function AthleteShardRebuilder() {
                           key={`${item.federation}:${item.internalId}`}
                           type="button"
                           onClick={() => handleAddAthlete(item)}
-                          className="w-full text-left px-3.5 py-2.5 hover:bg-slate-800/80 transition flex items-start gap-2.5 cursor-pointer"
+                          className="w-full text-left px-3.5 py-2.5 hover:bg-app-surface dark:hover:bg-slate-800/80 transition flex items-start gap-2.5 cursor-pointer"
                         >
-                          <User className="w-4 h-4 mt-0.5 text-slate-400 shrink-0" />
+                          <User className="w-4 h-4 mt-0.5 text-app-secondary dark:text-slate-400 shrink-0" />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold text-white truncate">
+                              <span className="text-sm font-semibold text-app-primary dark:text-white truncate">
                                 {item.name}
                               </span>
                               <span
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border shrink-0 ${
-                                  fedMeta?.accentClass || 'bg-slate-800 border-slate-600 text-slate-300'
+                                  fedMeta?.accentClass || 'bg-app-tertiary dark:bg-slate-800 border-[color:var(--border-hover)] dark:border-slate-600 text-app-secondary dark:text-slate-300'
                                 }`}
                               >
                                 {fedMeta?.shortLabel || item.federation.toUpperCase()}
                               </span>
                             </div>
                             {item.subLabel && (
-                              <div className="text-xs text-slate-400 truncate mt-0.5">
+                              <div className="text-xs text-app-secondary dark:text-slate-400 truncate mt-0.5">
                                 {item.subLabel}
                               </div>
                             )}
@@ -874,11 +874,11 @@ export function AthleteShardRebuilder() {
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="shard-lifter-ids"
-                  className="text-sm font-semibold text-slate-200"
+                  className="text-sm font-semibold text-app-primary dark:text-slate-200"
                 >
-                  Specific Internal Lifter IDs <span className="text-slate-500 font-normal">(Optional)</span>
+                  Specific Internal Lifter IDs <span className="text-app-tertiary dark:text-slate-500 font-normal">(Optional)</span>
                 </label>
-                <span className="text-[11px] font-mono text-slate-500">--ids</span>
+                <span className="text-[11px] font-mono text-app-tertiary dark:text-slate-500">--ids</span>
               </div>
               <input
                 id="shard-lifter-ids"
@@ -891,14 +891,14 @@ export function AthleteShardRebuilder() {
                     ? `e.g. 10421, 10895, 11203 (${singleFederationKey?.toUpperCase()} lifter IDs)`
                     : 'Select exactly one federation above to target specific lifter IDs'
                 }
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400/70 disabled:opacity-50 disabled:cursor-not-allowed font-mono"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-app-primary dark:bg-slate-950/80 border border-app-primary dark:border-slate-700/80 text-sm text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none focus:border-amber-700 dark:focus:border-amber-400/70 disabled:opacity-50 disabled:cursor-not-allowed font-mono"
               />
-              <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <p className="text-xs text-app-secondary dark:text-slate-400 flex items-center gap-1.5">
+                <Info className="w-3.5 h-3.5 text-app-tertiary dark:text-slate-500 shrink-0" />
                 {isSingleFederationSelected ? (
                   <span>
                     Comma-separated database primary keys:{' '}
-                    <code className="text-slate-200">
+                    <code className="text-app-primary dark:text-slate-200">
                       {singleFederationKey === 'iwf'
                         ? 'iwf_lifters.db_lifter_id'
                         : singleFederationKey === 'usaw'
@@ -925,11 +925,11 @@ export function AthleteShardRebuilder() {
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="shard-limit"
-                  className="text-sm font-semibold text-slate-200"
+                  className="text-sm font-semibold text-app-primary dark:text-slate-200"
                 >
-                  Per-Federation Cap <span className="text-slate-500 font-normal">(Optional)</span>
+                  Per-Federation Cap <span className="text-app-tertiary dark:text-slate-500 font-normal">(Optional)</span>
                 </label>
-                <span className="text-[11px] font-mono text-slate-500">--limit</span>
+                <span className="text-[11px] font-mono text-app-tertiary dark:text-slate-500">--limit</span>
               </div>
               <input
                 id="shard-limit"
@@ -940,9 +940,9 @@ export function AthleteShardRebuilder() {
                 onChange={(e) => setLimitInput(e.target.value)}
                 disabled={isRunning}
                 placeholder="No limit"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400/70 disabled:opacity-50 font-mono"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-app-primary dark:bg-slate-950/80 border border-app-primary dark:border-slate-700/80 text-sm text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none focus:border-amber-700 dark:focus:border-amber-400/70 disabled:opacity-50 font-mono"
               />
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-app-secondary dark:text-slate-400">
                 Maximum athlete targets processed per federation (useful for bounded test runs).
               </p>
             </div>
@@ -954,7 +954,7 @@ export function AthleteShardRebuilder() {
               className={`flex items-start gap-3 p-3.5 rounded-xl border transition cursor-pointer ${
                 refreshBenchmarks
                   ? 'bg-sky-500/10 border-sky-500/40'
-                  : 'bg-slate-950/50 border-slate-800 hover:border-slate-700'
+                  : 'bg-app-primary dark:bg-slate-950/50 border-app-primary dark:border-slate-800 hover:border-[color:var(--border-hover)] dark:hover:border-slate-700'
               } ${isRunning ? 'opacity-60 pointer-events-none' : ''}`}
             >
               <input
@@ -962,15 +962,15 @@ export function AthleteShardRebuilder() {
                 checked={refreshBenchmarks}
                 onChange={(e) => setRefreshBenchmarks(e.target.checked)}
                 disabled={isRunning}
-                className="mt-1 rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500"
+                className="mt-1 rounded border-[color:var(--border-hover)] dark:border-slate-600 bg-app-secondary dark:bg-slate-900 text-sky-800 dark:text-sky-500 focus:ring-sky-500"
               />
               <div>
-                <div className="text-sm font-semibold text-slate-200">
+                <div className="text-sm font-semibold text-app-primary dark:text-slate-200">
                   Refresh Benchmarks First
                 </div>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-app-secondary dark:text-slate-400 mt-0.5">
                   Regenerates population statistics and historical benchmark reference files before compiling
-                  shards (<code className="text-slate-300">--refresh-benchmarks</code>).
+                  shards (<code className="text-app-secondary dark:text-slate-300">--refresh-benchmarks</code>).
                 </p>
               </div>
             </label>
@@ -979,7 +979,7 @@ export function AthleteShardRebuilder() {
               className={`flex items-start gap-3 p-3.5 rounded-xl border transition cursor-pointer ${
                 clustersOnly
                   ? 'bg-violet-500/10 border-violet-500/40'
-                  : 'bg-slate-950/50 border-slate-800 hover:border-slate-700'
+                  : 'bg-app-primary dark:bg-slate-950/50 border-app-primary dark:border-slate-800 hover:border-[color:var(--border-hover)] dark:hover:border-slate-700'
               } ${isRunning ? 'opacity-60 pointer-events-none' : ''}`}
             >
               <input
@@ -987,15 +987,15 @@ export function AthleteShardRebuilder() {
                 checked={clustersOnly}
                 onChange={(e) => setClustersOnly(e.target.checked)}
                 disabled={isRunning}
-                className="mt-1 rounded border-slate-600 bg-slate-900 text-violet-500 focus:ring-violet-500"
+                className="mt-1 rounded border-[color:var(--border-hover)] dark:border-slate-600 bg-app-secondary dark:bg-slate-900 text-violet-800 dark:text-violet-500 focus:ring-violet-500"
               />
               <div>
-                <div className="text-sm font-semibold text-slate-200">
+                <div className="text-sm font-semibold text-app-primary dark:text-slate-200">
                   Linked Clusters Only
                 </div>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-app-secondary dark:text-slate-400 mt-0.5">
                   Rebuilds only athletes participating in cross-federation linked identity clusters (
-                  <code className="text-slate-300">--clusters-only</code>).
+                  <code className="text-app-secondary dark:text-slate-300">--clusters-only</code>).
                 </p>
               </div>
             </label>
@@ -1004,7 +1004,7 @@ export function AthleteShardRebuilder() {
               className={`flex items-start gap-3 p-3.5 rounded-xl border transition cursor-pointer ${
                 dryRun
                   ? 'bg-amber-500/10 border-amber-500/40'
-                  : 'bg-slate-950/50 border-slate-800 hover:border-slate-700'
+                  : 'bg-app-primary dark:bg-slate-950/50 border-app-primary dark:border-slate-800 hover:border-[color:var(--border-hover)] dark:hover:border-slate-700'
               } ${isRunning ? 'opacity-60 pointer-events-none' : ''}`}
             >
               <input
@@ -1012,22 +1012,22 @@ export function AthleteShardRebuilder() {
                 checked={dryRun}
                 onChange={(e) => setDryRun(e.target.checked)}
                 disabled={isRunning}
-                className="mt-1 rounded border-slate-600 bg-slate-900 text-amber-500 focus:ring-amber-500"
+                className="mt-1 rounded border-[color:var(--border-hover)] dark:border-slate-600 bg-app-secondary dark:bg-slate-900 text-amber-800 dark:text-amber-500 focus:ring-amber-500"
               />
               <div>
-                <div className="text-sm font-semibold text-slate-200">Dry Run Preview</div>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <div className="text-sm font-semibold text-app-primary dark:text-slate-200">Dry Run Preview</div>
+                <p className="text-xs text-app-secondary dark:text-slate-400 mt-0.5">
                   Counts planned athlete targets per federation without writing any shard files (
-                  <code className="text-slate-300">--dry-run</code>).
+                  <code className="text-app-secondary dark:text-slate-300">--dry-run</code>).
                 </p>
               </div>
             </label>
           </div>
 
           {/* Command Preview + Action Buttons */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-2 border-t border-slate-800">
-            <div className="flex-1 min-w-0 bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2.5 overflow-x-auto">
-              <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-2 border-t border-app-primary dark:border-slate-800">
+            <div className="flex-1 min-w-0 bg-app-primary dark:bg-slate-950/80 border border-app-primary dark:border-slate-800 rounded-xl px-3.5 py-2.5 overflow-x-auto">
+              <div className="text-[10px] uppercase tracking-wider text-app-tertiary dark:text-slate-500 font-semibold mb-1">
                 {plannedJobs.length > 1
                   ? `Queued Script Commands (${plannedJobs.length} Federation Jobs)`
                   : 'Queued Script Flags'}
@@ -1035,7 +1035,7 @@ export function AthleteShardRebuilder() {
               <div className="space-y-1">
                 {plannedJobs.map((job, idx) => (
                   <div key={idx}>
-                    <code className="text-xs text-amber-300 font-mono whitespace-nowrap">
+                    <code className="text-xs text-amber-800 dark:text-amber-300 font-mono whitespace-nowrap">
                       rebuild_athlete_shards {job.flags.join(' ')}
                     </code>
                   </div>
@@ -1049,7 +1049,7 @@ export function AthleteShardRebuilder() {
                   type="button"
                   onClick={handleCancelRun}
                   disabled={isCancelling}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-200 transition cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-900 dark:text-rose-200 transition cursor-pointer disabled:opacity-50"
                 >
                   {isCancelling ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -1065,8 +1065,8 @@ export function AthleteShardRebuilder() {
                 disabled={isRunning || (!hasSelectedAthletes && selectedFederations.length === 0)}
                 className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition shadow-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                   dryRun
-                    ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    ? 'bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 text-white'
+                    : 'bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white'
                 }`}
               >
                 {isRunning ? (
@@ -1096,30 +1096,30 @@ export function AthleteShardRebuilder() {
 
         {/* Status Alerts */}
         {queuedBatchNotice && (
-          <div className="mt-5 p-4 rounded-xl bg-sky-950/50 border border-sky-500/40 flex items-start gap-3 text-sm text-sky-200">
-            <Info className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
+          <div className="mt-5 p-4 rounded-xl bg-sky-50 dark:bg-sky-950/50 border border-sky-500/40 flex items-start gap-3 text-sm text-sky-900 dark:text-sky-200">
+            <Info className="w-5 h-5 text-sky-800 dark:text-sky-400 shrink-0 mt-0.5" />
             <div>
-              <div className="font-semibold text-sky-100">Multiple Federation Jobs Queued</div>
-              <p className="text-xs text-sky-200/90 mt-0.5">{queuedBatchNotice}</p>
+              <div className="font-semibold text-sky-900 dark:text-sky-100">Multiple Federation Jobs Queued</div>
+              <p className="text-xs text-sky-900 dark:text-sky-200/90 mt-0.5">{queuedBatchNotice}</p>
             </div>
           </div>
         )}
         {errorMsg && (
-          <div className="mt-5 p-4 rounded-xl bg-rose-950/50 border border-rose-500/40 flex items-start gap-3 text-sm text-rose-200">
-            <XCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+          <div className="mt-5 p-4 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-500/40 flex items-start gap-3 text-sm text-rose-900 dark:text-rose-200">
+            <XCircle className="w-5 h-5 text-rose-800 dark:text-rose-400 shrink-0 mt-0.5" />
             <div>
-              <div className="font-semibold text-rose-100">Rebuild Error</div>
-              <p className="text-xs text-rose-200/90 mt-0.5">{errorMsg}</p>
+              <div className="font-semibold text-rose-900 dark:text-rose-100">Rebuild Error</div>
+              <p className="text-xs text-rose-900 dark:text-rose-200/90 mt-0.5">{errorMsg}</p>
             </div>
           </div>
         )}
 
         {cancelledMsg && (
-          <div className="mt-5 p-4 rounded-xl bg-slate-800/70 border border-slate-600/60 flex items-start gap-3 text-sm text-slate-200">
-            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <div className="mt-5 p-4 rounded-xl bg-app-tertiary dark:bg-slate-800/70 border border-[color:var(--border-hover)] dark:border-slate-600/60 flex items-start gap-3 text-sm text-app-primary dark:text-slate-200">
+            <AlertTriangle className="w-5 h-5 text-amber-800 dark:text-amber-400 shrink-0 mt-0.5" />
             <div>
-              <div className="font-semibold text-white">Run Cancelled</div>
-              <p className="text-xs text-slate-300 mt-0.5">{cancelledMsg}</p>
+              <div className="font-semibold text-app-primary dark:text-white">Run Cancelled</div>
+              <p className="text-xs text-app-secondary dark:text-slate-300 mt-0.5">{cancelledMsg}</p>
             </div>
           </div>
         )}
@@ -1127,35 +1127,35 @@ export function AthleteShardRebuilder() {
 
       {/* Structured Completion Summary */}
       {summary && (
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+        <div className="bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-800 rounded-2xl p-6 shadow-sm dark:shadow-xl space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <CheckCircle2
                 className={`w-5 h-5 ${
-                  (summary.failures ?? 0) > 0 ? 'text-amber-400' : 'text-emerald-400'
+                  (summary.failures ?? 0) > 0 ? 'text-amber-800 dark:text-amber-400' : 'text-emerald-800 dark:text-emerald-400'
                 }`}
               />
-              <h3 className="text-lg font-bold text-white">Shard Rebuild Summary</h3>
+              <h3 className="text-lg font-bold text-app-primary dark:text-white">Shard Rebuild Summary</h3>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
               {summary.isDryRun && (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300">
                   Dry Run
                 </span>
               )}
               {summary.clustersOnly && (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-violet-500/15 border border-violet-500/30 text-violet-300">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-violet-500/15 border border-violet-500/30 text-violet-800 dark:text-violet-300">
                   Linked Clusters Only
                 </span>
               )}
               {summary.refreshBenchmarks && (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 border border-sky-500/30 text-sky-300">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 border border-sky-500/30 text-sky-800 dark:text-sky-300">
                   Benchmarks Refreshed
                 </span>
               )}
               {Array.isArray(summary.federations) && summary.federations.length > 0 && (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono bg-slate-800 border border-slate-700 text-slate-300">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono bg-app-tertiary dark:bg-slate-800 border border-app-primary dark:border-slate-700 text-app-secondary dark:text-slate-300">
                   {summary.federations.map((f) => f.toUpperCase()).join(', ')}
                 </span>
               )}
@@ -1164,37 +1164,37 @@ export function AthleteShardRebuilder() {
 
           {/* Top-level KPIs */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
-              <div className="text-xs text-slate-400">Targets Planned</div>
-              <div className="text-2xl font-bold text-white mt-1">
+            <div className="p-3.5 rounded-xl bg-app-primary dark:bg-slate-950/70 border border-app-primary dark:border-slate-800">
+              <div className="text-xs text-app-secondary dark:text-slate-400">Targets Planned</div>
+              <div className="text-2xl font-bold text-app-primary dark:text-white mt-1">
                 {(summary.targetsPlanned ?? 0).toLocaleString()}
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
-              <div className="text-xs text-slate-400">Targets Processed</div>
-              <div className="text-2xl font-bold text-sky-300 mt-1">
+            <div className="p-3.5 rounded-xl bg-app-primary dark:bg-slate-950/70 border border-app-primary dark:border-slate-800">
+              <div className="text-xs text-app-secondary dark:text-slate-400">Targets Processed</div>
+              <div className="text-2xl font-bold text-sky-800 dark:text-sky-300 mt-1">
                 {(summary.targetsProcessed ?? 0).toLocaleString()}
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
-              <div className="text-xs text-slate-400">Total Shards Written</div>
-              <div className="text-2xl font-bold text-emerald-300 mt-1">
+            <div className="p-3.5 rounded-xl bg-app-primary dark:bg-slate-950/70 border border-app-primary dark:border-slate-800">
+              <div className="text-xs text-app-secondary dark:text-slate-400">Total Shards Written</div>
+              <div className="text-2xl font-bold text-emerald-800 dark:text-emerald-300 mt-1">
                 {(summary.totalShardsWritten ?? 0).toLocaleString()}
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
-              <div className="text-xs text-slate-400">Failures</div>
+            <div className="p-3.5 rounded-xl bg-app-primary dark:bg-slate-950/70 border border-app-primary dark:border-slate-800">
+              <div className="text-xs text-app-secondary dark:text-slate-400">Failures</div>
               <div
                 className={`text-2xl font-bold mt-1 ${
-                  (summary.failures ?? 0) > 0 ? 'text-rose-400' : 'text-slate-300'
+                  (summary.failures ?? 0) > 0 ? 'text-rose-800 dark:text-rose-400' : 'text-app-secondary dark:text-slate-300'
                 }`}
               >
                 {(summary.failures ?? 0).toLocaleString()}
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
-              <div className="text-xs text-slate-400">Execution Time</div>
-              <div className="text-2xl font-bold text-slate-200 mt-1">
+            <div className="p-3.5 rounded-xl bg-app-primary dark:bg-slate-950/70 border border-app-primary dark:border-slate-800">
+              <div className="text-xs text-app-secondary dark:text-slate-400">Execution Time</div>
+              <div className="text-2xl font-bold text-app-primary dark:text-slate-200 mt-1">
                 {formatDurationMs(summary.executionTimeMs)}
               </div>
             </div>
@@ -1202,10 +1202,10 @@ export function AthleteShardRebuilder() {
 
           {/* Per-Federation Breakdown Table */}
           {byFederationEntries.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-slate-800">
+            <div className="overflow-x-auto rounded-xl border border-app-primary dark:border-slate-800">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
-                  <tr className="bg-slate-950/80 border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
+                  <tr className="bg-app-primary dark:bg-slate-950/80 border-b border-app-primary dark:border-slate-800 text-xs uppercase tracking-wider text-app-secondary dark:text-slate-400">
                     <th className="py-2.5 px-4 font-semibold">Federation</th>
                     <th className="py-2.5 px-4 font-semibold text-right">Targets</th>
                     <th className="py-2.5 px-4 font-semibold text-right">Processed</th>
@@ -1213,24 +1213,24 @@ export function AthleteShardRebuilder() {
                     <th className="py-2.5 px-4 font-semibold text-right">Failures</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
+                <tbody className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800/80">
                   {byFederationEntries.map(([fedKey, stats]) => (
-                    <tr key={fedKey} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="py-2.5 px-4 font-medium text-slate-200">
+                    <tr key={fedKey} className="hover:bg-app-surface dark:hover:bg-slate-800/30 transition-colors">
+                      <td className="py-2.5 px-4 font-medium text-app-primary dark:text-slate-200">
                         {FEDERATION_DISPLAY_NAMES[fedKey.toLowerCase()] || fedKey.toUpperCase()}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono text-slate-300">
+                      <td className="py-2.5 px-4 text-right font-mono text-app-secondary dark:text-slate-300">
                         {(stats?.targets ?? 0).toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono text-sky-300">
+                      <td className="py-2.5 px-4 text-right font-mono text-sky-800 dark:text-sky-300">
                         {(stats?.processed ?? 0).toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono text-emerald-300">
+                      <td className="py-2.5 px-4 text-right font-mono text-emerald-800 dark:text-emerald-300">
                         {(stats?.shardsWritten ?? 0).toLocaleString()}
                       </td>
                       <td
                         className={`py-2.5 px-4 text-right font-mono ${
-                          (stats?.failures ?? 0) > 0 ? 'text-rose-400 font-semibold' : 'text-slate-400'
+                          (stats?.failures ?? 0) > 0 ? 'text-rose-800 dark:text-rose-400 font-semibold' : 'text-app-secondary dark:text-slate-400'
                         }`}
                       >
                         {(stats?.failures ?? 0).toLocaleString()}
@@ -1246,18 +1246,18 @@ export function AthleteShardRebuilder() {
 
       {/* Live Console Output */}
       {(activeRun || logs) && (
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-          <div className="flex items-center justify-between px-4 py-3 bg-slate-950/80 border-b border-slate-800">
+        <div className="bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm dark:shadow-xl">
+          <div className="flex items-center justify-between px-4 py-3 bg-app-primary dark:bg-slate-950/80 border-b border-app-primary dark:border-slate-800">
             <button
               type="button"
               onClick={() => setShowLogs((prev) => !prev)}
-              className="flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-white cursor-pointer"
+              className="flex items-center gap-2 text-sm font-semibold text-app-primary dark:text-slate-200 hover:text-app-primary dark:hover:text-white cursor-pointer"
             >
               {showLogs ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-              <Terminal className="w-4 h-4 text-amber-400" />
+              <Terminal className="w-4 h-4 text-amber-800 dark:text-amber-400" />
               <span>Live Worker Console</span>
               {activeRun && (
-                <span className="text-xs font-mono text-slate-400 ml-1">
+                <span className="text-xs font-mono text-app-secondary dark:text-slate-400 ml-1">
                   (Run #{activeRun.id})
                 </span>
               )}
@@ -1267,11 +1267,11 @@ export function AthleteShardRebuilder() {
               type="button"
               onClick={handleCopyLogs}
               disabled={!logs}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-app-tertiary dark:bg-slate-800 hover:bg-app-surface dark:hover:bg-slate-700 text-app-secondary dark:text-slate-300 transition cursor-pointer disabled:opacity-40"
             >
               {copiedLogs ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <Check className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400" />
                   <span>Copied</span>
                 </>
               ) : (
@@ -1287,33 +1287,33 @@ export function AthleteShardRebuilder() {
             <pre
               ref={logContainerRef}
               onScroll={handleLogScroll}
-              className="p-4 text-xs font-mono text-slate-300 bg-slate-950/90 max-h-96 overflow-auto whitespace-pre-wrap break-words leading-relaxed"
+              className="bg-app-primary text-app-primary dark:bg-slate-950/90 dark:text-slate-300 p-4 text-xs font-mono max-h-96 overflow-auto whitespace-pre-wrap break-words leading-relaxed"
             >
-              {logs || (isRunning ? 'Waiting for worker output...' : 'No console output recorded.')}
+              {logs || <span className="text-app-tertiary dark:text-slate-400">{isRunning ? 'Waiting for worker output...' : 'No console output recorded.'}</span>}
             </pre>
           )}
         </div>
       )}
 
       {/* Recent Runs History */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-        <div className="flex items-center justify-between px-5 py-3.5 bg-slate-950/60 border-b border-slate-800">
+      <div className="bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm dark:shadow-xl">
+        <div className="flex items-center justify-between px-5 py-3.5 bg-app-primary dark:bg-slate-950/60 border-b border-app-primary dark:border-slate-800">
           <button
             type="button"
             onClick={() => setShowHistory((prev) => !prev)}
-            className="flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-white cursor-pointer"
+            className="flex items-center gap-2 text-sm font-semibold text-app-primary dark:text-slate-200 hover:text-app-primary dark:hover:text-white cursor-pointer"
           >
             {showHistory ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-            <History className="w-4 h-4 text-slate-400" />
+            <History className="w-4 h-4 text-app-secondary dark:text-slate-400" />
             <span>Recent Shard Rebuild Runs</span>
-            <span className="text-xs text-slate-500 font-normal">({recentRuns.length})</span>
+            <span className="text-xs text-app-tertiary dark:text-slate-500 font-normal">({recentRuns.length})</span>
           </button>
 
           <button
             type="button"
             onClick={fetchRecentRuns}
             disabled={loadingHistory}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-app-tertiary dark:bg-slate-800 hover:bg-app-surface dark:hover:bg-slate-700 text-app-secondary dark:text-slate-300 transition cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingHistory ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -1321,9 +1321,9 @@ export function AthleteShardRebuilder() {
         </div>
 
         {showHistory && (
-          <div className="divide-y divide-slate-800/80">
+          <div className="divide-y divide-[color:var(--border-primary)] dark:divide-slate-800/80">
             {recentRuns.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500">
+              <div className="p-6 text-center text-xs text-app-tertiary dark:text-slate-500">
                 {loadingHistory
                   ? 'Loading recent shard rebuild runs...'
                   : 'No shard rebuild runs have been queued yet.'}
@@ -1337,12 +1337,12 @@ export function AthleteShardRebuilder() {
                     key={run.id}
                     onClick={() => handleInspectRun(run.id)}
                     className={`px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer transition-colors ${
-                      isSelected ? 'bg-amber-500/10' : 'hover:bg-slate-800/40'
+                      isSelected ? 'bg-amber-500/10' : 'hover:bg-app-surface dark:hover:bg-slate-800/40'
                     }`}
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-mono font-semibold text-white">
+                        <span className="text-xs font-mono font-semibold text-app-primary dark:text-white">
                           Run #{run.id}
                         </span>
                         <span
@@ -1352,17 +1352,17 @@ export function AthleteShardRebuilder() {
                         >
                           {run.status}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+                        <span className="inline-flex items-center gap-1 text-xs text-app-secondary dark:text-slate-400">
                           <Clock className="w-3 h-3" />
                           {formatEasternTimestamp(run.created_at)}
                         </span>
                         {run.duration_ms !== null && run.duration_ms !== undefined && (
-                          <span className="text-xs text-slate-500 font-mono">
+                          <span className="text-xs text-app-tertiary dark:text-slate-500 font-mono">
                             ({formatDurationMs(run.duration_ms)})
                           </span>
                         )}
                       </div>
-                      <div className="text-xs font-mono text-slate-400 truncate">
+                      <div className="text-xs font-mono text-app-secondary dark:text-slate-400 truncate">
                         {Array.isArray(run.args_json) && run.args_json.length > 0
                           ? run.args_json.join(' ')
                           : run.command_preview || '—'}
@@ -1372,18 +1372,18 @@ export function AthleteShardRebuilder() {
                     <div className="flex items-center gap-3 text-xs shrink-0">
                       {runSummary && typeof runSummary.totalShardsWritten === 'number' && (
                         <div className="text-right">
-                          <span className="text-emerald-300 font-mono font-semibold">
+                          <span className="text-emerald-800 dark:text-emerald-300 font-mono font-semibold">
                             {runSummary.totalShardsWritten.toLocaleString()}
                           </span>{' '}
-                          <span className="text-slate-400">shards</span>
+                          <span className="text-app-secondary dark:text-slate-400">shards</span>
                           {typeof runSummary.targetsProcessed === 'number' && (
-                            <span className="text-slate-500 ml-1.5">
+                            <span className="text-app-tertiary dark:text-slate-500 ml-1.5">
                               ({runSummary.targetsProcessed.toLocaleString()} targets)
                             </span>
                           )}
                         </div>
                       )}
-                      <span className="text-xs font-medium text-amber-300">Inspect</span>
+                      <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Inspect</span>
                     </div>
                   </div>
                 );

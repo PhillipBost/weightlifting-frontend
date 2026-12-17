@@ -17,18 +17,18 @@ export function isCancellableAdminScriptRunStatus(status?: AdminScriptRunStatus 
 export function getAdminScriptRunStatusBadgeClass(status?: AdminScriptRunStatus | null): string {
   switch (status) {
     case 'SUCCESS':
-      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+      return 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30';
     case 'FAILED':
-      return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+      return 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/30';
     case 'CANCEL_REQUESTED':
-      return 'bg-orange-500/15 text-orange-300 border-orange-500/30';
+      return 'bg-orange-500/15 text-orange-800 dark:text-orange-300 border-orange-500/30';
     case 'CANCELLED':
-      return 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+      return 'bg-slate-500/15 text-app-secondary dark:text-slate-300 border-slate-500/30';
     case 'QUEUED':
-      return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+      return 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30';
     case 'RUNNING':
     default:
-      return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+      return 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30';
   }
 }
 

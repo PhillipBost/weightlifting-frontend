@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
+import { LocalhostBadge, LocalhostNotice, useIsLocalhost } from './LocalExecution';
 import Link from 'next/link';
 import {
   GitCompareArrows,
@@ -41,6 +42,7 @@ interface LinkerSummary {
  * re-scraping or force-importing meet results.
  */
 export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }) {
+  const isLocalhost = useIsLocalhost();
   const [scopeType, setScopeType] = useState<ScopeType>('days');
   const [days, setDays] = useState<string>('3');
   const [eventId, setEventId] = useState<string>('');
@@ -216,20 +218,18 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
   };
 
   return (
-    <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-5">
+    <div className="p-5 rounded-2xl bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-800 shadow-sm dark:shadow-xl space-y-5">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-start gap-2.5">
-          <div className="p-2 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-400 shrink-0">
+          <div className="p-2 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-800 dark:text-sky-400 shrink-0">
             <GitCompareArrows className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2 flex-wrap">
+            <h3 className="text-base font-bold text-app-primary dark:text-white flex items-center gap-2 flex-wrap">
               <span>Standalone Cross-Federation Athlete Linker</span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-950 text-sky-300 border border-sky-800">
-                link-new-iwf-athletes.js
-              </span>
+              <LocalhostBadge />
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-app-secondary dark:text-slate-400 mt-0.5">
               Run USAW ↔ IWF (Phases 1–2) or IWF ↔ OWLCMS (Phase 3) athlete matching and back-check historical meets without re-scraping or overwriting meet results.
             </p>
           </div>
@@ -238,16 +238,16 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Controls */}
-        <div className="lg:col-span-5 space-y-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800/80">
+        <div className="lg:col-span-5 space-y-4 p-4 rounded-xl bg-app-primary dark:bg-slate-950/60 border border-app-primary dark:border-slate-800/80">
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-app-secondary dark:text-slate-300 mb-1.5">
               Target Scope
             </label>
             <select
               value={scopeType}
               onChange={(e) => setScopeType(e.target.value as ScopeType)}
               disabled={isRunning}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-sky-500"
+              className="w-full px-3 py-2 rounded-xl bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-800 text-xs text-app-primary dark:text-white focus:outline-none focus:border-sky-700 dark:focus:border-sky-500"
             >
               <option value="days">Recent Updates (--days)</option>
               <option value="event_id">Single IWF Event (--event-id)</option>
@@ -259,7 +259,7 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
 
           {scopeType === 'days' && (
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-app-secondary dark:text-slate-300 mb-1">
                 Lookback Window (Days)
               </label>
               <input
@@ -269,14 +269,14 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
                 value={days}
                 onChange={(e) => setDays(e.target.value)}
                 disabled={isRunning}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-sky-500"
+                className="w-full px-3 py-2 rounded-xl bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-800 text-xs text-app-primary dark:text-white focus:outline-none focus:border-sky-700 dark:focus:border-sky-500"
               />
             </div>
           )}
 
           {scopeType === 'event_id' && (
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-app-secondary dark:text-slate-300 mb-1">
                 IWF Event ID or URL
               </label>
               <input
@@ -285,14 +285,14 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
                 onChange={(e) => setEventId(e.target.value)}
                 placeholder="e.g. 676 or https://iwf.sport/results/.../?event_id=676"
                 disabled={isRunning}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full px-3 py-2 rounded-xl bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-800 text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none focus:border-sky-700 dark:focus:border-sky-500"
               />
             </div>
           )}
 
           {scopeType === 'year' && (
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-app-secondary dark:text-slate-300 mb-1">
                 Competition Year
               </label>
               <input
@@ -302,14 +302,14 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
                 value={year}
                 onChange={(e) => setYear(e.target.value)}
                 disabled={isRunning}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-sky-500"
+                className="w-full px-3 py-2 rounded-xl bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-800 text-xs text-app-primary dark:text-white focus:outline-none focus:border-sky-700 dark:focus:border-sky-500"
               />
             </div>
           )}
 
           {scopeType === 'athlete_name' && (
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-app-secondary dark:text-slate-300 mb-1">
                 Athlete Name
               </label>
               <input
@@ -318,20 +318,20 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
                 onChange={(e) => setAthleteName(e.target.value)}
                 placeholder="e.g. Hampton MORRIS"
                 disabled={isRunning}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full px-3 py-2 rounded-xl bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-800 text-xs text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none focus:border-sky-700 dark:focus:border-sky-500"
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-app-secondary dark:text-slate-300 mb-1.5">
               Federation / Phase Isolation
             </label>
             <select
               value={federation}
               onChange={(e) => setFederation(e.target.value as FederationMode)}
               disabled={isRunning}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-sky-500"
+              className="w-full px-3 py-2 rounded-xl bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-800 text-xs text-app-primary dark:text-white focus:outline-none focus:border-sky-700 dark:focus:border-sky-500"
             >
               <option value="all">All Phases (USAW ↔ IWF + IWF ↔ OWLCMS)</option>
               <option value="usaw">USAW ↔ IWF Only (Phases 1–2)</option>
@@ -339,19 +339,19 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
             </select>
           </div>
 
-          <div className="pt-2 border-t border-slate-800/80 space-y-2">
+          <div className="pt-2 border-t border-app-primary dark:border-slate-800/80 space-y-2">
             <label className="flex items-start gap-2.5 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={dryRun}
                 onChange={(e) => setDryRun(e.target.checked)}
                 disabled={isRunning}
-                className="mt-0.5 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-0"
+                className="mt-0.5 rounded border-app-primary dark:border-slate-700 bg-app-primary dark:bg-slate-950 text-amber-800 dark:text-amber-500 focus:ring-0"
               />
               <div className="text-xs">
-                <span className="font-semibold text-slate-200">Dry Run (--dry-run)</span>
-                <p className="text-[11px] text-slate-400">
-                  Simulate matching and staging without writing to <code className="text-slate-300">athlete_aliases</code> or <code className="text-slate-300">admin_review_queue</code>.
+                <span className="font-semibold text-app-primary dark:text-slate-200">Dry Run (--dry-run)</span>
+                <p className="text-[11px] text-app-secondary dark:text-slate-400">
+                  Simulate matching and staging without writing to <code className="text-app-secondary dark:text-slate-300">athlete_aliases</code> or <code className="text-app-secondary dark:text-slate-300">admin_review_queue</code>.
                 </p>
               </div>
             </label>
@@ -362,25 +362,26 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
                 checked={reEvaluate}
                 onChange={(e) => setReEvaluate(e.target.checked)}
                 disabled={isRunning}
-                className="mt-0.5 rounded border-slate-700 bg-slate-950 text-sky-500 focus:ring-0"
+                className="mt-0.5 rounded border-app-primary dark:border-slate-700 bg-app-primary dark:bg-slate-950 text-sky-800 dark:text-sky-500 focus:ring-0"
               />
               <div className="text-xs">
-                <span className="font-semibold text-slate-200">Re-evaluate Existing (--re-evaluate)</span>
-                <p className="text-[11px] text-slate-400">
+                <span className="font-semibold text-app-primary dark:text-slate-200">Re-evaluate Existing (--re-evaluate)</span>
+                <p className="text-[11px] text-app-secondary dark:text-slate-400">
                   Re-check athletes even if previously evaluated against older matching rules.
                 </p>
               </div>
             </label>
           </div>
 
+          {!isLocalhost && <LocalhostNotice />}
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={isRunning}
+              disabled={!isLocalhost || isRunning}
               onClick={handleRunLinker}
-              className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 cursor-pointer ${dryRun
-                  ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                  : 'bg-sky-600 hover:bg-sky-500 text-white'
+              className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed ${dryRun
+                  ? 'bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 text-white'
+                  : 'bg-sky-700 dark:bg-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500 text-white'
                 }`}
             >
               {isRunning ? (
@@ -400,7 +401,7 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
               <button
                 type="button"
                 onClick={handleAbortLinker}
-                className="py-2.5 px-3.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow-lg cursor-pointer shrink-0"
+                className="py-2.5 px-3.5 rounded-xl text-xs font-bold bg-rose-700 dark:bg-rose-600 hover:bg-rose-800 dark:hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow-lg cursor-pointer shrink-0"
                 title="Abort running linker process"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
@@ -413,29 +414,29 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
         {/* Output & Summary */}
         <div className="lg:col-span-7 space-y-3">
           {statusMessage && (
-            <div className="p-3 rounded-xl bg-sky-950/40 border border-sky-800/60 text-xs text-sky-200 flex items-center gap-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400 shrink-0" />
+            <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800/60 text-xs text-sky-900 dark:text-sky-200 flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-800 dark:text-sky-400 shrink-0" />
               <span>{statusMessage}</span>
             </div>
           )}
 
           {errorMessage && (
-            <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-200 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800/60 text-xs text-rose-900 dark:text-rose-200 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 shrink-0" />
               <span>{errorMessage}</span>
             </div>
           )}
 
           {summary && (
-            <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+            <div className="p-4 rounded-xl bg-app-primary dark:bg-slate-950/70 border border-app-primary dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2 text-xs font-bold text-white">
-                  <CheckCircle className="w-4 h-4 text-emerald-400" />
+                <div className="flex items-center gap-2 text-xs font-bold text-app-primary dark:text-white">
+                  <CheckCircle className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
                   <span>
                     {summary.isDryRun ? 'Dry-Run Linker Summary' : 'Linker Execution Summary'}
                   </span>
                   {summary.executionTimeMs !== undefined && (
-                    <span className="text-[11px] font-normal text-slate-400">
+                    <span className="text-[11px] font-normal text-app-secondary dark:text-slate-400">
                       ({(summary.executionTimeMs / 1000).toFixed(1)}s)
                     </span>
                   )}
@@ -444,7 +445,7 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
                 {newlyStaged > 0 && (
                   <Link
                     href="/admin/review"
-                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-400/40 transition flex items-center gap-1"
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-800 dark:text-indigo-300 border border-indigo-400/40 transition flex items-center gap-1"
                   >
                     <span>Review {newlyStaged} newly staged athlete {newlyStaged === 1 ? 'pair' : 'pairs'}</span>
                     <ExternalLink className="w-3 h-3" />
@@ -453,45 +454,45 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-                <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                  <div className="text-sm font-bold text-white">{summary.meetsEvaluated ?? 0}</div>
-                  <div className="text-[10px] text-slate-400">Meets Checked</div>
+                <div className="p-2.5 rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800">
+                  <div className="text-sm font-bold text-app-primary dark:text-white">{summary.meetsEvaluated ?? 0}</div>
+                  <div className="text-[10px] text-app-secondary dark:text-slate-400">Meets Checked</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                  <div className="text-sm font-bold text-white">{summary.athletesEvaluated ?? 0}</div>
-                  <div className="text-[10px] text-slate-400">Athletes Evaluated</div>
+                <div className="p-2.5 rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800">
+                  <div className="text-sm font-bold text-app-primary dark:text-white">{summary.athletesEvaluated ?? 0}</div>
+                  <div className="text-[10px] text-app-secondary dark:text-slate-400">Athletes Evaluated</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                  <div className="text-sm font-bold text-emerald-300">
+                <div className="p-2.5 rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800">
+                  <div className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
                     +{summary.newUsawAliasesInserted ?? 0} / +{summary.owlcmsMatchesFound ?? 0}
                   </div>
-                  <div className="text-[10px] text-slate-400">IWF ↔ USAW / IWF ↔ OWLCMS</div>
+                  <div className="text-[10px] text-app-secondary dark:text-slate-400">IWF ↔ USAW / IWF ↔ OWLCMS</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                  <div className="text-sm font-bold text-amber-300">{newlyStaged}</div>
-                  <div className="text-[10px] text-slate-400">Athlete pairs newly staged for review</div>
+                <div className="p-2.5 rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800">
+                  <div className="text-sm font-bold text-amber-800 dark:text-amber-300">{newlyStaged}</div>
+                  <div className="text-[10px] text-app-secondary dark:text-slate-400">Athlete pairs newly staged for review</div>
                 </div>
               </div>
             </div>
           )}
 
-          <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-300">
+          <div className="p-3.5 rounded-xl bg-app-primary dark:bg-slate-950/70 border border-app-primary dark:border-slate-800 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-app-secondary dark:text-slate-300">
               <button
                 type="button"
                 onClick={() => setShowLogs((prev) => !prev)}
-                className="flex items-center gap-2 hover:text-white transition flex-1 text-left"
+                className="flex items-center gap-2 hover:text-app-primary dark:hover:text-white transition flex-1 text-left"
               >
-                <Terminal className="w-3.5 h-3.5 text-sky-400" />
+                <Terminal className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400" />
                 <span>Linker Console Output</span>
-                {showLogs ? <ChevronDown className="w-3.5 h-3.5 text-slate-500" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-500" />}
+                {showLogs ? <ChevronDown className="w-3.5 h-3.5 text-app-tertiary dark:text-slate-500" /> : <ChevronRight className="w-3.5 h-3.5 text-app-tertiary dark:text-slate-500" />}
               </button>
               <div className="flex items-center gap-2">
                 {!autoScrollLogs && liveLogs && (
                   <button
                     type="button"
                     onClick={jumpToBottom}
-                    className="px-2 py-1 rounded-lg bg-sky-950/80 hover:bg-sky-900/80 border border-sky-700/70 text-[11px] text-sky-300 transition cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/80 hover:bg-sky-100 dark:hover:bg-sky-900/80 border border-sky-300 dark:border-sky-700/70 text-[11px] text-sky-800 dark:text-sky-300 transition cursor-pointer"
                   >
                     Jump to bottom
                   </button>
@@ -500,9 +501,9 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
                   <button
                     type="button"
                     onClick={handleCopyLogs}
-                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] text-slate-300 flex items-center gap-1 transition cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-app-secondary dark:bg-slate-900 hover:bg-app-surface dark:hover:bg-slate-800 border border-app-primary dark:border-slate-700 text-[11px] text-app-secondary dark:text-slate-300 flex items-center gap-1 transition cursor-pointer"
                   >
-                    {copiedLogs ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                    {copiedLogs ? <Check className="w-3 h-3 text-emerald-800 dark:text-emerald-400" /> : <Copy className="w-3 h-3" />}
                     <span>{copiedLogs ? 'Copied' : 'Copy'}</span>
                   </button>
                 )}
@@ -513,9 +514,9 @@ export function IwfLinkerPanel({ onRunComplete }: { onRunComplete?: () => void }
               <pre
                 ref={logContainerRef}
                 onScroll={handleLogScroll}
-                className="p-3 rounded-lg bg-black/60 border border-slate-800/80 text-[11px] font-mono text-slate-300 max-h-72 overflow-y-auto whitespace-pre-wrap break-words"
+                className="bg-app-primary text-app-primary border-app-primary dark:text-slate-300 dark:border-slate-800/80 p-3 rounded-lg dark:bg-black/60 border text-[11px] font-mono max-h-72 overflow-y-auto whitespace-pre-wrap break-words"
               >
-                {liveLogs || 'Select a scope and phase on the left, then click Run Linker to stream inline Phase 1–3 matching output.'}
+                {liveLogs || <span className="text-app-tertiary dark:text-slate-400">Select a scope and phase on the left, then click Run Linker to stream inline Phase 1–3 matching output.</span>}
               </pre>
             )}
           </div>

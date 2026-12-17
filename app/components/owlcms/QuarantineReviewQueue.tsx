@@ -222,13 +222,13 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
       <div className="p-4 sm:p-5 rounded-2xl card-primary shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400">
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-400">
               <ShieldAlert className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base font-bold text-app-primary flex items-center gap-2 flex-wrap">
                 <span>OWLCMS Meet Collision Quarantine</span>
-                <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                   {counts.pending} Pending
                 </span>
               </h3>
@@ -241,7 +241,7 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
           <button
             onClick={() => fetchPendingMeets(statusFilter)}
             disabled={loading}
-            className="p-2 text-app-secondary hover:text-app-primary rounded-lg hover:bg-app-hover transition disabled:opacity-50"
+            className="p-2 text-app-secondary hover:text-app-primary rounded-lg hover:bg-app-surface transition disabled:opacity-50"
             title="Refresh Queue"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -263,7 +263,7 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
               className={`px-3 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                 statusFilter === tab.id
                   ? 'bg-app-secondary text-app-primary shadow-sm border border-app-primary'
-                  : 'text-app-secondary hover:text-app-primary hover:bg-app-hover'
+                  : 'text-app-secondary hover:text-app-primary hover:bg-app-surface'
               }`}
             >
               {tab.label}
@@ -282,9 +282,9 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
           }`}
         >
           {statusNotice.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-500 dark:text-emerald-400 flex-shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-800 dark:text-emerald-400 flex-shrink-0" />
           ) : (
-            <AlertTriangle className="w-4 h-4 text-rose-500 dark:text-rose-400 flex-shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 flex-shrink-0" />
           )}
           <span>{statusNotice.text}</span>
         </div>
@@ -296,7 +296,7 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
           <div className="flex items-start justify-between gap-3 pb-3 border-b border-app-primary">
             <div>
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-sky-400" />
+                <Sparkles className="w-4 h-4 text-sky-800 dark:text-sky-400" />
                 <h4 className="text-sm font-bold text-app-primary">
                   Enrichment Audit Report: Meet #{enrichAudit.meet_id} ({enrichAudit.meet_name})
                 </h4>
@@ -307,7 +307,7 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
             </div>
             <button
               onClick={() => setEnrichAudit(null)}
-              className="p-1 text-app-muted hover:text-app-primary rounded-lg hover:bg-app-hover transition"
+              className="p-1 text-app-tertiary dark:text-app-muted hover:text-app-primary rounded-lg hover:bg-app-surface transition"
               title="Close Audit Report"
             >
               <X className="w-4 h-4" />
@@ -318,21 +318,21 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
           {enrichAudit.lifters_updated > 0 ? (
             <div className="space-y-3">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-app-primary text-center">
+                <div className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary text-center">
                   <div className="text-xs text-app-secondary font-medium">🎂 Birth Dates</div>
-                  <div className="text-lg font-bold text-emerald-400">+{enrichAudit.stats.birth_dates_added}</div>
+                  <div className="text-lg font-bold text-emerald-800 dark:text-emerald-400">+{enrichAudit.stats.birth_dates_added}</div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-app-primary text-center">
+                <div className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary text-center">
                   <div className="text-xs text-app-secondary font-medium">🪪 Memberships</div>
-                  <div className="text-lg font-bold text-sky-400">+{enrichAudit.stats.memberships_added}</div>
+                  <div className="text-lg font-bold text-sky-800 dark:text-sky-400">+{enrichAudit.stats.memberships_added}</div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-app-primary text-center">
+                <div className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary text-center">
                   <div className="text-xs text-app-secondary font-medium">🏢 Clubs</div>
-                  <div className="text-lg font-bold text-indigo-400">+{enrichAudit.stats.clubs_added}</div>
+                  <div className="text-lg font-bold text-indigo-800 dark:text-indigo-400">+{enrichAudit.stats.clubs_added}</div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-app-primary text-center">
+                <div className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary text-center">
                   <div className="text-xs text-app-secondary font-medium">🏷️ Categories</div>
-                  <div className="text-lg font-bold text-amber-400">+{enrichAudit.stats.categories_updated}</div>
+                  <div className="text-lg font-bold text-amber-800 dark:text-amber-400">+{enrichAudit.stats.categories_updated}</div>
                 </div>
               </div>
 
@@ -343,13 +343,13 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                     Modified Athletes ({enrichAudit.athletes.length})
                   </span>
                   <div className="relative w-48">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-app-muted" />
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-app-tertiary dark:text-app-muted" />
                     <input
                       type="text"
                       placeholder="Filter athletes..."
                       value={auditSearchTerm}
                       onChange={(e) => setAuditSearchTerm(e.target.value)}
-                      className="w-full pl-8 pr-2.5 py-1 text-xs rounded-lg bg-app-secondary border border-app-primary text-app-primary placeholder:text-app-muted focus:outline-none focus:border-sky-500"
+                      className="w-full pl-8 pr-2.5 py-1 text-xs rounded-lg bg-app-secondary border border-app-primary text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted focus:outline-none focus:border-sky-500"
                     />
                   </div>
                 </div>
@@ -363,11 +363,11 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                     .map((ath) => (
                       <div
                         key={ath.lifter_id}
-                        className="p-2.5 rounded-xl bg-white/[0.02] border border-app-primary flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                        className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-app-primary">{ath.athlete_name}</span>
-                          <span className="text-[10px] text-app-muted">ID #{ath.lifter_id}</span>
+                          <span className="text-[10px] text-app-tertiary dark:text-app-muted">ID #{ath.lifter_id}</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {ath.changes.map((ch, idx) => (
@@ -375,8 +375,8 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                               key={idx}
                               className="px-2 py-0.5 rounded-md bg-app-secondary text-app-secondary border border-app-primary text-[11px] flex items-center gap-1"
                             >
-                              <span className="text-app-muted font-sans">{ch.label}:</span>
-                              <span className="text-sky-400 font-semibold">{String(ch.value)}</span>
+                              <span className="text-app-tertiary dark:text-app-muted font-sans">{ch.label}:</span>
+                              <span className="text-sky-800 dark:text-sky-400 font-semibold">{String(ch.value)}</span>
                             </span>
                           ))}
                         </div>
@@ -386,9 +386,9 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
               </div>
             </div>
           ) : (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-1">
-              <div className="font-bold flex items-center gap-1.5 text-amber-300">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+              <div className="font-bold flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
+                <CheckCircle2 className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
                 Zero Overwrites Needed
               </div>
               <p className="text-app-secondary">
@@ -401,8 +401,8 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
 
       {/* Global Error */}
       {error && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-800 dark:text-rose-300 text-sm flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 flex-shrink-0" />
           <span>{error}</span>
         </div>
       )}
@@ -410,7 +410,7 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
       {/* Loading State */}
       {loading && meets.length === 0 && (
         <div className="p-12 text-center rounded-2xl card-primary text-app-secondary space-y-2 shadow-sm">
-          <Loader2 className="w-6 h-6 animate-spin mx-auto text-sky-400" />
+          <Loader2 className="w-6 h-6 animate-spin mx-auto text-sky-800 dark:text-sky-400" />
           <p className="text-xs">Checking for files held for review...</p>
         </div>
       )}
@@ -418,9 +418,9 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
       {/* Empty State */}
       {!loading && meets.length === 0 && (
         <div className="p-12 text-center rounded-2xl card-primary text-app-secondary space-y-2 shadow-sm">
-          <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+          <CheckCircle2 className="w-8 h-8 text-emerald-800 dark:text-emerald-400 mx-auto" />
           <h4 className="text-sm font-semibold text-app-primary">Review Queue Clear</h4>
-          <p className="text-xs text-app-muted max-w-sm mx-auto">
+          <p className="text-xs text-app-tertiary dark:text-app-muted max-w-sm mx-auto">
             No files held for review. When an uploaded file matches an existing meet, it appears here for your review.
           </p>
         </div>
@@ -449,17 +449,17 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                         v{m.format_version}
                       </span>
                       {itemStatus === 'PENDING' ? (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                           Held for Review
                         </span>
                       ) : itemStatus === 'APPROVED' ? (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
                           {m.resolution_action === 'accept_enrich'
                             ? `Approved (Enriched Meet #${m.resolved_meet_id || '?'})`
                             : `Approved (Created Meet #${m.resolved_meet_id || '?'})`}
                         </span>
                       ) : (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/30">
                           Rejected (Blocklisted)
                         </span>
                       )}
@@ -469,21 +469,21 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                     <div className="flex items-center gap-4 text-xs text-app-secondary flex-wrap">
                       {m.start_date && (
                         <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-app-muted" />
+                          <Calendar className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted" />
                           {m.start_date}
                         </span>
                       )}
                       {m.city && (
                         <span className="flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-app-muted" />
+                          <MapPin className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted" />
                           {m.city}
                         </span>
                       )}
                       <span className="flex items-center gap-1">
-                        <Users className="w-3.5 h-3.5 text-app-muted" />
+                        <Users className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted" />
                         {m.athlete_count} {m.athlete_count === 1 ? 'athlete' : 'athletes'}
                       </span>
-                      <span className="text-app-muted font-mono text-[11px]">
+                      <span className="text-app-tertiary dark:text-app-muted font-mono text-[11px]">
                         {(m.storage_bytes / 1024).toFixed(1)} KB (.gz)
                       </span>
                     </div>
@@ -492,7 +492,7 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                   {/* Toggle Preview Button */}
                   <button
                     onClick={() => setExpandedFileName(isExpanded ? null : itemKey)}
-                    className="self-start sm:self-center px-3 py-1.5 text-xs font-medium rounded-xl bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary border border-app-primary transition flex items-center gap-1 flex-shrink-0 cursor-pointer"
+                    className="self-start sm:self-center px-3 py-1.5 text-xs font-medium rounded-xl bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-app-primary border border-app-primary transition flex items-center gap-1 flex-shrink-0 cursor-pointer"
                   >
                     <span>{isExpanded ? 'Hide Roster' : 'Preview Roster'}</span>
                     {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -501,14 +501,14 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
 
                   {/* Collision Alert Notice */}
                   {m.parent_meet && (
-                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-center justify-between gap-3">
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                        <AlertTriangle className="w-4 h-4 text-amber-800 dark:text-amber-400 flex-shrink-0" />
                         <span>
                           Matches existing Meet #{m.parent_meet.meet_id}: <strong>&quot;{m.parent_meet.meet_name}&quot;</strong> (v{m.parent_meet.format_version}, {m.parent_meet.start_date})
                         </span>
                       </div>
-                      <span className="text-[11px] font-mono text-amber-300/80 flex-shrink-0 hidden md:inline">
+                      <span className="text-[11px] font-mono text-amber-800 dark:text-amber-300/80 flex-shrink-0 hidden md:inline">
                         Same Name &amp; Date
                       </span>
                     </div>
@@ -521,10 +521,10 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                     <button
                       onClick={() => handleAction(m.storage_file_name, 'accept_enrich', m.parent_meet_id)}
                       disabled={isActing || !m.parent_meet_id}
-                      className="px-3.5 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white shadow-lg shadow-sky-600/20 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      className="px-3.5 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-sky-700 dark:from-sky-600 to-indigo-700 dark:to-indigo-600 hover:from-sky-800 dark:hover:from-sky-500 hover:to-indigo-800 dark:hover:to-indigo-500 text-white shadow-lg shadow-sky-600/20 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       title="Merge missing athlete data, birthdates, and clubs into existing meet without creating duplicates"
                     >
-                      {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-sky-200" />}
+                      {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-sky-900 dark:text-sky-200" />}
                       <span>Update Existing Meet #{m.parent_meet_id || '?'}</span>
                     </button>
 
@@ -533,10 +533,10 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                       <button
                         onClick={() => handleAction(m.storage_file_name, 'accept_upload')}
                         disabled={isActing}
-                        className="px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                         title="Import as a completely new separate meet in the database"
                       >
-                        <UploadCloud className="w-3.5 h-3.5 text-emerald-400" />
+                        <UploadCloud className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400" />
                         <span>Import as New Meet</span>
                       </button>
 
@@ -544,10 +544,10 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                       <button
                         onClick={() => handleAction(m.storage_file_name, 'reject_keep')}
                         disabled={isActing}
-                        className="px-3 py-2 text-xs font-medium rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="px-3 py-2 text-xs font-medium rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                         title="Keep file in backup archive and block future uploads of this identical file"
                       >
-                        <BookmarkPlus className="w-3.5 h-3.5 text-amber-400" />
+                        <BookmarkPlus className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400" />
                         <span>Ignore &amp; Block Future Uploads</span>
                       </button>
 
@@ -555,17 +555,17 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                       <button
                         onClick={() => handleAction(m.storage_file_name, 'reject_delete')}
                         disabled={isActing}
-                        className="px-3 py-2 text-xs font-medium rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="px-3 py-2 text-xs font-medium rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-800 dark:text-rose-300 border border-rose-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                         title="Permanently delete this backup file"
                       >
-                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                        <Trash2 className="w-3.5 h-3.5 text-rose-800 dark:text-rose-400" />
                         <span>Delete Upload</span>
                       </button>
                     </div>
                   </div>
                 ) : (
                   <div className="pt-2 border-t border-app-primary flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-app-muted">
+                    <span className="text-app-tertiary dark:text-app-muted">
                       {m.resolved_by ? `Resolved by ${m.resolved_by}` : 'Resolved'}
                     </span>
                     {m.can_revert && (
@@ -573,7 +573,7 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
                         type="button"
                         onClick={() => handleRevert(m)}
                         disabled={isActing}
-                        className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                         title="Undo this decision and move the upload back into Pending Quarantine"
                       >
                         {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
@@ -586,7 +586,7 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
 
               {/* Collapsible Athlete Roster Preview */}
               {isExpanded && (
-                <div className="p-4 border-t border-app-primary bg-app-tertiary/30 space-y-2 text-xs">
+                <div className="p-4 border-t border-app-primary bg-app-tertiary space-y-2 text-xs">
                   <div className="flex items-center justify-between text-app-secondary font-semibold uppercase text-[10px] tracking-wider pb-1 border-b border-app-primary">
                     <span>Uploaded Athlete Roster Preview (First 50)</span>
                     <span>Total: {m.athlete_count}</span>
@@ -594,17 +594,17 @@ export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueuePr
 
                   <div className="max-h-60 overflow-y-auto space-y-1 pr-1 font-mono text-[11px]">
                     {m.athletes_preview.length === 0 ? (
-                      <p className="text-app-muted italic py-2">No athlete records found in file.</p>
+                      <p className="text-app-tertiary dark:text-app-muted italic py-2">No athlete records found in file.</p>
                     ) : (
                       m.athletes_preview.map((ath, idx) => (
                         <div
                           key={idx}
-                          className="flex items-center justify-between p-1.5 rounded bg-white/[0.03] border border-app-primary"
+                          className="flex items-center justify-between p-1.5 rounded bg-app-primary dark:bg-white/[0.03] border border-app-primary"
                         >
                           <span className="text-app-primary font-medium truncate">{ath.name}</span>
                           <div className="flex items-center gap-3 text-app-secondary flex-shrink-0 text-[10px]">
                             {ath.gender && <span>{ath.gender}</span>}
-                            {ath.category && <span className="text-sky-400">{ath.category}</span>}
+                            {ath.category && <span className="text-sky-800 dark:text-sky-400">{ath.category}</span>}
                             {ath.birthYear && <span>b. {ath.birthYear}</span>}
                           </div>
                         </div>

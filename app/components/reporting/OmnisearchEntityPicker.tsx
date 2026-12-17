@@ -225,12 +225,12 @@ export function OmnisearchEntityPicker({
                 className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs bg-app-tertiary border border-app-primary text-app-primary"
               >
                 {ref.entity_type === 'meet' ? (
-                  <CalendarDays className="w-3 h-3 text-app-muted shrink-0" />
+                  <CalendarDays className="w-3 h-3 text-app-tertiary dark:text-app-muted shrink-0" />
                 ) : (
-                  <User className="w-3 h-3 text-app-muted shrink-0" />
+                  <User className="w-3 h-3 text-app-tertiary dark:text-app-muted shrink-0" />
                 )}
                 <span
-                  className={`px-1 py-0.2 rounded text-[10px] font-semibold border ${src.badgeClasses}`}
+                  className={`px-1 py-0.5 rounded text-[10px] font-semibold border ${src.badgeClasses}`}
                 >
                   {src.shortBadge}
                 </span>
@@ -240,7 +240,7 @@ export function OmnisearchEntityPicker({
                 <button
                   type="button"
                   onClick={() => handleRemove(idx)}
-                  className="text-app-muted hover:text-rose-500 transition-colors cursor-pointer"
+                  className="text-app-tertiary dark:text-app-muted hover:text-rose-900 dark:hover:text-rose-500 transition-colors cursor-pointer"
                   aria-label={`Remove ${ref.label}`}
                 >
                   <X className="w-3 h-3" />
@@ -252,7 +252,7 @@ export function OmnisearchEntityPicker({
       )}
 
       <div className="relative">
-        <Search className="w-3.5 h-3.5 text-app-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
           value={query}
@@ -264,16 +264,16 @@ export function OmnisearchEntityPicker({
             if (results.length > 0) setIsOpen(true);
           }}
           placeholder={placeholder || defaultPlaceholder}
-          className="w-full pl-8 pr-8 py-1.5 text-xs rounded-lg bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-muted focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+          className="w-full pl-8 pr-8 py-1.5 text-xs rounded-lg bg-app-primary border border-app-secondary text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted focus:outline-none focus:ring-2 focus:ring-amber-500/50"
         />
         {isSearching && (
-          <Loader2 className="w-3.5 h-3.5 text-app-muted animate-spin absolute right-2.5 top-1/2 -translate-y-1/2" />
+          <Loader2 className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted animate-spin absolute right-2.5 top-1/2 -translate-y-1/2" />
         )}
 
         {isOpen && query.trim().length >= 2 && (
-          <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-lg border border-app-primary bg-app-secondary shadow-xl divide-y divide-app-secondary">
+          <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-lg border border-app-primary bg-app-secondary shadow-xl divide-y divide-[color:var(--border-secondary)]">
             {results.length === 0 && !isSearching ? (
-              <div className="p-2.5 text-xs text-app-muted">
+              <div className="p-2.5 text-xs text-app-tertiary dark:text-app-muted">
                 No matching records found. You can describe an unlisted athlete
                 or competition in the notes below.
               </div>
@@ -288,9 +288,9 @@ export function OmnisearchEntityPicker({
                     className="w-full text-left px-3 py-2 hover:bg-app-tertiary transition-colors flex items-start gap-2 cursor-pointer"
                   >
                     {item.entity_type === 'meet' ? (
-                      <CalendarDays className="w-3.5 h-3.5 mt-0.5 text-app-muted shrink-0" />
+                      <CalendarDays className="w-3.5 h-3.5 mt-0.5 text-app-tertiary dark:text-app-muted shrink-0" />
                     ) : (
-                      <User className="w-3.5 h-3.5 mt-0.5 text-app-muted shrink-0" />
+                      <User className="w-3.5 h-3.5 mt-0.5 text-app-tertiary dark:text-app-muted shrink-0" />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
@@ -298,13 +298,13 @@ export function OmnisearchEntityPicker({
                           {item.label}
                         </span>
                         <span
-                          className={`px-1.5 py-0.2 rounded text-[10px] font-semibold border shrink-0 ${src.badgeClasses}`}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border shrink-0 ${src.badgeClasses}`}
                         >
                           {src.shortBadge}
                         </span>
                       </div>
                       {item.sub_label && (
-                        <div className="text-[11px] text-app-muted truncate">
+                        <div className="text-[11px] text-app-tertiary dark:text-app-muted truncate">
                           {item.sub_label}
                         </div>
                       )}

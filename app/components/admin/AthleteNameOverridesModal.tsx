@@ -260,7 +260,7 @@ export function AthleteNameOverridesModal({
         className="card-primary border border-app-primary rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-app-primary/50">
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-app-primary">
           <h3 className="text-sm font-bold text-app-primary flex items-center gap-2">
             <Pencil className="w-4 h-4 text-accent-primary" />
             <span>
@@ -271,14 +271,14 @@ export function AthleteNameOverridesModal({
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="text-app-muted hover:text-app-primary cursor-pointer"
+            className="text-app-tertiary dark:text-app-muted hover:text-app-primary cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {loadingInitial ? (
-          <div className="flex items-center gap-2 py-8 justify-center text-xs text-app-muted">
+          <div className="flex items-center gap-2 py-8 justify-center text-xs text-app-tertiary dark:text-app-muted">
             <Loader2 className="w-4 h-4 animate-spin" />
             <span>Loading saved name overrides...</span>
           </div>
@@ -295,7 +295,7 @@ export function AthleteNameOverridesModal({
                   type="button"
                   disabled={submitting}
                   onClick={() => setCanonicalName('')}
-                  className="text-[11px] text-app-muted hover:text-app-primary cursor-pointer"
+                  className="text-[11px] text-app-tertiary dark:text-app-muted hover:text-app-primary cursor-pointer"
                 >
                   Clear override
                 </button>
@@ -307,25 +307,25 @@ export function AthleteNameOverridesModal({
               disabled={submitting}
               onChange={(e) => setCanonicalName(e.target.value)}
               placeholder="Leave blank to use default source name"
-              className="w-full px-3 py-2 rounded-xl bg-app-secondary border border-app-primary text-sm text-app-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
+              className="w-full px-3 py-2 rounded-xl bg-app-secondary border border-app-primary text-sm text-app-primary focus:outline-none focus:border-[color:var(--border-focus)] disabled:opacity-50"
             />
           </div>
 
           {/* 2. Suppressed Names */}
-          <div className="space-y-2.5 p-3 rounded-xl bg-app-secondary/50 border border-app-primary/60">
+          <div className="space-y-2.5 p-3 rounded-xl bg-app-secondary border border-app-primary">
             <div>
               <div className="text-xs font-semibold text-app-secondary flex items-center gap-1.5">
-                <EyeOff className="w-3.5 h-3.5 text-amber-400" />
+                <EyeOff className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400" />
                 <span>Hide Unwanted Spellings</span>
               </div>
-              <p className="text-[11px] text-app-muted mt-0.5">
+              <p className="text-[11px] text-app-tertiary dark:text-app-muted mt-0.5">
                 Hide misspelled or duplicate spellings from &ldquo;Formerly / Also competed as&rdquo;.
               </p>
             </div>
 
             {visibleHistoricalNames.length > 0 && (
               <div className="space-y-1">
-                <div className="text-[10px] uppercase tracking-wider font-semibold text-app-muted">
+                <div className="text-[10px] uppercase tracking-wider font-semibold text-app-tertiary dark:text-app-muted">
                   Currently Visible (click to hide)
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -348,7 +348,7 @@ export function AthleteNameOverridesModal({
 
             {suppressedNames.length > 0 && (
               <div className="space-y-1">
-                <div className="text-[10px] uppercase tracking-wider font-semibold text-rose-400/90">
+                <div className="text-[10px] uppercase tracking-wider font-semibold text-rose-800 dark:text-rose-400/90">
                   Hidden / Suppressed (click to restore)
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -358,7 +358,7 @@ export function AthleteNameOverridesModal({
                       type="button"
                       disabled={submitting}
                       onClick={() => toggleSuppressed(name)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer bg-rose-500/15 border-rose-500/40 text-rose-300 line-through"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-300 line-through"
                       title="Click to restore visibility"
                     >
                       <span>{name}</span>
@@ -382,13 +382,13 @@ export function AthleteNameOverridesModal({
                   }
                 }}
                 placeholder="Add spelling to hide (e.g. Busranur DALMIZRAK)..."
-                className="flex-1 px-2.5 py-1.5 rounded-lg bg-app-primary border border-app-secondary text-xs text-app-primary focus:outline-none focus:border-accent-primary"
+                className="flex-1 px-2.5 py-1.5 rounded-lg bg-app-primary border border-app-secondary text-xs text-app-primary focus:outline-none focus:border-[color:var(--border-focus)]"
               />
               <button
                 type="button"
                 disabled={submitting || !customSuppressInput.trim()}
                 onClick={handleAddCustomSuppress}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-app-primary border border-app-secondary hover:bg-app-hover text-app-primary cursor-pointer disabled:opacity-40"
+                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-app-primary border border-app-secondary hover:bg-app-surface text-app-primary cursor-pointer disabled:opacity-40"
               >
                 Hide
               </button>
@@ -396,13 +396,13 @@ export function AthleteNameOverridesModal({
           </div>
 
           {/* 3. Manual Former Names */}
-          <div className="space-y-2 p-3 rounded-xl bg-app-secondary/50 border border-app-primary/60">
+          <div className="space-y-2 p-3 rounded-xl bg-app-secondary border border-app-primary">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-semibold text-app-secondary">
                   Manual Former / Alternate Names
                 </div>
-                <p className="text-[11px] text-app-muted mt-0.5">
+                <p className="text-[11px] text-app-tertiary dark:text-app-muted mt-0.5">
                   Add former names (e.g. NUR DALMIZRAK Busra) with optional start/end years. Leave years blank to display without a year suffix.
                 </p>
               </div>
@@ -410,7 +410,7 @@ export function AthleteNameOverridesModal({
                 type="button"
                 disabled={submitting}
                 onClick={handleAddManualFormer}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 text-indigo-300 transition cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 text-indigo-800 dark:text-indigo-300 transition cursor-pointer shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Name</span>
@@ -418,7 +418,7 @@ export function AthleteNameOverridesModal({
             </div>
 
             {manualFormers.length === 0 ? (
-              <p className="text-[11px] text-app-muted italic">
+              <p className="text-[11px] text-app-tertiary dark:text-app-muted italic">
                 No manual former names added.
               </p>
             ) : (
@@ -426,7 +426,7 @@ export function AthleteNameOverridesModal({
                 {manualFormers.map((entry, idx) => (
                   <div
                     key={idx}
-                    className="grid grid-cols-12 gap-2 items-center p-2 rounded-lg bg-app-primary/60 border border-app-primary"
+                    className="grid grid-cols-12 gap-2 items-center p-2 rounded-lg bg-app-primary border border-app-primary"
                   >
                     <input
                       type="text"
@@ -436,7 +436,7 @@ export function AthleteNameOverridesModal({
                         handleUpdateManualFormer(idx, { name: e.target.value })
                       }
                       placeholder="Former name (e.g. NUR DALMIZRAK Busra)"
-                      className="col-span-12 sm:col-span-5 px-2.5 py-1.5 rounded-lg bg-app-secondary border border-app-primary text-xs text-app-primary focus:outline-none focus:border-accent-primary"
+                      className="col-span-12 sm:col-span-5 px-2.5 py-1.5 rounded-lg bg-app-secondary border border-app-primary text-xs text-app-primary focus:outline-none focus:border-[color:var(--border-focus)]"
                     />
                     <input
                       type="number"
@@ -448,7 +448,7 @@ export function AthleteNameOverridesModal({
                         handleUpdateManualFormer(idx, { start_year: e.target.value })
                       }
                       placeholder="Start yr"
-                      className="col-span-4 sm:col-span-2 px-2 py-1.5 rounded-lg bg-app-secondary border border-app-primary text-xs text-app-primary font-mono focus:outline-none focus:border-accent-primary"
+                      className="col-span-4 sm:col-span-2 px-2 py-1.5 rounded-lg bg-app-secondary border border-app-primary text-xs text-app-primary font-mono focus:outline-none focus:border-[color:var(--border-focus)]"
                     />
                     <input
                       type="number"
@@ -460,7 +460,7 @@ export function AthleteNameOverridesModal({
                         handleUpdateManualFormer(idx, { end_year: e.target.value })
                       }
                       placeholder="End yr"
-                      className="col-span-4 sm:col-span-2 px-2 py-1.5 rounded-lg bg-app-secondary border border-app-primary text-xs text-app-primary font-mono focus:outline-none focus:border-accent-primary"
+                      className="col-span-4 sm:col-span-2 px-2 py-1.5 rounded-lg bg-app-secondary border border-app-primary text-xs text-app-primary font-mono focus:outline-none focus:border-[color:var(--border-focus)]"
                     />
                     <select
                       value={entry.kind}
@@ -480,7 +480,7 @@ export function AthleteNameOverridesModal({
                       disabled={submitting}
                       onClick={() => handleRemoveManualFormer(idx)}
                       title="Remove former name"
-                      className="col-span-1 flex items-center justify-center p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
+                      className="col-span-1 flex items-center justify-center p-1.5 rounded-lg text-rose-800 dark:text-rose-400 hover:bg-rose-500/15 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -493,7 +493,7 @@ export function AthleteNameOverridesModal({
           {/* 4. Audit Reason */}
           <div className="space-y-1">
             <label className="block text-xs font-semibold text-app-secondary">
-              Audit Reason <span className="text-rose-400">*</span>
+              Audit Reason <span className="text-rose-800 dark:text-rose-400">*</span>
             </label>
             <input
               type="text"
@@ -501,32 +501,32 @@ export function AthleteNameOverridesModal({
               disabled={submitting}
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Matches official IWF bio #13310 and maiden name #10664"
-              className="w-full px-3 py-2 rounded-xl bg-app-secondary border border-app-primary text-xs text-app-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
+              className="w-full px-3 py-2 rounded-xl bg-app-secondary border border-app-primary text-xs text-app-primary focus:outline-none focus:border-[color:var(--border-focus)] disabled:opacity-50"
             />
           </div>
 
-          {error && <p className="text-xs text-rose-400">{error}</p>}
+          {error && <p className="text-xs text-rose-800 dark:text-rose-400">{error}</p>}
 
           {successMsg && (
-            <div className="flex items-center gap-2 text-xs text-emerald-400">
+            <div className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-400">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{successMsg}</span>
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-app-primary/50">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-app-primary">
             <button
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-xs text-app-secondary hover:text-app-primary transition cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-surface text-xs text-app-secondary hover:text-app-primary transition cursor-pointer disabled:opacity-50"
             >
               Close
             </button>
             <button
               type="submit"
               disabled={submitting || !reason.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition shadow cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-xs font-semibold text-white transition shadow cursor-pointer disabled:opacity-50"
             >
               {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{submitting ? 'Saving...' : 'Save & Rebuild Shard'}</span>

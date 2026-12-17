@@ -6,6 +6,7 @@ import { ArrowRight, ClipboardCheck, Shield, UploadCloud, Users, type LucideIcon
 import { AdminGuard } from './components/AdminGuard';
 import { latestIwfImport } from './latestIwfImport';
 import { LatestIwfCompetition } from '../components/owlcms/LatestIwfCompetition';
+import { LocalhostBadge } from '../components/owlcms/LocalExecution';
 
 const accents = {
   sky: 'text-sky-400 hover:border-sky-500/50',
@@ -129,6 +130,7 @@ function AdminDashboard() {
           icon={UploadCloud}
           accent="sky"
         >
+          <LocalhostBadge dashboard />
           <LatestIwfCompetition compact />
           {lastIwfImport && (
             <span
@@ -147,6 +149,7 @@ function AdminDashboard() {
           icon={ClipboardCheck}
           accent="indigo"
         >
+          <LocalhostBadge dashboard />
           {pendingReviewCount > 0 && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/15 border border-indigo-400/30 text-indigo-300">
               {pendingReviewCount.toLocaleString()} Pending Review

@@ -6,9 +6,9 @@ import { canImport, easternYear, readDiscovery, revisions, statuses, type Discov
 import { pollAdminScriptRun, type AdminScriptRunRecord } from '@/lib/admin/pollAdminScriptRun';
 import { endpoint, meetLink, SourceLink } from './LatestIwfCompetition';
 
-const field = 'rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white';
-const button = 'rounded-lg bg-emerald-700 hover:bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
-const secondary = 'text-sky-300 underline underline-offset-2 disabled:opacity-50';
+const field = 'rounded-lg border border-app-primary dark:border-slate-700 bg-app-primary dark:bg-slate-950 px-3 py-2 text-sm text-app-primary dark:text-white';
+const button = 'rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:hover:bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
+const secondary = 'text-sky-800 dark:text-sky-300 underline underline-offset-2 disabled:opacity-50';
 const eastern = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric',
   hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
@@ -34,9 +34,9 @@ function Results({ scan, busy, submit, imported }: {
   const counts = Object.entries(statuses) as [Finding['status'], string][];
 
   return <div className="space-y-4 text-sm">
-    <p className="text-slate-300">Discovery #{scan.id} · {data.from_year}–{data.to_year} · {eastern.format(new Date(data.discovered_at))}</p>
+    <p className="text-app-secondary dark:text-slate-300">Discovery #{scan.id} · {data.from_year}–{data.to_year} · {eastern.format(new Date(data.discovered_at))}</p>
     {(!data.coverage_complete || data.source_errors.length > 0) && (
-      <div role="alert" className="rounded-lg border border-amber-600/50 bg-amber-950/40 p-3 text-amber-200">
+      <div role="alert" className="rounded-lg border border-amber-600/50 bg-amber-50 dark:bg-amber-950/40 p-3 text-amber-900 dark:text-amber-200">
         <strong>Incomplete coverage.</strong> Counts reflect only the sources checked successfully.
         {data.source_errors.length > 0 && <details>
           <summary className="cursor-pointer">Source errors ({data.source_errors.length})</summary>
@@ -45,12 +45,12 @@ function Results({ scan, busy, submit, imported }: {
         </details>}
       </div>
     )}
-    {imported.length > 0 && <p className="text-amber-200">These findings predate a live import. Run discovery again to update the counts and revision evidence.</p>}
+    {imported.length > 0 && <p className="text-amber-900 dark:text-amber-200">These findings predate a live import. Run discovery again to update the counts and revision evidence.</p>}
     <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
       {[['', 'All findings'], ...counts].map(([key, label]) =>
         <button key={key} aria-pressed={filter === key}
           onClick={() => { setFilter(key); setPage(0); setReview(undefined); }}
-          className={'rounded-lg border p-3 text-left ' + (filter === key ? 'bg-emerald-950 border-emerald-500' : 'bg-slate-950 border-slate-700 hover:border-slate-400')}>
+          className={'rounded-lg border p-3 text-left ' + (filter === key ? 'bg-emerald-50 dark:bg-emerald-950 border-emerald-500' : 'bg-app-primary dark:bg-slate-950 border-app-primary dark:border-slate-700 hover:border-[color:var(--border-hover)] dark:hover:border-slate-400')}>
           <span className="block text-xl font-semibold">{key ? data.summary[key as Finding['status']] : data.findings.length}</span>
           {label}
         </button>)}
@@ -60,7 +60,7 @@ function Results({ scan, busy, submit, imported }: {
       onChange={e => { setQuery(e.target.value); setPage(0); setReview(undefined); }} />
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
-        <thead className="text-slate-400"><tr>
+        <thead className="text-app-secondary dark:text-slate-400"><tr>
           {['Competition and date', 'Results status', 'Revision evidence', 'Sources and match', 'Action'].map(h =>
             <th key={h} className="px-2 py-3">{h}</th>)}
         </tr></thead>
@@ -71,9 +71,9 @@ function Results({ scan, busy, submit, imported }: {
           const open = review === index;
           const view = f.db_meet_id != null && <Link className={secondary} href={meetLink({ ...f, db_meet_id: f.db_meet_id })}>View competition</Link>;
           return <Fragment key={index}>
-            <tr className="border-t border-slate-700 align-top [&>td]:p-2">
+            <tr className="border-t border-app-primary dark:border-slate-700 align-top [&>td]:p-2">
               <td className="min-w-44 max-w-xs"><strong>{f.competition_name}</strong>
-                <div className="mt-1 text-slate-400">{f.competition_date || 'Date unavailable'}{f.iwf_event_id && ' · Event #' + f.iwf_event_id}</div>
+                <div className="mt-1 text-app-secondary dark:text-slate-400">{f.competition_date || 'Date unavailable'}{f.iwf_event_id && ' · Event #' + f.iwf_event_id}</div>
               </td>
               <td>{statuses[f.status]}</td>
               <td>{revisions[f.revision_status]}</td>
@@ -81,7 +81,7 @@ function Results({ scan, busy, submit, imported }: {
                 <SourceLink url={f.source_url}>Official source</SourceLink>
                 {f.status !== 'previously_imported' && view && <div>{view}</div>}
                 {f.publications.length > 0 && <details>
-                  <summary className="cursor-pointer text-sky-300">Publications ({f.publications.length})</summary>
+                  <summary className="cursor-pointer text-sky-800 dark:text-sky-300">Publications ({f.publications.length})</summary>
                   {f.publications.map((pub, i) => <div key={i} className="mt-2 max-w-xs break-words">
                     <SourceLink url={pub.source_url}>{pub.title || pub.type} {pub.version}</SourceLink>
                   </div>)}
@@ -95,8 +95,8 @@ function Results({ scan, busy, submit, imported }: {
                   </button>}
               </td>
             </tr>
-            {open && !done && <tr><td colSpan={5} className="bg-slate-950 p-4 space-y-2">
-              <p className="text-slate-300">Discovered {eastern.format(new Date(f.discovered_at))} · {statuses[f.status]}</p>
+            {open && !done && <tr><td colSpan={5} className="bg-app-primary dark:bg-slate-950 p-4 space-y-2">
+              <p className="text-app-secondary dark:text-slate-300">Discovered {eastern.format(new Date(f.discovered_at))} · {statuses[f.status]}</p>
               {f.reason === 'conflicting_identity_or_sources' && <p>The competition identity, dates or published results conflict. Compare the sources before importing.</p>}
               {f.reason === 'missing_identity_date_or_results' && <p>The event identifier, competition date or published results could not be verified.</p>}
               {supported && p ? <>
@@ -213,10 +213,10 @@ export function IwfDiscovery({ refreshCoverage }: { refreshCoverage: () => void 
       ...(!simulate && { confirmEvent: p.event_id, confirmForce: p.force }) });
   };
 
-  return <section className="rounded-xl border border-slate-700 bg-slate-900 p-4 text-slate-100 space-y-4">
+  return <section className="rounded-xl border border-app-primary dark:border-slate-700 bg-app-secondary dark:bg-slate-900 p-4 text-app-primary dark:text-slate-100 space-y-4">
     <div>
       <h3 className="font-semibold">Find available IWF results</h3>
-      <p className="text-sm text-slate-400">Compare official publications with imported results. Leave both years blank to check 1998–{easternYear()}. Discovery does not import results.</p>
+      <p className="text-sm text-app-secondary dark:text-slate-400">Compare official publications with imported results. Leave both years blank to check 1998–{easternYear()}. Discovery does not import results.</p>
     </div>
     <div className="flex flex-wrap items-end justify-between gap-4">
       <form className="flex flex-wrap items-end gap-3 text-xs" onSubmit={e => {
@@ -234,13 +234,13 @@ export function IwfDiscovery({ refreshCoverage }: { refreshCoverage: () => void 
         <button disabled={busy} className={secondary + ' py-2'}>Load run</button>
       </form>
     </div>
-    <div ref={progress} role="status" className="text-sm text-emerald-300">
+    <div ref={progress} role="status" className="text-sm text-emerald-800 dark:text-emerald-300">
       {message}
-      {busy && <span className="block text-slate-400">Keep the job number to resume monitoring later.</span>}
+      {busy && <span className="block text-app-secondary dark:text-slate-400">Keep the job number to resume monitoring later.</span>}
     </div>
-    {error && <p role="alert" className="text-rose-300 break-words">{error}</p>}
+    {error && <p role="alert" className="text-rose-800 dark:text-rose-300 break-words">{error}</p>}
     {logs && <details><summary className="text-sm cursor-pointer">Import output</summary>
-      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">{logs}</pre></details>}
+      <pre className="bg-app-primary text-app-primary dark:bg-slate-950 dark:text-slate-200 rounded-lg p-3 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">{logs}</pre></details>}
     {scan && <Results key={scan.id} scan={scan} busy={busy} submit={submit} imported={imported} />}
   </section>;
 }

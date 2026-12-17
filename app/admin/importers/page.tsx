@@ -64,15 +64,15 @@ export default function CompetitionImportersPage() {
       requireRole={ROLES.ADMIN}
       fallback={
         <div className="min-h-screen bg-app-gradient flex items-center justify-center p-6">
-          <div className="text-center max-w-md p-8 bg-slate-900 border border-slate-800 rounded-2xl">
-            <Shield className="h-16 w-16 text-rose-500 mx-auto mb-4" />
-            <h1 className="text-2xl font-bold text-white mb-2">Access Denied</h1>
-            <p className="text-slate-400 text-sm mb-6">
+          <div className="text-center max-w-md p-8 bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800 rounded-2xl">
+            <Shield className="h-16 w-16 text-rose-800 dark:text-rose-500 mx-auto mb-4" />
+            <h1 className="text-2xl font-bold text-app-primary dark:text-white mb-2">Access Denied</h1>
+            <p className="text-app-secondary dark:text-slate-400 text-sm mb-6">
               Admin access is required to access competition ingestion pipelines.
             </p>
             <Link
               href="/"
-              className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-xl transition"
+              className="px-5 py-2.5 bg-sky-700 dark:bg-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500 text-white font-medium rounded-xl transition"
             >
               Return Home
             </Link>
@@ -85,20 +85,20 @@ export default function CompetitionImportersPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <Link
               href="/admin"
-              className="inline-flex items-center gap-2 text-sm font-medium text-slate-400 hover:text-white transition group"
+              className="inline-flex items-center gap-2 text-sm font-medium text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white transition group"
             >
               <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
               <span>Back to Admin Dashboard</span>
             </Link>
 
             <div className="flex items-center gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 p-1 bg-slate-900/90 border border-slate-800 rounded-xl flex-wrap">
+              <div className="flex items-center gap-1.5 p-1 bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-800 rounded-xl flex-wrap">
                 <button
                   onClick={() => setActiveTab('owlcms')}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                     activeTab === 'owlcms'
-                      ? 'bg-sky-600 text-white shadow'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-sky-700 dark:bg-sky-600 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-slate-200'
                   }`}
                 >
                   <UploadCloud className="w-3.5 h-3.5" />
@@ -109,8 +109,8 @@ export default function CompetitionImportersPage() {
                   onClick={() => setActiveTab('iwf')}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                     activeTab === 'iwf'
-                      ? 'bg-emerald-600 text-white shadow'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-700 dark:bg-emerald-600 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-slate-200'
                   }`}
                 >
                   <Globe className="w-3.5 h-3.5" />
@@ -121,8 +121,8 @@ export default function CompetitionImportersPage() {
                   onClick={() => setActiveTab('usaw')}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                     activeTab === 'usaw'
-                      ? 'bg-indigo-600 text-white shadow'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-indigo-700 dark:bg-indigo-600 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-slate-200'
                   }`}
                 >
                   <Database className="w-3.5 h-3.5" />
@@ -133,8 +133,8 @@ export default function CompetitionImportersPage() {
                   onClick={() => setActiveTab('matching')}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     activeTab === 'matching'
-                      ? 'bg-violet-600 text-white shadow'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-violet-700 dark:bg-violet-600 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-slate-200'
                   }`}
                 >
                   <GitMerge className="w-3.5 h-3.5" />
@@ -145,8 +145,8 @@ export default function CompetitionImportersPage() {
                   onClick={() => setActiveTab('shards')}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     activeTab === 'shards'
-                      ? 'bg-amber-600 text-white shadow'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-amber-700 dark:bg-amber-600 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-slate-200'
                   }`}
                 >
                   <Layers className="w-3.5 h-3.5" />
@@ -158,20 +158,20 @@ export default function CompetitionImportersPage() {
                 onClick={handleRevalidateArchive}
                 disabled={isRevalidating}
                 title="Use when new or corrected competitions are missing from the Results Archive. Imports normally refresh it automatically."
-                className="flex items-center gap-1.5 px-2 py-2 text-xs font-medium text-slate-400 hover:text-sky-300 transition disabled:opacity-50"
+                className="flex items-center gap-1.5 px-2 py-2 text-xs font-medium text-app-secondary dark:text-slate-400 hover:text-sky-900 dark:hover:text-sky-300 transition disabled:opacity-50"
               >
-                <RefreshCw className={`w-3.5 h-3.5 text-sky-400 ${isRevalidating ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 text-sky-800 dark:text-sky-400 ${isRevalidating ? 'animate-spin' : ''}`} />
                 <span>{isRevalidating ? 'Requesting refresh…' : 'Refresh Competition Archive'}</span>
               </button>
             </div>
           </div>
 
           {revalidateNotice && (
-            <div role="status" className="p-3 rounded-xl bg-sky-950/60 border border-sky-500/40 text-xs text-sky-200 flex items-center justify-between shadow-lg">
+            <div role="status" className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-500/40 text-xs text-sky-900 dark:text-sky-200 flex items-center justify-between shadow-lg">
               <span>{revalidateNotice}</span>
               <button
                 onClick={() => setRevalidateNotice(null)}
-                className="text-sky-400 hover:text-white text-xs font-bold px-2 py-0.5 rounded cursor-pointer"
+                className="text-sky-800 dark:text-sky-400 hover:text-app-primary dark:hover:text-white text-xs font-bold px-2 py-0.5 rounded cursor-pointer"
               >
                 ✕
               </button>

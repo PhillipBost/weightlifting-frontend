@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useTransition } from 'react';
+import { LocalhostBadge, LocalhostNotice, useIsLocalhost } from './LocalExecution';
 import Link from 'next/link';
 import {
   pollAdminScriptRun,
@@ -154,6 +155,7 @@ export function AthleteReviewQueue({
   navigationTarget,
   onOpenTicket,
 }: AthleteReviewQueueProps) {
+  const isLocalhost = useIsLocalhost();
   const [activeCategory, setActiveCategory] = useState<ReviewCategory>('all');
   const [selectedStatus, setSelectedStatus] = useState<ReviewStatus>('PENDING');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -1356,11 +1358,11 @@ export function AthleteReviewQueue({
   // Confidence Score badge styling helper
   const getConfidenceBadge = (score: number | null) => {
     if (score === null || score === undefined) return null;
-    let colorClasses = 'bg-rose-500/20 text-rose-300 border-rose-500/30';
+    let colorClasses = 'bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-500/30';
     if (score >= 90) {
-      colorClasses = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
+      colorClasses = 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/30';
     } else if (score >= 70) {
-      colorClasses = 'bg-amber-500/20 text-amber-300 border-amber-500/30';
+      colorClasses = 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/30';
     }
     return (
       <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${colorClasses}`}>
@@ -1391,7 +1393,7 @@ export function AthleteReviewQueue({
       case 'conflicting_shard_write':
         return 'border-l-2 border-l-rose-500';
       default:
-        return 'border-l-2 border-l-app-primary';
+        return 'border-l-2 border-l-[color:var(--border-primary)]';
     }
   };
 
@@ -1470,14 +1472,14 @@ export function AthleteReviewQueue({
         {/* Top Header Row */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-400">
+            <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-800 dark:text-indigo-400">
               <Users className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base font-bold text-app-primary flex items-center gap-2">
                 Multi-Stream Data Quality &amp; Identity Review Dashboard
                 {counts.total > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-800 dark:text-indigo-300 border border-indigo-500/30">
                     {counts.total.toLocaleString()} Staged
                   </span>
                 )}
@@ -1493,7 +1495,7 @@ export function AthleteReviewQueue({
               fetchData();
             }}
             disabled={loading}
-            className="p-2 text-app-secondary hover:text-app-primary rounded-lg hover:bg-app-hover transition disabled:opacity-50"
+            className="p-2 text-app-secondary hover:text-app-primary rounded-lg hover:bg-app-surface transition disabled:opacity-50"
             title="Refresh Review Queue"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -1512,15 +1514,15 @@ export function AthleteReviewQueue({
               ? 'bg-rose-500/15 border-rose-500 ring-1 ring-rose-500/30 text-app-primary shadow-md'
               : counts.identity_conflict > 0
                 ? 'bg-rose-500/10 hover:bg-rose-500/15 border-rose-500/40 text-app-primary'
-                : 'bg-white/[0.02] hover:bg-white/[0.05] border-app-primary text-app-secondary'
+                : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.05] border-app-primary text-app-secondary'
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               className={`p-1.5 rounded-lg shrink-0 ${
                 counts.identity_conflict > 0
-                  ? 'bg-rose-500/20 text-rose-400'
-                  : 'bg-white/[0.04] text-app-muted'
+                  ? 'bg-rose-500/20 text-rose-800 dark:text-rose-400'
+                  : 'bg-app-primary dark:bg-white/[0.04] text-app-tertiary dark:text-app-muted'
               }`}
             >
               <AlertTriangle className="w-4 h-4" />
@@ -1529,19 +1531,19 @@ export function AthleteReviewQueue({
               <div className="text-xs font-semibold text-app-primary flex items-center gap-2 flex-wrap">
                 <span>Membership &amp; Shard Conflict Alerts</span>
                 {counts.identity_conflict > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-500/40">
                     {counts.identity_conflict.toLocaleString()} Pending
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-app-muted mt-0.5">
+              <p className="text-[11px] text-app-tertiary dark:text-app-muted mt-0.5">
                 {counts.identity_conflict > 0
                   ? `${counts.shared_membership_number.toLocaleString()} shared membership number alert(s) • ${counts.conflicting_shard_write.toLocaleString()} conflicting shard write alert(s)`
                   : 'No active shared-membership or conflicting-shard alerts detected'}
               </p>
             </div>
           </div>
-          <span className="text-xs font-semibold text-rose-400 shrink-0">
+          <span className="text-xs font-semibold text-rose-800 dark:text-rose-400 shrink-0">
             {activeCategory === IDENTITY_CONFLICT_FILTER ? 'Viewing Alerts' : 'Inspect Alerts →'}
           </span>
         </button>
@@ -1556,12 +1558,12 @@ export function AthleteReviewQueue({
             }}
             className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between h-full ${activeCategory === 'all'
               ? 'bg-app-secondary border-indigo-500 shadow-md ring-1 ring-indigo-500/20 text-app-primary'
-              : 'bg-white/[0.02] hover:bg-white/[0.06] border-app-primary text-app-secondary'
+              : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border-app-primary text-app-secondary'
               }`}
           >
             <div className="flex items-start justify-between gap-1.5 min-h-[2.5rem]">
               <span className="text-xs font-semibold text-app-primary leading-snug">All Review Categories</span>
-              <span className="p-1 rounded-md bg-indigo-500/10 text-indigo-400 shrink-0">
+              <span className="p-1 rounded-md bg-indigo-500/10 text-indigo-800 dark:text-indigo-400 shrink-0">
                 <Layers className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -1569,7 +1571,7 @@ export function AthleteReviewQueue({
               <div className="text-xl font-bold text-app-primary">
                 {counts.total.toLocaleString()}
               </div>
-              <div className="text-[10px] text-app-muted mt-0.5 leading-snug">Complete athlete identity review queue</div>
+              <div className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5 leading-snug">Complete athlete identity review queue</div>
             </div>
           </button>
 
@@ -1581,22 +1583,22 @@ export function AthleteReviewQueue({
             }}
             className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between h-full ${activeCategory === ALIAS_REVIEW_FILTER
               ? 'bg-app-secondary border-fuchsia-500 shadow-md ring-1 ring-fuchsia-500/20 text-app-primary'
-              : 'bg-white/[0.02] hover:bg-white/[0.06] border-app-primary text-app-secondary'
+              : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border-app-primary text-app-secondary'
               }`}
           >
             <div className="flex items-start justify-between gap-1.5 min-h-[2.5rem]">
               <span className="text-xs font-semibold text-app-primary leading-snug">
                 Alias Separation Reviews
               </span>
-              <span className="p-1 rounded-md bg-fuchsia-500/10 text-fuchsia-400 shrink-0">
+              <span className="p-1 rounded-md bg-fuchsia-500/10 text-fuchsia-800 dark:text-fuchsia-400 shrink-0">
                 <GitFork className="w-3.5 h-3.5" />
               </span>
             </div>
             <div className="mt-2">
-              <div className="text-xl font-bold text-fuchsia-500 dark:text-fuchsia-300">
+              <div className="text-xl font-bold text-fuchsia-800 dark:text-fuchsia-300">
                 {counts.alias_decouple.toLocaleString()}
               </div>
-              <div className="text-[10px] text-app-muted mt-0.5 leading-snug">
+              <div className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5 leading-snug">
                 Decouple one incorrect profile link while preserving distinct athletes
               </div>
             </div>
@@ -1610,20 +1612,20 @@ export function AthleteReviewQueue({
             }}
             className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between h-full ${activeCategory === 'homonym_split'
               ? 'bg-app-secondary border-indigo-500 shadow-md ring-1 ring-indigo-500/20 text-app-primary'
-              : 'bg-white/[0.02] hover:bg-white/[0.06] border-app-primary text-app-secondary'
+              : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border-app-primary text-app-secondary'
               }`}
           >
             <div className="flex items-start justify-between gap-1.5 min-h-[2.5rem]">
               <span className="text-xs font-semibold text-app-primary leading-snug">USAW Athletes Sharing a Name</span>
-              <span className="p-1 rounded-md bg-indigo-500/10 text-indigo-400 shrink-0">
+              <span className="p-1 rounded-md bg-indigo-500/10 text-indigo-800 dark:text-indigo-400 shrink-0">
                 <GitFork className="w-3.5 h-3.5" />
               </span>
             </div>
             <div className="mt-2">
-              <div className="text-xl font-bold text-indigo-500 dark:text-indigo-300">
+              <div className="text-xl font-bold text-indigo-800 dark:text-indigo-300">
                 {counts.homonym_split.toLocaleString()}
               </div>
-              <div className="text-[10px] text-app-muted mt-0.5 leading-snug">Separate distinct lifters with identical names into individual profiles</div>
+              <div className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5 leading-snug">Separate distinct lifters with identical names into individual profiles</div>
             </div>
           </button>
 
@@ -1635,20 +1637,20 @@ export function AthleteReviewQueue({
             }}
             className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between h-full ${activeCategory === 'name_change_merge'
               ? 'bg-app-secondary border-emerald-500 shadow-md ring-1 ring-emerald-500/20 text-app-primary'
-              : 'bg-white/[0.02] hover:bg-white/[0.06] border-app-primary text-app-secondary'
+              : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border-app-primary text-app-secondary'
               }`}
           >
             <div className="flex items-start justify-between gap-1.5 min-h-[2.5rem]">
               <span className="text-xs font-semibold text-app-primary leading-snug">USAW Athlete Name Changes</span>
-              <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-400 shrink-0">
+              <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 shrink-0">
                 <UserCheck className="w-3.5 h-3.5" />
               </span>
             </div>
             <div className="mt-2">
-              <div className="text-xl font-bold text-emerald-500 dark:text-emerald-300">
+              <div className="text-xl font-bold text-emerald-800 dark:text-emerald-300">
                 {counts.name_change_merge.toLocaleString()}
               </div>
-              <div className="text-[10px] text-app-muted mt-0.5 leading-snug">Link past competition history to an athlete's updated official name</div>
+              <div className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5 leading-snug">Link past competition history to an athlete's updated official name</div>
             </div>
           </button>
 
@@ -1660,20 +1662,20 @@ export function AthleteReviewQueue({
             }}
             className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between h-full ${activeCategory === 'duplicate_profile'
               ? 'bg-app-secondary border-sky-500 shadow-md ring-1 ring-sky-500/20 text-app-primary'
-              : 'bg-white/[0.02] hover:bg-white/[0.06] border-app-primary text-app-secondary'
+              : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border-app-primary text-app-secondary'
               }`}
           >
             <div className="flex items-start justify-between gap-1.5 min-h-[2.5rem]">
               <span className="text-xs font-semibold text-app-primary leading-snug">USAW Fractured Athlete Profiles</span>
-              <span className="p-1 rounded-md bg-sky-500/10 text-sky-400 shrink-0">
+              <span className="p-1 rounded-md bg-sky-500/10 text-sky-800 dark:text-sky-400 shrink-0">
                 <Copy className="w-3.5 h-3.5" />
               </span>
             </div>
             <div className="mt-2">
-              <div className="text-xl font-bold text-sky-500 dark:text-sky-300">
+              <div className="text-xl font-bold text-sky-800 dark:text-sky-300">
                 {counts.duplicate_profile.toLocaleString()}
               </div>
-              <div className="text-[10px] text-app-muted mt-0.5 leading-snug">Consolidate multiple database records for the same lifter so all competition history displays on one page</div>
+              <div className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5 leading-snug">Consolidate multiple database records for the same lifter so all competition history displays on one page</div>
             </div>
           </button>
 
@@ -1685,20 +1687,20 @@ export function AthleteReviewQueue({
             }}
             className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between h-full ${activeCategory === 'data_hygiene_typo'
               ? 'bg-app-secondary border-rose-500 shadow-md ring-1 ring-rose-500/20 text-app-primary'
-              : 'bg-white/[0.02] hover:bg-white/[0.06] border-app-primary text-app-secondary'
+              : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border-app-primary text-app-secondary'
               }`}
           >
             <div className="flex items-start justify-between gap-1.5 min-h-[2.5rem]">
               <span className="text-xs font-semibold text-app-primary leading-snug">Name Typo Corrections</span>
-              <span className="p-1 rounded-md bg-rose-500/10 text-rose-400 shrink-0">
+              <span className="p-1 rounded-md bg-rose-500/10 text-rose-800 dark:text-rose-400 shrink-0">
                 <Sparkles className="w-3.5 h-3.5" />
               </span>
             </div>
             <div className="mt-2">
-              <div className="text-xl font-bold text-rose-500 dark:text-rose-300">
+              <div className="text-xl font-bold text-rose-800 dark:text-rose-300">
                 {counts.data_hygiene_typo.toLocaleString()}
               </div>
-              <div className="text-[10px] text-app-muted mt-0.5 leading-snug">Fix misspelled names and email address artifacts</div>
+              <div className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5 leading-snug">Fix misspelled names and email address artifacts</div>
             </div>
           </button>
 
@@ -1710,7 +1712,7 @@ export function AthleteReviewQueue({
             }}
             className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between h-full ${activeCategory === 'cross_federation'
               ? 'bg-app-secondary border-indigo-500 shadow-md ring-1 ring-indigo-500/20 text-app-primary'
-              : 'bg-white/[0.02] hover:bg-white/[0.06] border-app-primary text-app-secondary'
+              : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border-app-primary text-app-secondary'
               }`}
           >
             <div className="flex items-start justify-between gap-1.5 min-h-[2.5rem]">
@@ -1720,18 +1722,18 @@ export function AthleteReviewQueue({
                   className="inline-flex cursor-help"
                   title="Populated automatically during IWF meet imports (link-new-iwf-athletes.js) when an athlete is a close but uncertain match to a USAW or OWLCMS profile, plus any 60% to 79% matches surfaced by Run Matching Batch."
                 >
-                  <Info className="w-3 h-3 text-indigo-400 shrink-0" />
+                  <Info className="w-3 h-3 text-indigo-800 dark:text-indigo-400 shrink-0" />
                 </span>
               </span>
-              <span className="p-1 rounded-md bg-indigo-500/10 text-indigo-400 shrink-0">
+              <span className="p-1 rounded-md bg-indigo-500/10 text-indigo-800 dark:text-indigo-400 shrink-0">
                 <Globe className="w-3.5 h-3.5" />
               </span>
             </div>
             <div className="mt-2">
-              <div className="text-xl font-bold text-indigo-500 dark:text-indigo-300">
+              <div className="text-xl font-bold text-indigo-800 dark:text-indigo-300">
                 {counts.cross_federation}
               </div>
-              <div className="text-[10px] text-app-muted mt-0.5 leading-snug">Unify an athlete's profiles across federations and meet management platforms</div>
+              <div className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5 leading-snug">Unify an athlete's profiles across federations and meet management platforms</div>
             </div>
           </button>
 
@@ -1747,21 +1749,21 @@ export function AthleteReviewQueue({
             }}
             className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between h-full ${activeCategory === 'iwf_duplicate'
               ? 'bg-app-secondary border-amber-500 shadow-md ring-1 ring-amber-500/20 text-app-primary'
-              : 'bg-white/[0.02] hover:bg-white/[0.06] border-app-primary text-app-secondary'
+              : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border-app-primary text-app-secondary'
               }`}
             title="Competitions where multiple distinct meet results share identical or closely matching athlete names. Requires administrator review to determine whether these results represent one athlete competing multiple times or distinct individuals sharing a name."
           >
             <div className="flex items-start justify-between gap-1.5 min-h-[2.5rem]">
               <span className="text-xs font-semibold text-app-primary leading-snug">IWF Multi-Result Athlete Reviews</span>
-              <span className="p-1 rounded-md bg-amber-500/10 text-amber-400 shrink-0">
+              <span className="p-1 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-400 shrink-0">
                 <Scale className="w-3.5 h-3.5" />
               </span>
             </div>
             <div className="mt-2">
-              <div className="text-xl font-bold text-amber-500 dark:text-amber-300">
+              <div className="text-xl font-bold text-amber-800 dark:text-amber-300">
                 {counts.iwf_duplicate}
               </div>
-              <div className="text-[10px] text-app-muted mt-0.5 leading-snug">Verify lifters with multiple entries or matching names in a single meet</div>
+              <div className="text-[10px] text-app-tertiary dark:text-app-muted mt-0.5 leading-snug">Verify lifters with multiple entries or matching names in a single meet</div>
             </div>
           </button>
         </div>
@@ -1770,13 +1772,13 @@ export function AthleteReviewQueue({
         <div className="pt-3 border-t border-app-primary flex flex-col sm:flex-row items-center justify-between gap-3">
           {/* Search Input */}
           <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-app-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-app-tertiary dark:text-app-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search athlete, member #, or meet..."
-              className="w-full pl-9 pr-8 py-1.5 bg-white/[0.02] border border-app-primary rounded-lg text-xs text-app-primary placeholder:text-app-muted focus:outline-none focus:border-accent-primary focus:bg-white/[0.05]"
+              className="w-full pl-9 pr-8 py-1.5 bg-app-primary dark:bg-white/[0.02] border border-app-primary rounded-lg text-xs text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted focus:outline-none focus:border-[color:var(--border-focus)] focus:bg-app-secondary dark:focus:bg-white/[0.05]"
             />
             {searchQuery && (
               <button
@@ -1785,7 +1787,7 @@ export function AthleteReviewQueue({
                   setSearchQuery('');
                   setPage(1);
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-app-muted hover:text-app-primary"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-app-tertiary dark:text-app-muted hover:text-app-primary"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -1793,7 +1795,7 @@ export function AthleteReviewQueue({
           </form>
 
           {/* Status Filter Tabs */}
-          <div className="flex items-center gap-1 bg-white/[0.02] p-1 rounded-lg border border-app-primary self-stretch sm:self-auto justify-center">
+          <div className="flex items-center gap-1 bg-app-primary dark:bg-white/[0.02] p-1 rounded-lg border border-app-primary self-stretch sm:self-auto justify-center">
             {(['PENDING', 'APPROVED', 'RESOLVED', 'REJECTED', 'ALL'] as ReviewStatus[]).map((st) => (
               <button
                 key={st}
@@ -1803,7 +1805,7 @@ export function AthleteReviewQueue({
                 }}
                 className={`px-3 py-1 rounded-md text-[11px] font-semibold transition ${selectedStatus === st
                   ? 'bg-app-secondary text-app-primary shadow-sm border border-app-primary'
-                  : 'text-app-secondary hover:text-app-primary hover:bg-app-hover'
+                  : 'text-app-secondary hover:text-app-primary hover:bg-app-surface'
                   }`}
               >
                 {st}
@@ -1817,15 +1819,15 @@ export function AthleteReviewQueue({
       {activeCategory === 'homonym_split' && (
         <div className="p-3 card-primary flex flex-col md:flex-row items-start md:items-center justify-between gap-3 shadow-sm">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-semibold text-app-muted mr-1">View:</span>
+            <span className="text-[11px] font-semibold text-app-tertiary dark:text-app-muted mr-1">View:</span>
             <button
               onClick={() => {
                 setHomonymSubsegment('all');
                 setPage(1);
               }}
               className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${homonymSubsegment === 'all'
-                ? 'bg-indigo-600 text-white shadow'
-                : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                ? 'bg-indigo-700 dark:bg-indigo-600 text-white shadow'
+                : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border border-app-primary text-app-secondary'
                 }`}
             >
               All Homonym Groups ({counts.homonym_split?.toLocaleString() ?? 0})
@@ -1836,12 +1838,12 @@ export function AthleteReviewQueue({
                 setPage(1);
               }}
               className={`group relative px-2.5 py-1 rounded-md text-[11px] font-semibold transition flex items-center gap-1.5 ${homonymSubsegment === 'contested'
-                ? 'bg-amber-600 text-white shadow'
-                : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                ? 'bg-amber-700 dark:bg-amber-600 text-white shadow'
+                : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border border-app-primary text-app-secondary'
                 }`}
             >
               <span>Splits with Flagged Competitions ({counts.homonym_contested?.toLocaleString() ?? 0})</span>
-              <AlertTriangle className="w-3 h-3 text-amber-500 dark:text-amber-300 opacity-80 group-hover:opacity-100 flex-shrink-0" />
+              <AlertTriangle className="w-3 h-3 text-amber-800 dark:text-amber-300 opacity-80 group-hover:opacity-100 flex-shrink-0" />
               <span className="pointer-events-none absolute left-0 top-full mt-1.5 w-64 rounded-lg bg-app-secondary border border-app-primary text-app-primary p-2 text-[10px] shadow-xl opacity-0 group-hover:opacity-100 transition-opacity z-50 normal-case font-normal text-left">
                 Shared-name athlete groups containing one or more competitions that could not be linked to a membership number and require attribution review.
               </span>
@@ -1852,12 +1854,12 @@ export function AthleteReviewQueue({
                 setPage(1);
               }}
               className={`group relative px-2.5 py-1 rounded-md text-[11px] font-semibold transition flex items-center gap-1.5 ${homonymSubsegment === 'clean'
-                ? 'bg-emerald-600 text-white shadow'
-                : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                ? 'bg-emerald-700 dark:bg-emerald-600 text-white shadow'
+                : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border border-app-primary text-app-secondary'
                 }`}
             >
               <span>Zero-Conflict Identity Splits ({counts.homonym_clean?.toLocaleString() ?? 0})</span>
-              <Info className="w-3 h-3 text-emerald-500 dark:text-emerald-300 opacity-80 group-hover:opacity-100 flex-shrink-0" />
+              <Info className="w-3 h-3 text-emerald-800 dark:text-emerald-300 opacity-80 group-hover:opacity-100 flex-shrink-0" />
               <span className="pointer-events-none absolute right-0 top-full mt-1.5 w-72 rounded-lg bg-app-secondary border border-app-primary text-app-primary p-2 text-[10px] shadow-xl opacity-0 group-hover:opacity-100 transition-opacity z-50 normal-case font-normal text-left">
                 Shared-name athlete groups where 100% of historical competitions are already linked to verified USA Weightlifting membership numbers. Approving establishes separate profiles without moving any scorecards.
               </span>
@@ -1867,10 +1869,10 @@ export function AthleteReviewQueue({
           {selectedStatus === 'PENDING' && (
             <button
               onClick={openCleanAuditModal}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition flex items-center gap-1.5 shadow-sm"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border border-emerald-500/30 transition flex items-center gap-1.5 shadow-sm"
               title="Review and batch-resolve homonym groups where all historical competitions are already linked to verified candidate profiles"
             >
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+              <Sparkles className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400" />
               <span>Audit & Batch-Resolve Zero-Conflict Splits</span>
             </button>
           )}
@@ -1884,8 +1886,8 @@ export function AthleteReviewQueue({
           <div className="space-y-2.5">
             <div>
               <h4 className="text-xs font-bold text-app-primary uppercase tracking-wider flex items-center gap-2">
-                <span className="text-sky-400">Automated Sport80 Verification</span>
-                <span className="text-[10px] font-normal normal-case text-app-muted">(3-Step Workflow)</span>
+                <span className="text-sky-800 dark:text-sky-400">Automated Sport80 Verification</span>
+                <span className="text-[10px] font-normal normal-case text-app-tertiary dark:text-app-muted">(3-Step Workflow)</span>
               </h4>
               <p className="text-[11px] text-app-secondary mt-0.5">
                 Automatically checks each shared-name athlete&apos;s Sport80 member page to see which person competed at each meet, so you don&apos;t have to open every page manually.
@@ -1894,7 +1896,7 @@ export function AthleteReviewQueue({
 
             {/* Prominent Sport80 Status Filter Pills */}
             <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-              <span className="text-[11px] font-semibold text-app-muted mr-1">Sport80 Status:</span>
+              <span className="text-[11px] font-semibold text-app-tertiary dark:text-app-muted mr-1">Sport80 Status:</span>
               <button
                 type="button"
                 onClick={() => {
@@ -1903,8 +1905,8 @@ export function AthleteReviewQueue({
                 }}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                   sport80Filter === 'all'
-                    ? 'bg-sky-600 text-white shadow'
-                    : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                    ? 'bg-sky-700 dark:bg-sky-600 text-white shadow'
+                    : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border border-app-primary text-app-secondary'
                 }`}
               >
                 All ({counts.homonym_split?.toLocaleString() ?? 0})
@@ -1918,7 +1920,7 @@ export function AthleteReviewQueue({
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                   sport80Filter === 'unverified'
                     ? 'bg-slate-600 text-white shadow'
-                    : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                    : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border border-app-primary text-app-secondary'
                 }`}
               >
                 Unverified ({counts.homonym_unverified?.toLocaleString() ?? 0})
@@ -1931,10 +1933,10 @@ export function AthleteReviewQueue({
                 }}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                   sport80Filter === 'batch_approvable'
-                    ? 'bg-emerald-600 text-white shadow'
+                    ? 'bg-emerald-700 dark:bg-emerald-600 text-white shadow'
                     : (counts.homonym_sport80_ready ?? 0) > 0
-                      ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
-                      : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                      ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border border-app-primary text-app-secondary'
                 }`}
               >
                 Ready to Approve ({counts.homonym_sport80_ready?.toLocaleString() ?? 0})
@@ -1947,10 +1949,10 @@ export function AthleteReviewQueue({
                 }}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                   sport80Filter === 'PARTIAL'
-                    ? 'bg-amber-600 text-white shadow'
+                    ? 'bg-amber-700 dark:bg-amber-600 text-white shadow'
                     : (counts.homonym_partial ?? 0) > 0
-                      ? 'bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300'
-                      : 'bg-white/[0.02] hover:bg-white/[0.06] border border-app-primary text-app-secondary'
+                      ? 'bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-800 dark:text-amber-300'
+                      : 'bg-app-primary dark:bg-white/[0.02] hover:bg-app-surface dark:hover:bg-white/[0.06] border border-app-primary text-app-secondary'
                 }`}
               >
                 {(counts.homonym_partial ?? 0) > 0 && <AlertTriangle className="w-3 h-3 shrink-0" />}
@@ -1965,8 +1967,8 @@ export function AthleteReviewQueue({
                   }}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                     sport80Filter === 'errors'
-                      ? 'bg-rose-600 text-white shadow'
-                      : 'bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/40 text-rose-300'
+                      ? 'bg-rose-700 dark:bg-rose-600 text-white shadow'
+                      : 'bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/40 text-rose-800 dark:text-rose-300'
                   }`}
                 >
                   Missing IDs / Errors ({counts.homonym_errors?.toLocaleString() ?? 0})
@@ -1978,10 +1980,10 @@ export function AthleteReviewQueue({
           {/* 3 Clear Sequential Steps */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs">
             {/* Step 1 */}
-            <div className="p-3 rounded-xl bg-white/[0.02] border border-app-primary space-y-2">
+            <div className="p-3 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary space-y-2">
               <div>
-                <div className="font-bold text-sky-300">Step 1: Check Sport80 Pages</div>
-                <p className="text-[11px] text-app-muted mt-0.5">
+                <div className="font-bold text-sky-800 dark:text-sky-300">Step 1: Check Sport80 Pages</div>
+                <p className="text-[11px] text-app-tertiary dark:text-app-muted mt-0.5">
                   Scrapes Sport80 and tags tickets below. Does not change any meet results.
                 </p>
               </div>
@@ -2001,7 +2003,7 @@ export function AthleteReviewQueue({
                     type="checkbox"
                     checked={verifyDryRun}
                     onChange={(e) => setVerifyDryRun(e.target.checked)}
-                    className="rounded border-app-primary bg-app-secondary text-amber-500 focus:ring-0"
+                    className="rounded border-app-primary bg-app-secondary text-amber-800 dark:text-amber-500 focus:ring-0"
                   />
                   <span>Dry Run</span>
                 </label>
@@ -2012,7 +2014,7 @@ export function AthleteReviewQueue({
                   onClick={handleVerifySport80Batch}
                   disabled={isVerifyingSport80 || isExecutingApproved}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 cursor-pointer ${
-                    verifyDryRun ? 'bg-amber-600 hover:bg-amber-500' : 'bg-sky-600 hover:bg-sky-500'
+                    verifyDryRun ? 'bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500' : 'bg-sky-700 dark:bg-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500'
                   }`}
                 >
                   {isVerifyingSport80 && !isVerifyLooping && !verifyingSingleId ? (
@@ -2031,7 +2033,7 @@ export function AthleteReviewQueue({
                     type="button"
                     onClick={handleCancelVerifyRun}
                     disabled={isCancellingVerify || activeVerifyRun.status === 'CANCEL_REQUESTED'}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-700 dark:bg-rose-600 hover:bg-rose-800 dark:hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {isCancellingVerify || activeVerifyRun.status === 'CANCEL_REQUESTED' ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2050,7 +2052,7 @@ export function AthleteReviewQueue({
                     onClick={handleVerifySport80Loop}
                     disabled={isVerifyingSport80 || isExecutingApproved || verifyDryRun}
                     title={verifyDryRun ? 'Uncheck Dry Run to auto-loop verification batches' : 'Continuously check unverified tickets in batches until stopped'}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-700 dark:bg-indigo-600 hover:bg-indigo-800 dark:hover:bg-indigo-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
                   >
                     <Repeat className="w-3.5 h-3.5" />
                     <span>Auto-Loop</span>
@@ -2067,10 +2069,10 @@ export function AthleteReviewQueue({
             </div>
 
             {/* Step 2 */}
-            <div className="p-3 rounded-xl bg-white/[0.02] border border-app-primary flex flex-col justify-between space-y-2">
+            <div className="p-3 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary flex flex-col justify-between space-y-2">
               <div>
-                <div className="font-bold text-emerald-300">Step 2: Approve 100% Verified</div>
-                <p className="text-[11px] text-app-muted mt-0.5">
+                <div className="font-bold text-emerald-800 dark:text-emerald-300">Step 2: Approve 100% Verified</div>
+                <p className="text-[11px] text-app-tertiary dark:text-app-muted mt-0.5">
                   Marks tickets where Sport80 matched 100% of meets as Approved. Still no meet results moved yet.
                 </p>
               </div>
@@ -2079,7 +2081,7 @@ export function AthleteReviewQueue({
                   type="button"
                   onClick={handleBatchApproveSport80Verified}
                   disabled={(counts.homonym_sport80_ready ?? 0) === 0 || isBatchApprovingSport80 || isVerifyingSport80}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
                 >
                   {isBatchApprovingSport80 ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                   <span>Approve Verified ({counts.homonym_sport80_ready ?? 0})</span>
@@ -2088,10 +2090,10 @@ export function AthleteReviewQueue({
             </div>
 
             {/* Step 3 */}
-            <div className="p-3 rounded-xl bg-white/[0.02] border border-app-primary flex flex-col justify-between space-y-2">
+            <div className="p-3 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary flex flex-col justify-between space-y-2">
               <div>
-                <div className="font-bold text-purple-300">Step 3: Apply to Database</div>
-                <p className="text-[11px] text-app-muted mt-0.5">
+                <div className="font-bold text-purple-800 dark:text-purple-300">Step 3: Apply to Database</div>
+                <p className="text-[11px] text-app-tertiary dark:text-app-muted mt-0.5">
                   Applies all Approved shared-name tickets currently waiting in the queue (including any approved earlier, not just from Step 2) to the database and marks them Resolved.
                 </p>
               </div>
@@ -2100,7 +2102,7 @@ export function AthleteReviewQueue({
                   type="button"
                   onClick={handleExecuteApprovedSplits}
                   disabled={(counts.homonym_approved_ready ?? 0) === 0 || isExecutingApproved || isVerifyingSport80}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-purple-600/80 hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-purple-700 dark:bg-purple-600/80 hover:bg-purple-800 dark:hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
                 >
                   {isExecutingApproved && !isExecuteLooping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                   <span>Apply Next 50</span>
@@ -2113,7 +2115,7 @@ export function AthleteReviewQueue({
                     type="button"
                     onClick={handleCancelExecuteRun}
                     disabled={isCancellingExecute || activeExecuteRun.status === 'CANCEL_REQUESTED'}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-700 dark:bg-rose-600 hover:bg-rose-800 dark:hover:bg-rose-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {isCancellingExecute || activeExecuteRun.status === 'CANCEL_REQUESTED' ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2131,7 +2133,7 @@ export function AthleteReviewQueue({
                     type="button"
                     onClick={handleExecuteApprovedSplitsLoop}
                     disabled={(counts.homonym_approved_ready ?? 0) === 0 || isExecutingApproved || isVerifyingSport80}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-700 dark:bg-purple-600 hover:bg-purple-800 dark:hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-40 cursor-pointer"
                   >
                     <Repeat className="w-3.5 h-3.5" />
                     <span>Apply All ({counts.homonym_approved_ready ?? 0})</span>
@@ -2158,15 +2160,15 @@ export function AthleteReviewQueue({
           </div>
 
           {isVerifyLooping && (
-            <div className="px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 text-xs flex items-center justify-between gap-2 flex-wrap">
+            <div className="px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-900 dark:text-indigo-200 text-xs flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400 shrink-0" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-800 dark:text-indigo-400 shrink-0" />
                 <span>
                   {verifyLoopStopRequested
                     ? `Stop requested: finishing Batch #${verifyLoopBatch}...`
                     : `Auto-Loop Running: Batch #${verifyLoopBatch} in progress...`}
                   {verifyResult?.summary?.ticketsProcessed ? (
-                    <span className="text-indigo-300/80 ml-1.5">
+                    <span className="text-indigo-800 dark:text-indigo-300/80 ml-1.5">
                       ({verifyResult.summary.ticketsProcessed} ticket(s) checked so far across {verifyResult.batchesCompleted ?? 0} completed batch(es))
                     </span>
                   ) : null}
@@ -2176,10 +2178,10 @@ export function AthleteReviewQueue({
           )}
 
           {verifyResult && (
-            <div className={`p-3 rounded-xl border text-[11px] space-y-2.5 ${verifyResult.error ? 'bg-rose-950/20 border-rose-500/40' : 'bg-white/[0.03] border-app-primary'}`}>
+            <div className={`p-3 rounded-xl border text-[11px] space-y-2.5 ${verifyResult.error ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-500/40' : 'bg-app-primary dark:bg-white/[0.03] border-app-primary'}`}>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`font-bold ${verifyResult.error ? 'text-rose-300' : verifyResult.isDryRun ? 'text-amber-300' : 'text-sky-300'}`}>
+                  <span className={`font-bold ${verifyResult.error ? 'text-rose-800 dark:text-rose-300' : verifyResult.isDryRun ? 'text-amber-800 dark:text-amber-300' : 'text-sky-800 dark:text-sky-300'}`}>
                     {verifyResult.error
                       ? 'Sport80 Verification Log (Stopped on Error)'
                       : verifyResult.isDryRun
@@ -2194,7 +2196,7 @@ export function AthleteReviewQueue({
                     </span>
                   )}
                   {formatElapsedDuration(verifyResult.executionTimeMs) && (
-                    <span className="text-[10px] text-app-muted font-mono">
+                    <span className="text-[10px] text-app-tertiary dark:text-app-muted font-mono">
                       ({formatElapsedDuration(verifyResult.executionTimeMs)}
                       {typeof verifyResult.summary?.memberPagesScraped === 'number'
                         ? `, ${verifyResult.summary.memberPagesScraped} Sport80 pages checked`
@@ -2208,7 +2210,7 @@ export function AthleteReviewQueue({
                     onClick={() => setShowVerifyLogs((p) => !p)}
                     className="px-2 py-0.5 rounded bg-app-secondary border border-app-primary text-[10px] text-app-secondary hover:text-app-primary inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Terminal className="w-3 h-3 text-sky-400" />
+                    <Terminal className="w-3 h-3 text-sky-800 dark:text-sky-400" />
                     <span>{showVerifyLogs ? 'Hide Log' : 'Show Log'}</span>
                   </button>
                 )}
@@ -2218,29 +2220,29 @@ export function AthleteReviewQueue({
                 <span className="px-2 py-0.5 rounded bg-app-secondary border border-app-primary text-app-primary font-medium">
                   {verifyResult.summary?.ticketsProcessed ?? 0} Tickets Checked
                 </span>
-                <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-medium">
+                <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 font-medium">
                   {verifyResult.summary?.verifiedNoChangesNeeded ?? 0} Already Correct (0 Moves Needed)
                 </span>
-                <span className="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/30 text-sky-300 font-medium">
+                <span className="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/30 text-sky-800 dark:text-sky-300 font-medium">
                   {verifyResult.summary?.verifiedComplete ?? 0} Moves Ready (100% Matched)
                 </span>
-                <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 font-medium">
+                <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-medium">
                   {verifyResult.summary?.partial ?? 0} Needs Manual Review (Partial)
                 </span>
                 {(verifyResult.summary?.missingInternalIds ?? 0) > 0 && (
-                  <span className="px-2 py-0.5 rounded bg-white/5 border border-app-primary text-app-muted font-medium">
+                  <span className="px-2 py-0.5 rounded bg-app-primary dark:bg-white/5 border border-app-primary text-app-tertiary dark:text-app-muted font-medium">
                     {verifyResult.summary.missingInternalIds} Missing Sport80 IDs
                   </span>
                 )}
                 {(verifyResult.summary?.scrapeErrors ?? 0) > 0 && (
-                  <span className="px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 font-medium">
+                  <span className="px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-800 dark:text-rose-300 font-medium">
                     {verifyResult.summary.scrapeErrors} Scrape Errors
                   </span>
                 )}
               </div>
 
               {showVerifyLogs && verifyResult.logs && (
-                <pre className="p-2.5 rounded-lg bg-black/50 text-[10px] font-mono text-slate-200 max-h-72 overflow-y-auto whitespace-pre-wrap">
+                <pre className="bg-app-primary text-app-primary dark:bg-black/50 dark:text-slate-200 p-2.5 rounded-lg text-[10px] font-mono max-h-72 overflow-y-auto whitespace-pre-wrap">
                   {verifyResult.logs}
                 </pre>
               )}
@@ -2248,15 +2250,15 @@ export function AthleteReviewQueue({
           )}
 
           {isExecuteLooping && (
-            <div className="px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-200 text-xs flex items-center justify-between gap-2 flex-wrap">
+            <div className="px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-900 dark:text-purple-200 text-xs flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-400 shrink-0" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-800 dark:text-purple-400 shrink-0" />
                 <span>
                   {executeLoopStopRequested
                     ? `Stop requested: finishing Apply Batch #${executeLoopBatch}...`
                     : `Applying Approved Splits: Batch #${executeLoopBatch} in progress...`}
                   {executeSummary ? (
-                    <span className="text-purple-300/80 ml-1.5">
+                    <span className="text-purple-800 dark:text-purple-300/80 ml-1.5">
                       ({executeSummary.successful} resolved, {executeSummary.failed} failed across {executeSummary.batchesCompleted} completed batch(es))
                     </span>
                   ) : null}
@@ -2266,10 +2268,10 @@ export function AthleteReviewQueue({
           )}
 
           {executeLogs && (
-            <div className="p-3 rounded-xl bg-purple-950/20 border border-purple-500/30 text-[11px] space-y-2.5">
+            <div className="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/20 border border-purple-500/30 text-[11px] space-y-2.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-purple-300">
+                  <span className="font-bold text-purple-800 dark:text-purple-300">
                     Execute Approved Splits Log
                     {executeSummary && executeSummary.batchesCompleted > 1
                       ? ` (${executeSummary.batchesCompleted} Batches)`
@@ -2286,7 +2288,7 @@ export function AthleteReviewQueue({
                   onClick={() => setShowExecuteLogs((p) => !p)}
                   className="px-2 py-0.5 rounded bg-app-secondary border border-app-primary text-[10px] text-app-secondary hover:text-app-primary inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Terminal className="w-3 h-3 text-purple-400" />
+                  <Terminal className="w-3 h-3 text-purple-800 dark:text-purple-400" />
                   <span>{showExecuteLogs ? 'Hide Log' : 'Show Log'}</span>
                 </button>
               </div>
@@ -2295,18 +2297,18 @@ export function AthleteReviewQueue({
                   <span className="px-2 py-0.5 rounded bg-app-secondary border border-app-primary text-app-primary font-medium">
                     {executeSummary.processed} Processed
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-medium">
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 font-medium">
                     {executeSummary.successful} Resolved
                   </span>
                   {executeSummary.failed > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 font-medium">
+                    <span className="px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-800 dark:text-rose-300 font-medium">
                       {executeSummary.failed} Failed
                     </span>
                   )}
                 </div>
               )}
               {showExecuteLogs && (
-                <pre className="p-2.5 rounded-lg bg-black/50 text-[10px] font-mono text-slate-200 max-h-80 overflow-y-auto whitespace-pre-wrap">
+                <pre className="bg-app-primary text-app-primary dark:bg-black/50 dark:text-slate-200 p-2.5 rounded-lg text-[10px] font-mono max-h-80 overflow-y-auto whitespace-pre-wrap">
                   {executeLogs}
                 </pre>
               )}
@@ -2317,9 +2319,9 @@ export function AthleteReviewQueue({
 
       {/* Batch Undo Banner for Approved items */}
       {selectedStatus === 'APPROVED' && recentBatch && (
-        <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 flex items-center justify-between gap-3 text-xs shadow-sm">
+        <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-800 dark:text-indigo-300 flex items-center justify-between gap-3 text-xs shadow-sm">
           <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-indigo-400 flex-shrink-0" />
+            <History className="w-4 h-4 text-indigo-800 dark:text-indigo-400 flex-shrink-0" />
             <span>
               <strong>Recent Batch:</strong> {recentBatch.count} items approved at {recentBatch.date} EDT.
             </span>
@@ -2327,7 +2329,7 @@ export function AthleteReviewQueue({
           <button
             onClick={handleUndoBatch}
             disabled={actionInProgress === 'batch_undo'}
-            className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition flex items-center gap-1.5 shadow disabled:opacity-50"
+            className="px-3 py-1 rounded-lg bg-indigo-700 dark:bg-indigo-600 hover:bg-indigo-800 dark:hover:bg-indigo-500 text-white font-semibold transition flex items-center gap-1.5 shadow disabled:opacity-50"
           >
             {actionInProgress === 'batch_undo' ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />}
             <span>Undo Batch & Restore All to Pending</span>
@@ -2345,9 +2347,9 @@ export function AthleteReviewQueue({
         >
           <div className="flex items-center gap-2 min-w-0">
             {statusNotice.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-800 dark:text-emerald-400 flex-shrink-0" />
             ) : (
-              <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 flex-shrink-0" />
             )}
             <span>{statusNotice.text}</span>
           </div>
@@ -2356,7 +2358,7 @@ export function AthleteReviewQueue({
               <button
                 type="button"
                 onClick={statusNotice.action.onClick}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer shadow"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[11px] font-semibold bg-indigo-700 dark:bg-indigo-600 hover:bg-indigo-800 dark:hover:bg-indigo-500 text-white transition cursor-pointer shadow"
               >
                 <span>{statusNotice.action.label}</span>
                 <ArrowRight className="w-3 h-3" />
@@ -2365,7 +2367,7 @@ export function AthleteReviewQueue({
             <button
               type="button"
               onClick={() => setStatusNotice(null)}
-              className="p-1 rounded hover:bg-white/10 text-app-muted hover:text-app-primary transition cursor-pointer"
+              className="p-1 rounded hover:bg-app-surface dark:hover:bg-white/10 text-app-tertiary dark:text-app-muted hover:text-app-primary transition cursor-pointer"
               aria-label="Dismiss notice"
             >
               <X className="w-3.5 h-3.5" />
@@ -2377,7 +2379,7 @@ export function AthleteReviewQueue({
       {/* 5. Loading State */}
       {loading && (
         <div className="p-12 text-center rounded-2xl card-primary text-app-secondary space-y-2 shadow-sm">
-          <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-400" />
+          <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-800 dark:text-indigo-400" />
           <p className="text-xs">Loading queue items...</p>
         </div>
       )}
@@ -2385,9 +2387,9 @@ export function AthleteReviewQueue({
       {/* 6. Empty State */}
       {!loading && items.length === 0 && (
         <div className="p-12 text-center rounded-2xl card-primary text-app-secondary space-y-2 shadow-sm">
-          <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+          <CheckCircle2 className="w-8 h-8 text-emerald-800 dark:text-emerald-400 mx-auto" />
           <h4 className="text-sm font-semibold text-app-primary">No Review Items Found</h4>
-          <p className="text-xs text-app-muted max-w-md mx-auto">
+          <p className="text-xs text-app-tertiary dark:text-app-muted max-w-md mx-auto">
             {searchQuery
               ? `No results matching "${searchQuery}" in ${activeCategory} (${selectedStatus}).`
               : `All items under ${activeCategory} with status ${selectedStatus} have been resolved.`}
@@ -2502,7 +2504,7 @@ export function AthleteReviewQueue({
             return (
               <div
                 key={item.id}
-                className={`card-primary space-y-4 p-5 rounded-2xl transition hover:border-app-hover shadow-lg hover:shadow-xl dark:shadow-2xl dark:shadow-black/60 ${getCategoryAccentBorder(item.category)}`}
+                className={`card-primary space-y-4 p-5 rounded-2xl transition hover:border-[color:var(--border-hover)] shadow-lg hover:shadow-xl dark:shadow-2xl dark:shadow-black/60 ${getCategoryAccentBorder(item.category)}`}
               >
                 {/* Top Row: Title, Confidence, Category Chip, and Actions */}
                 <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -2590,7 +2592,7 @@ export function AthleteReviewQueue({
                         if (item.status === 'PENDING') {
                           return (
                             <span
-                              className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                              className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
                               title="Item is staged and pending administrative decision."
                             >
                               Status: Pending Review
@@ -2657,10 +2659,10 @@ export function AthleteReviewQueue({
                         return (
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${item.status === 'APPROVED'
-                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                               : item.status === 'RESOLVED'
-                                ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                                : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                                ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-500/40'
+                                : 'bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-500/40'
                               }`}
                             title={statusTitle}
                           >
@@ -2669,12 +2671,12 @@ export function AthleteReviewQueue({
                         );
                       })()}
                     </div>
-                    <div className="text-[11px] text-app-muted flex items-center gap-2 flex-wrap">
+                    <div className="text-[11px] text-app-tertiary dark:text-app-muted flex items-center gap-2 flex-wrap">
                       {(() => {
                         const prov = getProvenanceTelemetry(item);
                         return (
                           <span
-                            className="cursor-help underline decoration-dotted decoration-app-muted"
+                            className="cursor-help underline decoration-dotted decoration-[color:var(--text-muted)]"
                             title={prov.title}
                           >
                             {prov.label}
@@ -2715,7 +2717,7 @@ export function AthleteReviewQueue({
                       {ev.admin_notes && (
                         <>
                           <span>•</span>
-                          <span className="text-indigo-600 dark:text-indigo-300 flex items-center gap-1 font-medium">
+                          <span className="text-indigo-800 dark:text-indigo-300 flex items-center gap-1 font-medium">
                             <FileText className="w-3 h-3" /> Note attached
                           </span>
                         </>
@@ -2732,7 +2734,7 @@ export function AthleteReviewQueue({
                         setNoteModalItem({ id: item.id, title: item.title });
                         setModalNotesText(ev.admin_notes || '');
                       }}
-                      className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary transition"
+                      className="p-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-app-primary transition"
                       title="Add or Edit Reviewer Notes (does not approve or reject)"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
@@ -2775,8 +2777,8 @@ export function AthleteReviewQueue({
                               }
                               className={`px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 ${
                                 isDistinctSport80Collision
-                                  ? 'bg-amber-600 hover:bg-amber-500'
-                                  : 'bg-emerald-600 hover:bg-emerald-500'
+                                  ? 'bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500'
+                                  : 'bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500'
                               }`}
                               title={
                                 isSingleProfileTypo
@@ -2823,7 +2825,7 @@ export function AthleteReviewQueue({
                                 })
                               }
                               disabled={isActing || selectedUsawIds.length === 0}
-                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-700 dark:bg-purple-600 hover:bg-purple-800 dark:hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
                               title={`Move only the selected meet results from Lifter ID ${effSecId} onto Lifter ID ${effPriId} and keep Lifter ID ${effSecId} intact with its remaining results`}
                             >
                               <GitFork className="w-3.5 h-3.5" />
@@ -2835,7 +2837,7 @@ export function AthleteReviewQueue({
                           <button
                             onClick={() => handleResolve(item.id, 'REJECTED')}
                             disabled={isActing}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-rose-400 transition flex items-center gap-1.5 disabled:opacity-50"
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-app-primary bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-rose-900 dark:hover:text-rose-400 transition flex items-center gap-1.5 disabled:opacity-50"
                             title="Declines the suggestion and leaves all database records untouched"
                           >
                             <XCircle className="w-3.5 h-3.5" />
@@ -2849,7 +2851,7 @@ export function AthleteReviewQueue({
                       <button
                         onClick={() => handleResolve(item.id, 'PENDING')}
                         disabled={isActing}
-                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50"
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50"
                         title="Revert this item back to Pending status"
                       >
                         {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
@@ -2861,9 +2863,9 @@ export function AthleteReviewQueue({
 
                 {/* Inline Card Action Error */}
                 {cardErrors[item.id] && (
-                  <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs flex items-center justify-between gap-3">
+                  <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/40 text-rose-800 dark:text-rose-300 text-xs flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
-                      <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                      <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 shrink-0" />
                       <span className="break-words">{cardErrors[item.id]}</span>
                     </div>
                     <button
@@ -2875,7 +2877,7 @@ export function AthleteReviewQueue({
                           return next;
                         })
                       }
-                      className="text-rose-400 hover:text-rose-200 text-xs font-semibold shrink-0 cursor-pointer"
+                      className="text-rose-800 dark:text-rose-400 hover:text-rose-900 dark:hover:text-rose-200 text-xs font-semibold shrink-0 cursor-pointer"
                     >
                       Dismiss
                     </button>
@@ -2910,36 +2912,36 @@ export function AthleteReviewQueue({
                   return (
                     <div className="space-y-3.5">
                       {/* Compact IWF-style Summary & Sport80 Verification Header Bar */}
-                      <div className="p-3 bg-white/[0.02] border border-app-primary rounded-xl text-xs space-y-2.5">
+                      <div className="p-3 bg-app-primary dark:bg-white/[0.02] border border-app-primary rounded-xl text-xs space-y-2.5">
                         <div className="flex items-center justify-between gap-2.5 flex-wrap">
                           <div className="flex items-center gap-2.5 flex-wrap">
                             {item.primary_entity_id > 0 ? (
                               <Link
                                 href={`/athlete/u-${item.primary_entity_id}`}
                                 target="_blank"
-                                className="font-bold text-app-primary hover:text-indigo-400 hover:underline inline-flex items-center gap-1"
+                                className="font-bold text-app-primary hover:text-indigo-900 dark:hover:text-indigo-400 hover:underline inline-flex items-center gap-1"
                               >
                                 {athleteName}
-                                <ExternalLink className="w-3 h-3 text-app-muted" />
+                                <ExternalLink className="w-3 h-3 text-app-tertiary dark:text-app-muted" />
                               </Link>
                             ) : (
                               <Link
                                 href={`/athlete/${ev.name_slug || encodeURIComponent(athleteName.toLowerCase().trim().replace(/\s+/g, '-'))}`}
                                 target="_blank"
-                                className="font-bold text-app-primary hover:text-indigo-400 hover:underline inline-flex items-center gap-1"
+                                className="font-bold text-app-primary hover:text-indigo-900 dark:hover:text-indigo-400 hover:underline inline-flex items-center gap-1"
                               >
                                 {athleteName}
-                                <ExternalLink className="w-3 h-3 text-app-muted" />
+                                <ExternalLink className="w-3 h-3 text-app-tertiary dark:text-app-muted" />
                               </Link>
                             )}
                             <span className="text-[11px] text-app-secondary">
-                              <strong className="text-indigo-400">{splitsList.length || 2}</strong> Candidates
+                              <strong className="text-indigo-800 dark:text-indigo-400">{splitsList.length || 2}</strong> Candidates
                               {' • '}
                               <strong className="text-app-primary">{liveTotalMeets || ev.total_competitions || '-'}</strong> Meets
                               {unidentifiedMeets.length > 0 && (
                                 <>
                                   {' • '}
-                                  <strong className="text-amber-400">{unidentifiedMeets.length} Flagged</strong>
+                                  <strong className="text-amber-800 dark:text-amber-400">{unidentifiedMeets.length} Flagged</strong>
                                 </>
                               )}
                             </span>
@@ -2948,12 +2950,12 @@ export function AthleteReviewQueue({
                               <span
                                 className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
                                   s80Status === 'VERIFIED_NO_CHANGES_NEEDED'
-                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                    ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30'
                                     : s80Status === 'VERIFIED_COMPLETE'
-                                      ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                      ? 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30'
                                       : s80Status === 'PARTIAL'
-                                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                                        : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                        ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30'
+                                        : 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/30'
                                 }`}
                               >
                                 {s80Status === 'VERIFIED_NO_CHANGES_NEEDED'
@@ -2967,12 +2969,12 @@ export function AthleteReviewQueue({
                                         : 'Sport80: Scrape Error'}
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-white/[0.04] text-app-muted border border-white/10">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-app-primary dark:bg-white/[0.04] text-app-tertiary dark:text-app-muted border border-app-primary dark:border-white/10">
                                 Sport80: Not Checked
                               </span>
                             )}
                             {s80?.verified_at && (
-                              <span className="text-[10px] text-app-muted">
+                              <span className="text-[10px] text-app-tertiary dark:text-app-muted">
                                 {formatEasternDateTime(s80.verified_at)}
                               </span>
                             )}
@@ -2983,7 +2985,7 @@ export function AthleteReviewQueue({
                               type="button"
                               disabled={isVerifyingSport80}
                               onClick={() => handleVerifySingleTicket(item.id, Boolean(s80))}
-                              className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-[11px] font-semibold transition flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-800 dark:text-sky-300 border border-sky-500/30 text-[11px] font-semibold transition flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                             >
                               {verifyingSingleId === item.id ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -2996,21 +2998,21 @@ export function AthleteReviewQueue({
                         </div>
 
                         {s80Reassignments.length > 0 && (
-                          <div className="space-y-1 pt-1 border-t border-white/5">
-                            <div className="text-[11px] font-semibold text-sky-300">
+                          <div className="space-y-1 pt-1 border-t border-app-primary dark:border-white/5">
+                            <div className="text-[11px] font-semibold text-sky-800 dark:text-sky-300">
                               Sport80 Verified Reassignments ({s80Reassignments.length}):
                             </div>
-                            <div className="max-h-44 overflow-y-auto rounded-lg border border-white/10 bg-black/25 divide-y divide-white/5">
+                            <div className="max-h-44 overflow-y-auto rounded-lg border border-app-primary dark:border-white/10 bg-app-primary dark:bg-black/25 divide-y divide-[color:var(--border-primary)] dark:divide-white/5">
                               {s80Reassignments.map((r: any, idx: number) => (
                                 <div key={r.result_id ?? idx} className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
                                   <span className="flex items-center gap-2 min-w-0">
-                                    <span className="font-mono text-app-muted shrink-0">{r.date || '-'}</span>
+                                    <span className="font-mono text-app-tertiary dark:text-app-muted shrink-0">{r.date || '-'}</span>
                                     <span className="text-app-primary truncate">{r.meet_name || `Meet #${r.meet_id}`}</span>
                                     <span className="font-mono text-[10px] text-app-secondary shrink-0">
                                       {r.weight_class || '-'} • Total: {r.total ?? '-'}
                                     </span>
                                   </span>
-                                  <span className="font-mono text-[10px] text-sky-300 shrink-0">
+                                  <span className="font-mono text-[10px] text-sky-800 dark:text-sky-300 shrink-0">
                                     DB #{r.from_lifter_id} → DB #{r.to_lifter_id}
                                     {r.to_membership_number ? ` (#${r.to_membership_number})` : ''}
                                   </span>
@@ -3021,20 +3023,20 @@ export function AthleteReviewQueue({
                         )}
 
                         {(s80Unmatched.length > 0 || s80Ambiguous.length > 0) && (
-                          <div className="pt-1 border-t border-white/5 space-y-1">
-                            <div className="text-[11px] font-semibold text-amber-300">
+                          <div className="pt-1 border-t border-app-primary dark:border-white/5 space-y-1">
+                            <div className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                               Sport80 Could Not Match ({s80Unmatched.length + s80Ambiguous.length}):
                             </div>
                             <div className="space-y-1">
                               {[...s80Unmatched.map((u: any) => ({ ...u, _reason: 'Not found on any candidate Sport80 page' })), ...s80Ambiguous.map((a: any) => ({ ...a, _reason: 'Matched multiple candidates on Sport80' }))].map((u: any, idx: number) => (
-                                <div key={u.result_id ?? idx} className="text-[11px] text-amber-200/90 flex items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1">
+                                <div key={u.result_id ?? idx} className="text-[11px] text-amber-900 dark:text-amber-200/90 flex items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1">
                                   <span className="truncate">
-                                    <strong className="text-amber-300">{u.meet_name || `Meet #${u.meet_id ?? '?'}`}</strong>
+                                    <strong className="text-amber-800 dark:text-amber-300">{u.meet_name || `Meet #${u.meet_id ?? '?'}`}</strong>
                                     {u.date ? ` (${formatDisplayDate(u.date)})` : ''}
                                     {u.weight_class ? ` • ${u.weight_class}` : ''}
                                     {u.total != null ? ` • Total: ${u.total}` : ''}
                                   </span>
-                                  <span className="text-[10px] text-amber-300/80 shrink-0">{u._reason}</span>
+                                  <span className="text-[10px] text-amber-800 dark:text-amber-300/80 shrink-0">{u._reason}</span>
                                 </div>
                               ))}
                             </div>
@@ -3065,25 +3067,25 @@ export function AthleteReviewQueue({
                           const isSplitMeetsExpanded = expandedSplitMeets[`${item.id}_${sIdx}`] ?? false;
 
                           return (
-                            <div key={sIdx} className="p-3 bg-white/[0.03] hover:bg-white/[0.06] border border-app-primary rounded-xl space-y-2 shadow-sm transition">
+                            <div key={sIdx} className="p-3 bg-app-primary dark:bg-white/[0.03] hover:bg-app-surface dark:hover:bg-white/[0.06] border border-app-primary rounded-xl space-y-2 shadow-sm transition">
                               <div className="flex items-start justify-between gap-1.5">
                                 <div className="space-y-0.5 min-w-0">
                                   {athleteHref ? (
                                     <Link
                                       href={athleteHref}
                                       target="_blank"
-                                      className="text-xs font-bold text-app-primary hover:text-indigo-400 hover:underline flex items-center gap-1"
+                                      className="text-xs font-bold text-app-primary hover:text-indigo-900 dark:hover:text-indigo-400 hover:underline flex items-center gap-1"
                                       title="View athlete profile on our site"
                                     >
                                       <span className="truncate">{split.newAthleteName || `Person ${sIdx + 1}`}</span>
-                                      <ExternalLink className="w-2.5 h-2.5 text-app-muted shrink-0" />
+                                      <ExternalLink className="w-2.5 h-2.5 text-app-tertiary dark:text-app-muted shrink-0" />
                                     </Link>
                                   ) : (
                                     <span className="text-xs font-bold text-app-primary">
                                       {split.newAthleteName || `Person ${sIdx + 1}`}
                                     </span>
                                   )}
-                                  <div className="text-[10px] text-app-muted truncate" title={[`Person ${sIdx + 1}`, split.club_name, split.wso].filter(Boolean).join(' • ')}>
+                                  <div className="text-[10px] text-app-tertiary dark:text-app-muted truncate" title={[`Person ${sIdx + 1}`, split.club_name, split.wso].filter(Boolean).join(' • ')}>
                                     Person {sIdx + 1}
                                     {split.club_name && split.club_name !== '-' ? ` • ${split.club_name}` : ''}
                                     {split.wso ? ` • ${split.wso}` : ''}
@@ -3091,7 +3093,7 @@ export function AthleteReviewQueue({
                                 </div>
                                 {membershipNum && (
                                   <span
-                                    className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-950/80 text-indigo-300 border border-indigo-800/50 shrink-0"
+                                    className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-50 dark:bg-indigo-950/80 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800/50 shrink-0"
                                     title={`USAW Membership Number: ${membershipNum}`}
                                   >
                                     #{membershipNum}
@@ -3105,13 +3107,13 @@ export function AthleteReviewQueue({
                                     <button
                                       type="button"
                                       onClick={() => toggleSplitMeets(`${item.id}_${sIdx}`)}
-                                      className="inline-flex items-center gap-1 text-indigo-400 hover:text-white font-medium transition cursor-pointer"
+                                      className="inline-flex items-center gap-1 text-indigo-800 dark:text-indigo-400 hover:text-app-primary dark:hover:text-white font-medium transition cursor-pointer"
                                     >
                                       <span>{meetsCount} Verified</span>
                                       {isSplitMeetsExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                                     </button>
                                   ) : (
-                                    <span className="text-app-muted font-medium">{meetsCount} Verified</span>
+                                    <span className="text-app-tertiary dark:text-app-muted font-medium">{meetsCount} Verified</span>
                                   )}
                                   {split.live_meet_count !== undefined && split.live_meet_count !== null && (
                                     <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-app-secondary text-app-secondary border border-app-primary">
@@ -3126,7 +3128,7 @@ export function AthleteReviewQueue({
                                       href={sport80Url}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="text-sky-400 hover:text-sky-300 flex items-center gap-0.5 text-[10px] font-medium"
+                                      className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 flex items-center gap-0.5 text-[10px] font-medium"
                                       title="Official USAW / Sport80 Member Ranking Profile"
                                     >
                                       Sport80{internalId ? ` #${internalId}` : ''}
@@ -3139,7 +3141,7 @@ export function AthleteReviewQueue({
                                       href={split.linked_iwf_url}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="text-emerald-400 hover:text-emerald-300 flex items-center gap-0.5 text-[10px] font-medium"
+                                      className="text-emerald-800 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-300 flex items-center gap-0.5 text-[10px] font-medium"
                                       title="Official International Weightlifting Federation (IWF) Bio"
                                     >
                                       IWF #{split.linked_iwf_id} <ExternalLink className="w-2.5 h-2.5" />
@@ -3164,32 +3166,32 @@ export function AthleteReviewQueue({
                                       ? (m.weight_class ?? m.weightClass ?? m.category ?? m.division ?? '')
                                       : '';
                                     return (
-                                      <div key={mIdx} className="text-[10px] text-app-secondary flex items-center justify-between bg-white/[0.02] p-1.5 rounded border border-white/5 gap-2">
+                                      <div key={mIdx} className="text-[10px] text-app-secondary flex items-center justify-between bg-app-primary dark:bg-white/[0.02] p-1.5 rounded border border-app-primary dark:border-white/5 gap-2">
                                         <div className="flex items-center gap-1.5 truncate">
                                           {mId ? (
                                             <Link
                                               href={`/meet/${mId}`}
                                               target="_blank"
-                                              className="font-semibold text-sky-400 hover:underline flex items-center gap-0.5"
+                                              className="font-semibold text-sky-800 dark:text-sky-400 hover:underline flex items-center gap-0.5"
                                               title={mName ? `Meet #${mId}: ${mName}` : `Meet #${mId}`}
                                             >
                                               Meet #{mId}{mName ? `: ${mName}` : ''}
                                               <ExternalLink className="w-2.5 h-2.5 shrink-0" />
                                             </Link>
                                           ) : (
-                                            <span className="font-semibold text-app-muted">
+                                            <span className="font-semibold text-app-tertiary dark:text-app-muted">
                                               {mName || 'Meet (Unspecified ID)'}
                                             </span>
                                           )}
-                                          {mDate && <span className="text-app-muted">({formatDisplayDate(mDate)})</span>}
-                                          {mCategory && <span className="text-app-muted text-[9px] shrink-0">• {mCategory}</span>}
+                                          {mDate && <span className="text-app-tertiary dark:text-app-muted">({formatDisplayDate(mDate)})</span>}
+                                          {mCategory && <span className="text-app-tertiary dark:text-app-muted text-[9px] shrink-0">• {mCategory}</span>}
                                         </div>
                                         {mUrl && (
                                           <a
                                             href={mUrl}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="text-sky-400 hover:text-sky-300 flex items-center gap-0.5 text-[9px] font-medium shrink-0"
+                                            className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 flex items-center gap-0.5 text-[9px] font-medium shrink-0"
                                             title="Official Sport80 Meet Results Page"
                                           >
                                             Sport80 Results <ExternalLink className="w-2 h-2" />
@@ -3209,7 +3211,7 @@ export function AthleteReviewQueue({
                       {item.status === 'RESOLVED' && ev.execution_summary && (
                         <div className="p-3 bg-sky-50 border border-sky-200 dark:bg-sky-950/20 dark:border-sky-800/40 rounded-xl text-xs space-y-1">
                           <div className="font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400" />
                             <span>Execution Completed: {formatEasternDateTime(ev.execution_summary.executed_at)}</span>
                           </div>
                           <div className="text-[11px] text-sky-800 dark:text-sky-200/80">
@@ -3224,12 +3226,12 @@ export function AthleteReviewQueue({
                           <div className="flex items-start justify-between gap-2 flex-wrap">
                             <div>
                               <div className="flex items-center gap-2">
-                                <span className="font-bold text-xs text-amber-400 flex items-center gap-1.5">
-                                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                                <span className="font-bold text-xs text-amber-800 dark:text-amber-400 flex items-center gap-1.5">
+                                  <AlertTriangle className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400" />
                                   Competitions Flagged for Review ({unidentifiedMeets.length} Historical Competitions)
                                 </span>
                                 {hasUnsavedAssignments && (
-                                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse">
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 animate-pulse">
                                     Unsaved Reassignments
                                   </span>
                                 )}
@@ -3244,7 +3246,7 @@ export function AthleteReviewQueue({
                                 type="button"
                                 disabled={isActing}
                                 onClick={() => handleSavePlan(item)}
-                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow"
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow"
                               >
                                 {isActing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
                                 <span>Save Assigned Meets</span>
@@ -3267,7 +3269,7 @@ export function AthleteReviewQueue({
                               return (
                                 <div
                                   key={uIdx}
-                                  className="p-3 rounded-lg bg-white/[0.03] border border-amber-500/20 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                                  className="p-3 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-amber-500/20 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
                                 >
                                   {/* Left Column: Meet Title, Date, Category, Provenance & Verification Links */}
                                   <div className="space-y-1 flex-1 min-w-0">
@@ -3275,17 +3277,17 @@ export function AthleteReviewQueue({
                                       <Link
                                         href={`/meet/${meetId}`}
                                         target="_blank"
-                                        className="font-bold text-sky-400 hover:text-sky-300 hover:underline flex items-center gap-1"
+                                        className="font-bold text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 hover:underline flex items-center gap-1"
                                         title="View internal meet results"
                                       >
                                         <span>Meet #{meetId}{un.meet_name ? `: ${un.meet_name}` : ''}</span>
                                         <ExternalLink className="w-2.5 h-2.5 shrink-0" />
                                       </Link>
-                                      <span className="text-app-muted font-normal">({formatDisplayDate(un.date)})</span>
+                                      <span className="text-app-tertiary dark:text-app-muted font-normal">({formatDisplayDate(un.date)})</span>
                                       <span className="text-app-secondary font-medium">• {un.age_category || ''} {un.weight_class || ''}</span>
                                     </div>
 
-                                    <div className="flex items-center gap-2.5 text-[10px] text-app-muted flex-wrap">
+                                    <div className="flex items-center gap-2.5 text-[10px] text-app-tertiary dark:text-app-muted flex-wrap">
                                       {un.club_name && (
                                         <span>Club: <strong className="text-app-primary font-medium">{un.club_name}</strong></span>
                                       )}
@@ -3298,7 +3300,7 @@ export function AthleteReviewQueue({
                                           href={un.meet_url}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-0.5 font-medium hover:underline"
+                                          className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 inline-flex items-center gap-0.5 font-medium hover:underline"
                                           title="Official Sport80 Meet Results Page"
                                         >
                                           Sport80 Meet Results <ExternalLink className="w-2.5 h-2.5" />
@@ -3309,7 +3311,7 @@ export function AthleteReviewQueue({
                                           href={un.sport80Url}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-0.5 font-medium hover:underline"
+                                          className="text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 inline-flex items-center gap-0.5 font-medium hover:underline"
                                           title="Official Sport80 Rankings search query for this competition date and weight category. In the published ranking export, this result lacked an explicit USA Weightlifting membership number."
                                         >
                                           Sport80 Rankings Query <ExternalLink className="w-2.5 h-2.5" />
@@ -3328,14 +3330,14 @@ export function AthleteReviewQueue({
                                       <Link
                                         href={un.external_holder.membership_number ? `/athlete/${un.external_holder.membership_number}` : `/athlete/u-${un.external_holder.internal_id}`}
                                         target="_blank"
-                                        className="px-2 py-1 rounded text-[10px] font-medium bg-purple-950/80 border border-purple-800 text-purple-300 hover:text-white hover:border-purple-600 transition shrink-0 flex items-center gap-1"
+                                        className="px-2 py-1 rounded text-[10px] font-medium bg-purple-50 dark:bg-purple-950/80 border border-purple-300 dark:border-purple-800 text-purple-800 dark:text-purple-300 hover:text-app-primary dark:hover:text-white hover:border-purple-600 transition shrink-0 flex items-center gap-1"
                                         title="Currently assigned in the live database to an external athlete profile outside this candidate pool"
                                       >
                                         <span>Currently in Live Database: External Profile (#{un.external_holder.membership_number || un.external_holder.internal_id})</span>
                                         <ExternalLink className="w-2.5 h-2.5 shrink-0" />
                                       </Link>
                                     ) : (
-                                      <span className="px-2 py-1 rounded text-[10px] font-medium bg-app-tertiary border border-app-primary text-app-muted shrink-0" title="Not attributed to any athlete record in usaw_meet_results">
+                                      <span className="px-2 py-1 rounded text-[10px] font-medium bg-app-tertiary border border-app-primary text-app-tertiary dark:text-app-muted shrink-0" title="Not attributed to any athlete record in usaw_meet_results">
                                         Currently in Live Database: Unassigned
                                       </span>
                                     )}
@@ -3365,7 +3367,7 @@ export function AthleteReviewQueue({
                                         })}
                                       </select>
                                     ) : (
-                                      <span className="px-2.5 py-1 rounded text-[10px] font-semibold bg-indigo-950 text-indigo-300 border border-indigo-800 shrink-0">
+                                      <span className="px-2.5 py-1 rounded text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 shrink-0">
                                         {assignedVal === 'external'
                                           ? `Retained: Profile #${un.external_holder?.membership_number || 'External'}`
                                           : Number(assignedVal) !== un.current_person_index
@@ -3383,11 +3385,11 @@ export function AthleteReviewQueue({
 
                       {/* End-of-Workflow Action Bar */}
                       {item.status === 'PENDING' && (
-                        <div className="pt-3 border-t border-app-primary flex items-center justify-between gap-3 flex-wrap bg-white/[0.02] border border-white/5 p-3 rounded-xl">
+                        <div className="pt-3 border-t border-app-primary flex items-center justify-between gap-3 flex-wrap bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 p-3 rounded-xl">
                           <div className="text-xs text-app-secondary">
                             {hasUnsavedAssignments ? (
-                              <span className="text-amber-400 font-medium flex items-center gap-1.5">
-                                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                              <span className="text-amber-800 dark:text-amber-400 font-medium flex items-center gap-1.5">
+                                <AlertTriangle className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400 shrink-0" />
                                 You have unsaved scorecard reassignments.
                               </span>
                             ) : (
@@ -3401,7 +3403,7 @@ export function AthleteReviewQueue({
                                 type="button"
                                 disabled={isActing}
                                 onClick={() => handleSavePlan(item)}
-                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
                                 title="Save reassignments to the plan without finalizing approval"
                               >
                                 {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
@@ -3416,7 +3418,7 @@ export function AthleteReviewQueue({
                                 handleResolve(item.id, 'APPROVED', undefined, updatedEv);
                               }}
                               disabled={isActing}
-                              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
+                              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
                               title="Executes the scorecard reassignments in the database and triggers athlete profile rebuilds"
                             >
                               {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
@@ -3427,7 +3429,7 @@ export function AthleteReviewQueue({
                               type="button"
                               onClick={() => handleResolve(item.id, 'REJECTED')}
                               disabled={isActing}
-                              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-rose-400 transition flex items-center gap-1.5 disabled:opacity-50"
+                              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-app-primary bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-rose-900 dark:hover:text-rose-400 transition flex items-center gap-1.5 disabled:opacity-50"
                               title="Declines the proposal and leaves all meet results untouched in the database"
                             >
                               <XCircle className="w-3.5 h-3.5" />
@@ -3470,7 +3472,7 @@ export function AthleteReviewQueue({
                               <span className="px-2 py-0.5 rounded font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px]">
                                 {platformLabel} Single-Profile Typo Correction
                               </span>
-                              <span className="font-mono text-[11px] text-app-muted">
+                              <span className="font-mono text-[11px] text-app-tertiary dark:text-app-muted">
                                 {item.primary_entity_type} #{item.primary_entity_id}
                               </span>
                             </div>
@@ -3493,7 +3495,7 @@ export function AthleteReviewQueue({
                               <Link
                                 href={profileHref}
                                 target="_blank"
-                                className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300 font-medium"
+                                className="inline-flex items-center gap-1 text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 font-medium"
                               >
                                 <span>OWLanalytics Athlete Profile</span>
                                 <ExternalLink className="w-3 h-3" />
@@ -3502,8 +3504,8 @@ export function AthleteReviewQueue({
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <div className="p-2.5 rounded-lg bg-app-secondary/70 border border-app-primary">
-                              <div className="text-[10px] uppercase tracking-wider text-app-muted font-semibold">
+                            <div className="p-2.5 rounded-lg bg-app-secondary border border-app-primary">
+                              <div className="text-[10px] uppercase tracking-wider text-app-tertiary dark:text-app-muted font-semibold">
                                 Current Profile Name
                               </div>
                               <div className="text-sm font-bold text-app-primary mt-0.5">
@@ -3511,8 +3513,8 @@ export function AthleteReviewQueue({
                               </div>
                             </div>
 
-                            <div className="p-2.5 rounded-lg bg-app-secondary/70 border border-app-primary space-y-1">
-                              <label className="block text-[10px] uppercase tracking-wider text-app-muted font-semibold">
+                            <div className="p-2.5 rounded-lg bg-app-secondary border border-app-primary space-y-1">
+                              <label className="block text-[10px] uppercase tracking-wider text-app-tertiary dark:text-app-muted font-semibold">
                                 Proposed Canonical Display Name
                               </label>
                               <input
@@ -3548,14 +3550,14 @@ export function AthleteReviewQueue({
                                   },
                                 }))
                               }
-                              className="rounded border-app-secondary text-indigo-500 focus:ring-indigo-500"
+                              className="rounded border-app-secondary text-indigo-800 dark:text-indigo-500 focus:ring-indigo-500"
                             />
                             <span>
                               Hide original misspelled name (<strong>{currentName}</strong>) from &ldquo;Also competed as&rdquo;
                             </span>
                           </label>
 
-                          <p className="text-[11px] text-app-muted">
+                          <p className="text-[11px] text-app-tertiary dark:text-app-muted">
                             Approving executes <code className="text-app-secondary">resolve_name_typo_review</code> to apply the canonical display name across this profile/cluster and queue an automatic shard rebuild. Rejecting marks the item verified with no change.
                           </p>
                         </div>
@@ -3618,7 +3620,7 @@ export function AthleteReviewQueue({
                       {isDistinctSport80Collision && (
                         <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs space-y-2.5">
                           <div className="flex items-start gap-2.5">
-                            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                            <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 shrink-0 mt-0.5" />
                             <div className="space-y-1.5 min-w-0 flex-1">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="font-bold text-rose-700 dark:text-rose-200">
@@ -3657,7 +3659,7 @@ export function AthleteReviewQueue({
                                     [item.id]: e.target.checked,
                                   }))
                                 }
-                                className="mt-0.5 rounded border-rose-400 bg-slate-900 text-amber-500 focus:ring-0"
+                                className="mt-0.5 rounded border-rose-400 bg-app-secondary dark:bg-slate-900 text-amber-800 dark:text-amber-500 focus:ring-0"
                               />
                               <span>
                                 I have verified both Sport80 profiles and confirm these rows represent the same athlete (unlock Approve Consolidation).
@@ -3694,7 +3696,7 @@ export function AthleteReviewQueue({
                                 )}
                               </div>
                               {s80v.member_url && (
-                                <a href={s80v.member_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-sky-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1">
+                                <a href={s80v.member_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-sky-800 dark:text-sky-400 hover:underline inline-flex items-center gap-1">
                                   <span>Verified Sport80 Page</span>
                                   <ExternalLink className="w-3 h-3" />
                                 </a>
@@ -3706,8 +3708,8 @@ export function AthleteReviewQueue({
                             {(unmatchedSurvivor.length > 0 || unmatchedDonor.length > 0) && (
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                                 {unmatchedSurvivor.length > 0 && (
-                                  <div className="p-2 rounded-lg bg-black/20 border border-white/10 space-y-1">
-                                    <div className="text-[10px] font-semibold uppercase text-amber-300">
+                                  <div className="p-2 rounded-lg bg-app-primary dark:bg-black/20 border border-app-primary dark:border-white/10 space-y-1">
+                                    <div className="text-[10px] font-semibold uppercase text-amber-800 dark:text-amber-300">
                                       Unmatched on Primary ({unmatchedSurvivor.length})
                                     </div>
                                     {unmatchedSurvivor.map((r, i) => (
@@ -3718,8 +3720,8 @@ export function AthleteReviewQueue({
                                   </div>
                                 )}
                                 {unmatchedDonor.length > 0 && (
-                                  <div className="p-2 rounded-lg bg-black/20 border border-white/10 space-y-1">
-                                    <div className="text-[10px] font-semibold uppercase text-amber-300">
+                                  <div className="p-2 rounded-lg bg-app-primary dark:bg-black/20 border border-app-primary dark:border-white/10 space-y-1">
+                                    <div className="text-[10px] font-semibold uppercase text-amber-800 dark:text-amber-300">
                                       Unmatched on Secondary ({unmatchedDonor.length})
                                     </div>
                                     {unmatchedDonor.map((r, i) => (
@@ -3736,8 +3738,8 @@ export function AthleteReviewQueue({
                       })()}
 
                       {/* Unified Athlete Identity Bar */}
-                      <div className="p-2.5 px-3 bg-white/[0.02] border border-white/5 rounded-xl flex items-center gap-2.5 flex-wrap">
-                        <span className="text-[11px] font-medium text-app-muted mr-0.5">Verification:</span>
+                      <div className="p-2.5 px-3 bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 rounded-xl flex items-center gap-2.5 flex-wrap">
+                        <span className="text-[11px] font-medium text-app-tertiary dark:text-app-muted mr-0.5">Verification:</span>
                         <Link
                           href={athleteHref}
                           target="_blank"
@@ -3749,7 +3751,7 @@ export function AthleteReviewQueue({
                           }
                         >
                           <span>OWLanalytics Athlete Profile</span>
-                          <ExternalLink className="w-3 h-3 text-indigo-400" />
+                          <ExternalLink className="w-3 h-3 text-indigo-800 dark:text-indigo-400" />
                         </Link>
                         {hasSharedMembership && membershipNum && (
                           <span
@@ -3768,7 +3770,7 @@ export function AthleteReviewQueue({
                             title="Official USAW / Sport80 Member Ranking Profile"
                           >
                             <span>Official Sport80 Member Profile (Sport80 ID {sport80Id})</span>
-                            <ExternalLink className="w-3 h-3 text-sky-400" />
+                            <ExternalLink className="w-3 h-3 text-sky-800 dark:text-sky-400" />
                           </a>
                         )}
                       </div>
@@ -3777,7 +3779,7 @@ export function AthleteReviewQueue({
                       {isNameChange && ev.timeline && (
                         <div className="p-2.5 px-3 bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800/50 rounded-xl flex items-center justify-between gap-3 text-xs text-emerald-800 dark:text-emerald-200 flex-wrap">
                           <div className="flex items-center gap-2">
-                            <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <Calendar className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400 shrink-0" />
                             <span>
                               <strong>Historical Competition Span:</strong>{' '}
                               {ev.timeline.start_year}{ev.timeline.end_year !== ev.timeline.start_year ? `–${ev.timeline.end_year}` : ''}
@@ -3795,15 +3797,15 @@ export function AthleteReviewQueue({
                       )}
 
                       {/* Name Transition / Profile Comparison */}
-                      <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-stretch gap-3">
-                            <div className={`p-3 rounded-lg border space-y-2 text-left ${isTypo ? 'bg-rose-50 border-rose-200 dark:bg-rose-950/20 dark:border-rose-800/40' : 'bg-white/[0.03] border-white/5'
+                      <div className="p-3 bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 rounded-xl grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-stretch gap-3">
+                            <div className={`p-3 rounded-lg border space-y-2 text-left ${isTypo ? 'bg-rose-50 border-rose-200 dark:bg-rose-950/20 dark:border-rose-800/40' : 'bg-app-primary border-app-primary'
                               }`}>
                               <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className={`text-[10px] uppercase tracking-wider font-semibold ${isTypo ? 'text-rose-600 dark:text-rose-400' : isDuplicate ? 'text-sky-600 dark:text-sky-400' : 'text-app-muted'
+                                <span className={`text-[10px] uppercase tracking-wider font-semibold ${isTypo ? 'text-rose-800 dark:text-rose-400' : isDuplicate ? 'text-sky-800 dark:text-sky-400' : 'text-app-tertiary'
                                   }`}>
                                   {isDuplicate ? 'Secondary Row (usaw_lifters)' : isTypo ? 'Corrupted Name (usaw_lifters)' : 'Historical Name (usaw_lifters)'}
                                 </span>
-                                <span className="text-[10px] font-mono text-app-muted">
+                                <span className="text-[10px] font-mono text-app-tertiary dark:text-app-muted">
                                   Lifter ID {secId}{secMember ? ` • USAW Member #${secMember}` : ' • No USAW Member #'}
                                 </span>
                               </div>
@@ -3812,15 +3814,15 @@ export function AthleteReviewQueue({
                               </div>
                               <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
                                 <div>
-                                  <span className="text-app-muted block text-[10px]">Birth Year</span>
+                                  <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Birth Year</span>
                                   <span className="font-mono">{secLifter.birth_year || '—'}</span>
                                 </div>
                                 <div>
-                                  <span className="text-app-muted block text-[10px]">Gender</span>
+                                  <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Gender</span>
                                   <span>{secLifter.gender || '—'}</span>
                                 </div>
                                 <div>
-                                  <span className="text-app-muted block text-[10px]">WSO / Club</span>
+                                  <span className="text-app-tertiary dark:text-app-muted block text-[10px]">WSO / Club</span>
                                   <span className="truncate block" title={secAffil}>{secAffil}</span>
                                 </div>
                               </div>
@@ -3828,7 +3830,7 @@ export function AthleteReviewQueue({
                                 <Link
                                   href={secHref}
                                   target="_blank"
-                                  className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                  className="text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 inline-flex items-center gap-1"
                                   title={hasSharedMembership ? `Opens unambiguous internal profile for Lifter ID ${secId} (/athlete/u-${secId})` : 'View athlete profile on OWLanalytics'}
                                 >
                                   <span>{hasSharedMembership ? `OWLanalytics Profile (Lifter #${secId})` : 'OWLanalytics Profile'}</span>
@@ -3839,7 +3841,7 @@ export function AthleteReviewQueue({
                                     href={`https://usaweightlifting.sport80.com/public/rankings/member/${secSport80}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                                    className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 inline-flex items-center gap-1"
                                   >
                                     <span>Sport80 Profile (Sport80 ID {secSport80})</span>
                                     <ExternalLink className="w-3 h-3" />
@@ -3849,9 +3851,9 @@ export function AthleteReviewQueue({
                             </div>
 
                             <div className="flex flex-col items-center justify-center text-center px-1 gap-1.5">
-                              <ArrowRight className={`w-4 h-4 ${isDuplicate ? 'text-sky-600 dark:text-sky-400' : isTypo ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
+                              <ArrowRight className={`w-4 h-4 ${isDuplicate ? 'text-sky-800 dark:text-sky-400' : isTypo ? 'text-rose-800 dark:text-rose-400' : 'text-emerald-800 dark:text-emerald-400'
                                 } hidden sm:block`} />
-                              <span className={`text-[10px] ${isDuplicate ? 'text-sky-600/80 dark:text-sky-400/80' : isTypo ? 'text-rose-600/80 dark:text-rose-400/80' : 'text-emerald-600/80 dark:text-emerald-400/80'
+                              <span className={`text-[10px] ${isDuplicate ? 'text-sky-800 dark:text-sky-400/80' : isTypo ? 'text-rose-800 dark:text-rose-400/80' : 'text-emerald-800 dark:text-emerald-400/80'
                                 } font-medium`}>
                                 {isDuplicate ? 'Consolidate to' : isTypo ? 'Sanitize to' : 'Updated to'}
                               </span>
@@ -3862,7 +3864,7 @@ export function AthleteReviewQueue({
                                     setUsawSwapMap((prev) => ({ ...prev, [item.id]: !isUsawSwapped }));
                                     setUsawDupSelections((prev) => ({ ...prev, [item.id]: [] }));
                                   }}
-                                  className="px-2 py-1 rounded-md text-[10px] font-semibold bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary border border-app-primary transition inline-flex items-center gap-1 cursor-pointer"
+                                  className="px-2 py-1 rounded-md text-[10px] font-semibold bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-app-primary border border-app-primary transition inline-flex items-center gap-1 cursor-pointer"
                                   title="Reverse consolidation direction (choose which Lifter ID survives as Primary)"
                                 >
                                   <Repeat className="w-3 h-3" />
@@ -3873,10 +3875,10 @@ export function AthleteReviewQueue({
 
                             <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-800/40 space-y-2 text-left">
                               <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase tracking-wider font-semibold">
+                                <span className="text-[10px] text-emerald-800 dark:text-emerald-400 uppercase tracking-wider font-semibold">
                                   {isDuplicate ? 'Primary Profile (usaw_lifters)' : isTypo ? 'Verified Name (usaw_lifters)' : 'Updated Name (usaw_lifters)'}
                                 </span>
-                                <span className="text-[10px] font-mono text-app-muted">
+                                <span className="text-[10px] font-mono text-app-tertiary dark:text-app-muted">
                                   Lifter ID {priId}{priMember ? ` • USAW Member #${priMember}` : ' • No USAW Member #'}
                                 </span>
                               </div>
@@ -3885,15 +3887,15 @@ export function AthleteReviewQueue({
                               </div>
                               <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
                                 <div>
-                                  <span className="text-app-muted block text-[10px]">Birth Year</span>
+                                  <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Birth Year</span>
                                   <span className="font-mono">{priLifter.birth_year || '—'}</span>
                                 </div>
                                 <div>
-                                  <span className="text-app-muted block text-[10px]">Gender</span>
+                                  <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Gender</span>
                                   <span>{priLifter.gender || '—'}</span>
                                 </div>
                                 <div>
-                                  <span className="text-app-muted block text-[10px]">WSO / Club</span>
+                                  <span className="text-app-tertiary dark:text-app-muted block text-[10px]">WSO / Club</span>
                                   <span className="truncate block" title={priAffil}>{priAffil}</span>
                                 </div>
                               </div>
@@ -3901,7 +3903,7 @@ export function AthleteReviewQueue({
                                 <Link
                                   href={priHref}
                                   target="_blank"
-                                  className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                  className="text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 inline-flex items-center gap-1"
                                   title={hasSharedMembership ? `Opens unambiguous internal profile for Lifter ID ${priId} (/athlete/u-${priId})` : 'View athlete profile on OWLanalytics'}
                                 >
                                   <span>{hasSharedMembership ? `OWLanalytics Profile (Lifter #${priId})` : 'OWLanalytics Profile'}</span>
@@ -3912,7 +3914,7 @@ export function AthleteReviewQueue({
                                     href={`https://usaweightlifting.sport80.com/public/rankings/member/${priSport80}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                                    className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 inline-flex items-center gap-1"
                                   >
                                     <span>Sport80 Profile (Sport80 ID {priSport80})</span>
                                     <ExternalLink className="w-3 h-3" />
@@ -3953,7 +3955,7 @@ export function AthleteReviewQueue({
                         return (
                           <div className="space-y-3">
                             {secondaryResults.length > 0 && (
-                              <div className="p-3 rounded-xl bg-app-tertiary/30 border border-app-primary space-y-2">
+                              <div className="p-3 rounded-xl bg-app-tertiary border border-app-primary space-y-2">
                                 <div className="flex items-center justify-between gap-2 flex-wrap">
                                   <span className="text-[11px] font-semibold text-app-primary">
                                     Meet Results on Secondary Profile — {secResName} ({secIdDetails}) ({secondaryResults.length} total) — select results to move to {priTargetShort}:
@@ -3967,23 +3969,23 @@ export function AthleteReviewQueue({
                                           [item.id]: secondaryResults.map((r: any) => Number(r.result_id)),
                                         }))
                                       }
-                                      className="text-sky-400 hover:text-sky-300 cursor-pointer"
+                                      className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 cursor-pointer"
                                     >
                                       Select All
                                     </button>
-                                    <span className="text-app-muted">•</span>
+                                    <span className="text-app-tertiary dark:text-app-muted">•</span>
                                     <button
                                       type="button"
                                       onClick={() =>
                                         setUsawDupSelections((prev) => ({ ...prev, [item.id]: [] }))
                                       }
-                                      className="text-app-muted hover:text-app-primary cursor-pointer"
+                                      className="text-app-tertiary dark:text-app-muted hover:text-app-primary cursor-pointer"
                                     >
                                       Clear
                                     </button>
                                   </div>
                                 </div>
-                                <div className="max-h-52 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/5 bg-black/20">
+                                <div className="max-h-52 overflow-y-auto divide-y divide-[color:var(--border-primary)] dark:divide-white/5 rounded-lg border border-app-primary dark:border-white/5 bg-app-primary dark:bg-black/20">
                                   {secondaryResults.map((r: any) => {
                                     const rid = Number(r.result_id);
                                     const checked = selectedUsawIds.includes(rid);
@@ -3995,7 +3997,7 @@ export function AthleteReviewQueue({
                                     return (
                                       <label
                                         key={rid}
-                                        className={`flex items-center justify-between gap-3 px-2.5 py-1.5 text-[11px] cursor-pointer hover:bg-white/[0.04] ${
+                                        className={`flex items-center justify-between gap-3 px-2.5 py-1.5 text-[11px] cursor-pointer hover:bg-app-surface dark:hover:bg-white/[0.04] ${
                                           checked ? 'bg-purple-500/10' : ''
                                         }`}
                                       >
@@ -4004,15 +4006,15 @@ export function AthleteReviewQueue({
                                             type="checkbox"
                                             checked={checked}
                                             onChange={() => toggleUsawResult(rid)}
-                                            className="rounded border-slate-600 bg-slate-900 text-purple-500 focus:ring-0"
+                                            className="rounded border-app-primary dark:border-slate-600 bg-app-secondary dark:bg-slate-900 text-purple-800 dark:text-purple-500 focus:ring-0"
                                           />
-                                          <span className="font-mono text-app-muted shrink-0">{r.date || '—'}</span>
+                                          <span className="font-mono text-app-tertiary dark:text-app-muted shrink-0">{r.date || '—'}</span>
                                           <span className="text-app-primary truncate" title={r.meet_name || `Meet #${r.meet_id}`}>
                                             {r.meet_name || `Meet #${r.meet_id}`}
                                           </span>
                                           {isDuplicateOfPrimary && (
                                             <span
-                                              className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0"
+                                              className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 shrink-0"
                                               title="This meet result already exists on the primary profile and will be deduplicated (removed) when moved or consolidated."
                                             >
                                               Duplicate of Primary
@@ -4022,8 +4024,8 @@ export function AthleteReviewQueue({
                                         <span className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-app-secondary">
                                           <span>{r.weight_class || '—'}</span>
                                           <span>Total: {r.total ?? '—'}</span>
-                                          {r.wso && <span className="text-sky-300/80">{r.wso}</span>}
-                                          {r.club_name && <span className="text-app-muted truncate max-w-[140px]">{r.club_name}</span>}
+                                          {r.wso && <span className="text-sky-800 dark:text-sky-300/80">{r.wso}</span>}
+                                          {r.club_name && <span className="text-app-tertiary dark:text-app-muted truncate max-w-[140px]">{r.club_name}</span>}
                                         </span>
                                       </label>
                                     );
@@ -4033,15 +4035,15 @@ export function AthleteReviewQueue({
                             )}
 
                             {primaryResults.length > 0 && (
-                              <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-800/40 space-y-2">
-                                <span className="text-[11px] font-semibold text-emerald-300 block">
+                              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-300 dark:border-emerald-800/40 space-y-2">
+                                <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 block">
                                   Existing Meet Results on Primary Profile — {priResName} ({priIdDetails}) ({primaryResults.length} total):
                                 </span>
-                                <div className="max-h-44 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/5 bg-black/20">
+                                <div className="max-h-44 overflow-y-auto divide-y divide-[color:var(--border-primary)] dark:divide-white/5 rounded-lg border border-app-primary dark:border-white/5 bg-app-primary dark:bg-black/20">
                                   {primaryResults.map((r: any) => (
                                     <div key={r.result_id} className="flex items-center justify-between gap-3 px-2.5 py-1.5 text-[11px]">
                                       <span className="flex items-center gap-2 min-w-0">
-                                        <span className="font-mono text-app-muted shrink-0">{r.date || '—'}</span>
+                                        <span className="font-mono text-app-tertiary dark:text-app-muted shrink-0">{r.date || '—'}</span>
                                         <span className="text-app-primary truncate" title={r.meet_name || `Meet #${r.meet_id}`}>
                                           {r.meet_name || `Meet #${r.meet_id}`}
                                         </span>
@@ -4049,8 +4051,8 @@ export function AthleteReviewQueue({
                                       <span className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-app-secondary">
                                         <span>{r.weight_class || '—'}</span>
                                         <span>Total: {r.total ?? '—'}</span>
-                                        {r.wso && <span className="text-emerald-300/80">{r.wso}</span>}
-                                        {r.club_name && <span className="text-app-muted truncate max-w-[140px]">{r.club_name}</span>}
+                                        {r.wso && <span className="text-emerald-800 dark:text-emerald-300/80">{r.wso}</span>}
+                                        {r.club_name && <span className="text-app-tertiary dark:text-app-muted truncate max-w-[140px]">{r.club_name}</span>}
                                       </span>
                                     </div>
                                   ))}
@@ -4063,18 +4065,18 @@ export function AthleteReviewQueue({
 
                       {/* Former Name Profile Display Toggle (Strictly for Authentic Name Changes) */}
                       {isNameChange && (
-                        <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl flex items-center justify-between gap-4">
+                        <div className="p-3 bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 rounded-xl flex items-center justify-between gap-4">
                           <div className="flex items-start gap-2.5">
                             <input
                               type="checkbox"
                               id={`fn-toggle-${item.id}`}
                               checked={getFormerNameDisplay(item)}
                               onChange={(e) => setFormerNameDisplayMap(prev => ({ ...prev, [item.id]: e.target.checked }))}
-                              className="mt-0.5 rounded border-app-primary bg-app-secondary text-indigo-500 focus:ring-indigo-500/20"
+                              className="mt-0.5 rounded border-app-primary bg-app-secondary text-indigo-800 dark:text-indigo-500 focus:ring-indigo-500/20"
                             />
                             <label htmlFor={`fn-toggle-${item.id}`} className="text-xs text-app-secondary cursor-pointer select-none">
                               <span className="font-semibold text-app-primary">Display former name notice on public profile</span>
-                              <p className="text-[11px] text-app-muted mt-0.5">
+                              <p className="text-[11px] text-app-tertiary dark:text-app-muted mt-0.5">
                                 Displays &ldquo;Formerly competed as {primaryName}&rdquo; on the athlete page and enables redirect from former name. Suppressed automatically for duplicate records and typos.
                               </p>
                             </label>
@@ -4165,12 +4167,12 @@ export function AthleteReviewQueue({
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                         {/* Left Profile Card (IWF when present, else USAW for USAW ↔ OWLCMS) */}
                         {isUsawOwlcmsPair ? (
-                          <div className="p-3.5 rounded-xl bg-app-tertiary/40 border border-app-primary space-y-2">
+                          <div className="p-3.5 rounded-xl bg-app-tertiary border border-app-primary space-y-2">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-400">
                                 USAW Athlete Profile
                               </span>
-                              <span className="text-[10px] font-mono text-app-muted">
+                              <span className="text-[10px] font-mono text-app-tertiary dark:text-app-muted">
                                 DB #{leftUsawId || '—'}{leftUsawMember ? ` • Member #${leftUsawMember}` : ''}
                               </span>
                             </div>
@@ -4179,15 +4181,15 @@ export function AthleteReviewQueue({
                             </div>
                             <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
                               <div>
-                                <span className="text-app-muted block text-[10px]">Birth Year</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Birth Year</span>
                                 <span className="font-mono">{usawAth.birth_year || '—'}</span>
                               </div>
                               <div>
-                                <span className="text-app-muted block text-[10px]">Gender</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Gender</span>
                                 <span>{usawAth.gender || '—'}</span>
                               </div>
                               <div>
-                                <span className="text-app-muted block text-[10px]">WSO / Club</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">WSO / Club</span>
                                 <span className="truncate block" title={leftUsawAffil}>{leftUsawAffil}</span>
                               </div>
                             </div>
@@ -4195,7 +4197,7 @@ export function AthleteReviewQueue({
                               <Link
                                 href={leftUsawHref}
                                 target="_blank"
-                                className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                className="text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 inline-flex items-center gap-1"
                               >
                                 <span>OWLanalytics Profile</span>
                                 <ExternalLink className="w-3 h-3" />
@@ -4205,7 +4207,7 @@ export function AthleteReviewQueue({
                                   href={`https://usaweightlifting.sport80.com/public/rankings/member/${leftUsawSport80}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                                  className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 inline-flex items-center gap-1"
                                 >
                                   <span>Official Sport80 Profile (#{leftUsawSport80})</span>
                                   <ExternalLink className="w-3 h-3" />
@@ -4214,12 +4216,12 @@ export function AthleteReviewQueue({
                             </div>
                           </div>
                         ) : (
-                          <div className="p-3.5 rounded-xl bg-app-tertiary/40 border border-app-primary space-y-2">
+                          <div className="p-3.5 rounded-xl bg-app-tertiary border border-app-primary space-y-2">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-400">
                                 IWF Athlete Profile
                               </span>
-                              <span className="text-[10px] font-mono text-app-muted">
+                              <span className="text-[10px] font-mono text-app-tertiary dark:text-app-muted">
                                 DB #{iwfDbId || '—'}{iwfRegistryId ? ` • IWF #${iwfRegistryId}` : ''}
                               </span>
                             </div>
@@ -4228,15 +4230,15 @@ export function AthleteReviewQueue({
                             </div>
                             <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
                               <div>
-                                <span className="text-app-muted block text-[10px]">DOB / Year</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">DOB / Year</span>
                                 <span className="font-mono">{iwfDob}</span>
                               </div>
                               <div>
-                                <span className="text-app-muted block text-[10px]">Gender</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Gender</span>
                                 <span>{iwfGender}</span>
                               </div>
                               <div>
-                                <span className="text-app-muted block text-[10px]">Country</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Country</span>
                                 <span>{iwfCountry}</span>
                               </div>
                             </div>
@@ -4246,7 +4248,7 @@ export function AthleteReviewQueue({
                                   <Link
                                     href={`/athlete/iwf/${iwfRegistryId}`}
                                     target="_blank"
-                                    className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                    className="text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 inline-flex items-center gap-1"
                                   >
                                     <span>OWLanalytics Profile</span>
                                     <ExternalLink className="w-3 h-3" />
@@ -4257,7 +4259,7 @@ export function AthleteReviewQueue({
                                     href={iwfBioUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                                    className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 inline-flex items-center gap-1"
                                   >
                                     <span>IWF Bio Page</span>
                                     <ExternalLink className="w-3 h-3" />
@@ -4271,27 +4273,27 @@ export function AthleteReviewQueue({
                         {/* Right: USAW or OWLCMS Profile */}
                         <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/30 space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
                               {isOwlcmsCand ? 'OWLCMS Athlete Profile' : 'USAW Athlete Profile'}
                             </span>
-                            <span className="text-[10px] font-mono text-app-muted">
+                            <span className="text-[10px] font-mono text-app-tertiary dark:text-app-muted">
                               DB #{candDbId || '—'}{usawMemberNumber ? ` • Member #${usawMemberNumber}` : ''}
                             </span>
                           </div>
-                          <div className="text-sm font-bold text-emerald-300">
+                          <div className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
                             {candAth.athlete_name || (isOwlcmsCand ? 'OWLCMS Athlete' : 'USAW Athlete')}
                           </div>
                           <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
                             <div>
-                              <span className="text-app-muted block text-[10px]">Birth Year</span>
+                              <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Birth Year</span>
                               <span className="font-mono">{candBirthYear}</span>
                             </div>
                             <div>
-                              <span className="text-app-muted block text-[10px]">Gender</span>
+                              <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Gender</span>
                               <span>{candGender}</span>
                             </div>
                             <div>
-                              <span className="text-app-muted block text-[10px]">{isOwlcmsCand ? 'Club' : 'WSO / Club'}</span>
+                              <span className="text-app-tertiary dark:text-app-muted block text-[10px]">{isOwlcmsCand ? 'Club' : 'WSO / Club'}</span>
                               <span className="truncate block" title={candAffiliation}>{candAffiliation}</span>
                             </div>
                           </div>
@@ -4299,7 +4301,7 @@ export function AthleteReviewQueue({
                             <Link
                               href={candOwlHref}
                               target="_blank"
-                              className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                              className="text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 inline-flex items-center gap-1"
                             >
                               <span>OWLanalytics Profile</span>
                               <ExternalLink className="w-3 h-3" />
@@ -4309,7 +4311,7 @@ export function AthleteReviewQueue({
                                 href={`https://usaweightlifting.sport80.com/public/rankings/member/${sport80Id}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                                className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 inline-flex items-center gap-1"
                               >
                                 <span>Official Sport80 Profile (#{sport80Id})</span>
                                 <ExternalLink className="w-3 h-3" />
@@ -4321,7 +4323,7 @@ export function AthleteReviewQueue({
 
                       {/* Inline Match Reason / Score Breakdown */}
                       {(flaggedReason || breakdownList.length > 0) && (
-                        <div className="p-2.5 px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-1">
+                        <div className="p-2.5 px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-900 dark:text-amber-200 space-y-1">
                           {flaggedReason && (
                             <div>
                               <strong>Flagged Reason:</strong> {flaggedReason}
@@ -4332,7 +4334,7 @@ export function AthleteReviewQueue({
                               {breakdownList.map((chip, idx) => (
                                 <span
                                   key={idx}
-                                  className="px-2 py-0.5 rounded bg-black/25 border border-amber-500/30 text-[10px] font-mono text-amber-100"
+                                  className="px-2 py-0.5 rounded bg-app-primary dark:bg-black/25 border border-amber-500/30 text-[10px] font-mono text-amber-900 dark:text-amber-100"
                                 >
                                   {chip}
                                 </span>
@@ -4345,16 +4347,16 @@ export function AthleteReviewQueue({
                       {/* Meet Results Comparison */}
                       {(leftResults.length > 0 || candResults.length > 0) && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          <div className="p-3 rounded-xl bg-app-tertiary/30 border border-app-primary space-y-2">
+                          <div className="p-3 rounded-xl bg-app-tertiary border border-app-primary space-y-2">
                             <span className="text-[11px] font-semibold text-app-primary block">
                               {isUsawOwlcmsPair ? 'USAW' : 'IWF'} Meet Results ({leftResults.length} total)
                             </span>
                             {leftResults.length === 0 ? (
-                              <p className="text-[11px] text-app-muted italic">
+                              <p className="text-[11px] text-app-tertiary dark:text-app-muted italic">
                                 No {isUsawOwlcmsPair ? 'USAW' : 'IWF'} meet results found.
                               </p>
                             ) : (
-                              <div className="max-h-44 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/5 bg-black/20">
+                              <div className="max-h-44 overflow-y-auto divide-y divide-[color:var(--border-primary)] dark:divide-white/5 rounded-lg border border-app-primary dark:border-white/5 bg-app-primary dark:bg-black/20">
                                 {leftResults.map((r: any) => {
                                   const meetTitle = isUsawOwlcmsPair
                                     ? (r.meet_name || `Meet #${r.meet_id}`)
@@ -4366,7 +4368,7 @@ export function AthleteReviewQueue({
                                   return (
                                     <div key={rowKey} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
                                       <span className="flex items-center gap-2 min-w-0">
-                                        <span className="font-mono text-app-muted shrink-0">{meetDateStr}</span>
+                                        <span className="font-mono text-app-tertiary dark:text-app-muted shrink-0">{meetDateStr}</span>
                                         <span className="text-app-primary truncate" title={meetTitle}>{meetTitle}</span>
                                       </span>
                                       <span className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-app-secondary">
@@ -4380,14 +4382,14 @@ export function AthleteReviewQueue({
                             )}
                           </div>
 
-                          <div className="p-3 rounded-xl bg-emerald-950/15 border border-emerald-800/30 space-y-2">
-                            <span className="text-[11px] font-semibold text-emerald-300 block">
+                          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/15 border border-emerald-300 dark:border-emerald-800/30 space-y-2">
+                            <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 block">
                               {isOwlcmsCand ? 'OWLCMS' : 'USAW'} Meet Results ({candResults.length} total)
                             </span>
                             {candResults.length === 0 ? (
-                              <p className="text-[11px] text-app-muted italic">No {isOwlcmsCand ? 'OWLCMS' : 'USAW'} meet results found.</p>
+                              <p className="text-[11px] text-app-tertiary dark:text-app-muted italic">No {isOwlcmsCand ? 'OWLCMS' : 'USAW'} meet results found.</p>
                             ) : (
-                              <div className="max-h-44 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/5 bg-black/20">
+                              <div className="max-h-44 overflow-y-auto divide-y divide-[color:var(--border-primary)] dark:divide-white/5 rounded-lg border border-app-primary dark:border-white/5 bg-app-primary dark:bg-black/20">
                                 {candResults.map((r: any) => {
                                   const meetTitle = isOwlcmsCand
                                     ? (r.owlcms_meets?.meet_name || `Meet #${r.meet_id}`)
@@ -4397,7 +4399,7 @@ export function AthleteReviewQueue({
                                   return (
                                     <div key={r.result_id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
                                       <span className="flex items-center gap-2 min-w-0">
-                                        <span className="font-mono text-app-muted shrink-0">{meetDateStr}</span>
+                                        <span className="font-mono text-app-tertiary dark:text-app-muted shrink-0">{meetDateStr}</span>
                                         <span className="text-app-primary truncate" title={meetTitle}>{meetTitle}</span>
                                       </span>
                                       <span className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-app-secondary">
@@ -4419,7 +4421,7 @@ export function AthleteReviewQueue({
                             type="button"
                             disabled={isActing}
                             onClick={() => handleResolve(item.id, 'APPROVED')}
-                            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shadow"
+                            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shadow"
                           >
                             {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                             <span>Approve Cross-Federation Link</span>
@@ -4428,7 +4430,7 @@ export function AthleteReviewQueue({
                             type="button"
                             disabled={isActing}
                             onClick={() => handleResolve(item.id, 'REJECTED')}
-                            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-800 dark:text-rose-300 border border-rose-500/40 transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                             <span>Reject Proposal (Leave Database Unchanged)</span>
@@ -4510,12 +4512,12 @@ export function AthleteReviewQueue({
                       <div className="space-y-4">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                           {/* Stored Database IWF Profile */}
-                          <div className="p-3.5 rounded-xl bg-app-tertiary/40 border border-app-primary space-y-2">
+                          <div className="p-3.5 rounded-xl bg-app-tertiary border border-app-primary space-y-2">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-400">
                                 Stored Database Profile (IWF)
                               </span>
-                              <span className="text-[10px] font-mono text-app-muted">
+                              <span className="text-[10px] font-mono text-app-tertiary dark:text-app-muted">
                                 DB #{dbLifterId || '—'} • IWF #{dbIwfId || '—'}
                               </span>
                             </div>
@@ -4524,15 +4526,15 @@ export function AthleteReviewQueue({
                             </div>
                             <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
                               <div>
-                                <span className="text-app-muted block text-[10px]">DOB / Year</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">DOB / Year</span>
                                 <span className="font-mono">{dbDob}</span>
                               </div>
                               <div>
-                                <span className="text-app-muted block text-[10px]">Gender</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Gender</span>
                                 <span>{dbGender}</span>
                               </div>
                               <div>
-                                <span className="text-app-muted block text-[10px]">Country</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Country</span>
                                 <span>{dbCountry}</span>
                               </div>
                             </div>
@@ -4542,7 +4544,7 @@ export function AthleteReviewQueue({
                                   <Link
                                     href={`/athlete/iwf/${dbIwfId}`}
                                     target="_blank"
-                                    className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                    className="text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 inline-flex items-center gap-1"
                                   >
                                     <span>OWLanalytics Profile</span>
                                     <ExternalLink className="w-3 h-3" />
@@ -4553,7 +4555,7 @@ export function AthleteReviewQueue({
                                     href={dbBioUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                                    className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 inline-flex items-center gap-1"
                                   >
                                     <span>IWF Bio Page</span>
                                     <ExternalLink className="w-3 h-3" />
@@ -4566,10 +4568,10 @@ export function AthleteReviewQueue({
                           {/* Scraped Official IWF Bio */}
                           <div className="p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/30 space-y-2">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400">
                                 Scraped Official Bio (IWF)
                               </span>
-                              <span className="text-[10px] font-mono text-app-muted">
+                              <span className="text-[10px] font-mono text-app-tertiary dark:text-app-muted">
                                 {ev.other_db_lifter_id ? `DB #${ev.other_db_lifter_id} • ` : ''}IWF #{scrapedIwfId || '—'}
                               </span>
                             </div>
@@ -4578,15 +4580,15 @@ export function AthleteReviewQueue({
                             </div>
                             <div className="grid grid-cols-3 gap-2 text-[11px] text-app-secondary">
                               <div>
-                                <span className="text-app-muted block text-[10px]">DOB / Year</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">DOB / Year</span>
                                 <span className="font-mono">{scrapedDob}</span>
                               </div>
                               <div>
-                                <span className="text-app-muted block text-[10px]">Gender</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Gender</span>
                                 <span>{scrapedGender}</span>
                               </div>
                               <div>
-                                <span className="text-app-muted block text-[10px]">Country</span>
+                                <span className="text-app-tertiary dark:text-app-muted block text-[10px]">Country</span>
                                 <span>{scrapedCountry}</span>
                               </div>
                             </div>
@@ -4596,7 +4598,7 @@ export function AthleteReviewQueue({
                                   <Link
                                     href={`/athlete/iwf/${scrapedIwfId}`}
                                     target="_blank"
-                                    className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                                    className="text-indigo-800 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 inline-flex items-center gap-1"
                                   >
                                     <span>OWLanalytics Profile</span>
                                     <ExternalLink className="w-3 h-3" />
@@ -4607,7 +4609,7 @@ export function AthleteReviewQueue({
                                     href={scrapedBioUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-amber-400 hover:text-amber-300 inline-flex items-center gap-1"
+                                    className="text-amber-800 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-300 inline-flex items-center gap-1"
                                   >
                                     <span>IWF Bio Page</span>
                                     <ExternalLink className="w-3 h-3" />
@@ -4619,39 +4621,39 @@ export function AthleteReviewQueue({
                         </div>
 
                         {ev.reason && (
-                          <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-app-secondary">
+                          <div className="p-3 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/10 text-xs text-app-secondary">
                             <strong className="text-app-primary">Flagged Reason:</strong> {ev.reason}
                           </div>
                         )}
 
                         {item.status === 'APPROVED' && (ev.split_profile_backup || ev.migrated_profile_backup || ev.linked_second_db_lifter_id) && (
-                          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200">
+                          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-900 dark:text-emerald-200">
                             {ev.split_profile_backup ? (
                               <span>
                                 <strong>Resolution:</strong> Split{' '}
                                 <strong>{ev.split_profile_backup.moved_results?.length ?? 0}</strong> meet result(s) from{' '}
-                                <code className="text-emerald-100">DB #{ev.split_profile_backup.from_db_lifter_id}</code> onto distinct profile{' '}
-                                <code className="text-emerald-100">DB #{ev.split_profile_backup.to_db_lifter_id}</code> (IWF #{scrapedIwfId}, no alias link).
+                                <code className="text-emerald-900 dark:text-emerald-100">DB #{ev.split_profile_backup.from_db_lifter_id}</code> onto distinct profile{' '}
+                                <code className="text-emerald-900 dark:text-emerald-100">DB #{ev.split_profile_backup.to_db_lifter_id}</code> (IWF #{scrapedIwfId}, no alias link).
                               </span>
                             ) : ev.migrated_profile_backup ? (
                               <span>
                                 <strong>Resolution:</strong> Migrated{' '}
                                 <strong>{ev.migrated_profile_backup.moved_results?.length ?? 0}</strong> meet result(s) from{' '}
-                                <code className="text-emerald-100">DB #{ev.migrated_profile_backup.from_db_lifter_id}</code> to{' '}
-                                <code className="text-emerald-100">DB #{ev.migrated_profile_backup.to_db_lifter_id}</code> (IWF #{scrapedIwfId}) and linked both IWF profiles in <code className="text-emerald-100">athlete_aliases</code>.
+                                <code className="text-emerald-900 dark:text-emerald-100">DB #{ev.migrated_profile_backup.from_db_lifter_id}</code> to{' '}
+                                <code className="text-emerald-900 dark:text-emerald-100">DB #{ev.migrated_profile_backup.to_db_lifter_id}</code> (IWF #{scrapedIwfId}) and linked both IWF profiles in <code className="text-emerald-900 dark:text-emerald-100">athlete_aliases</code>.
                               </span>
                             ) : (
                               <span>
                                 <strong>Resolution:</strong> Linked{' '}
-                                <code className="text-emerald-100">DB #{dbLifterId}</code> ↔{' '}
-                                <code className="text-emerald-100">DB #{ev.linked_second_db_lifter_id}</code> in <code className="text-emerald-100">athlete_aliases</code>.
+                                <code className="text-emerald-900 dark:text-emerald-100">DB #{dbLifterId}</code> ↔{' '}
+                                <code className="text-emerald-900 dark:text-emerald-100">DB #{ev.linked_second_db_lifter_id}</code> in <code className="text-emerald-900 dark:text-emerald-100">athlete_aliases</code>.
                               </span>
                             )}
                           </div>
                         )}
 
                         {item.status === 'PENDING' && isSameDbProfile && (
-                          <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs text-sky-200">
+                          <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs text-sky-900 dark:text-sky-200">
                             <strong>Same Athlete Profile Detected</strong> (<code>DB #{dbLifterId}</code> •{' '}
                             <code>IWF #{dbIwfId || scrapedIwfId}</code>): Both records point to the same profile with a name
                             formatting difference (<code>{dbDisplayName}</code> vs <code>{scrapedDisplayName}</code>). No profile
@@ -4660,7 +4662,7 @@ export function AthleteReviewQueue({
                         )}
 
                         {item.status === 'PENDING' && primaryResults.length > 0 && (
-                          <div className="p-3 rounded-xl bg-app-tertiary/30 border border-app-primary space-y-2">
+                          <div className="p-3 rounded-xl bg-app-tertiary border border-app-primary space-y-2">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
                               <span className="text-[11px] font-semibold text-app-primary">
                                 {isSameDbProfile
@@ -4677,24 +4679,24 @@ export function AthleteReviewQueue({
                                         [item.id]: primaryResults.map((r: any) => Number(r.db_result_id)),
                                       }))
                                     }
-                                    className="text-sky-400 hover:text-sky-300 cursor-pointer"
+                                    className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 cursor-pointer"
                                   >
                                     Select All
                                   </button>
-                                  <span className="text-app-muted">•</span>
+                                  <span className="text-app-tertiary dark:text-app-muted">•</span>
                                   <button
                                     type="button"
                                     onClick={() =>
                                       setBioSplitSelections((prev) => ({ ...prev, [item.id]: [] }))
                                     }
-                                    className="text-app-muted hover:text-app-primary cursor-pointer"
+                                    className="text-app-tertiary dark:text-app-muted hover:text-app-primary cursor-pointer"
                                   >
                                     Clear
                                   </button>
                                 </div>
                               )}
                             </div>
-                            <div className="max-h-48 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/5 bg-black/20">
+                            <div className="max-h-48 overflow-y-auto divide-y divide-[color:var(--border-primary)] dark:divide-white/5 rounded-lg border border-app-primary dark:border-white/5 bg-app-primary dark:bg-black/20">
                               {primaryResults.map((r: any) => {
                                 const rid = Number(r.db_result_id);
                                 const checked = !isSameDbProfile && selectedSplitIds.includes(rid);
@@ -4704,7 +4706,7 @@ export function AthleteReviewQueue({
                                   <label
                                     key={rid}
                                     className={`flex items-center justify-between gap-3 px-2.5 py-1.5 text-[11px] ${
-                                      isSameDbProfile ? '' : 'cursor-pointer hover:bg-white/[0.04]'
+                                      isSameDbProfile ? '' : 'cursor-pointer hover:bg-app-surface dark:hover:bg-white/[0.04]'
                                     } ${checked ? 'bg-purple-500/10' : ''}`}
                                   >
                                     <span className="flex items-center gap-2 min-w-0">
@@ -4713,16 +4715,16 @@ export function AthleteReviewQueue({
                                           type="checkbox"
                                           checked={checked}
                                           onChange={() => toggleSplitResult(rid)}
-                                          className="rounded border-slate-600 bg-slate-900 text-purple-500 focus:ring-0"
+                                          className="rounded border-app-primary dark:border-slate-600 bg-app-secondary dark:bg-slate-900 text-purple-800 dark:text-purple-500 focus:ring-0"
                                         />
                                       )}
-                                      <span className="font-mono text-app-muted shrink-0">{meetDateStr}</span>
+                                      <span className="font-mono text-app-tertiary dark:text-app-muted shrink-0">{meetDateStr}</span>
                                       <span className="text-app-primary truncate" title={meetTitle}>{meetTitle}</span>
                                     </span>
                                     <span className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-app-secondary">
                                       <span>{r.weight_class || '—'}</span>
                                       <span>Total: {r.total ?? '—'}</span>
-                                      {r.birth_year && <span className="text-app-muted">b.{r.birth_year}</span>}
+                                      {r.birth_year && <span className="text-app-tertiary dark:text-app-muted">b.{r.birth_year}</span>}
                                     </span>
                                   </label>
                                 );
@@ -4746,23 +4748,23 @@ export function AthleteReviewQueue({
                                       [item.id]: otherResults.map((r: any) => Number(r.db_result_id)),
                                     }))
                                   }
-                                  className="text-sky-400 hover:text-sky-300 cursor-pointer"
+                                  className="text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 cursor-pointer"
                                 >
                                   Select All
                                 </button>
-                                <span className="text-app-muted">•</span>
+                                <span className="text-app-tertiary dark:text-app-muted">•</span>
                                 <button
                                   type="button"
                                   onClick={() =>
                                     setBioOtherSplitSelections((prev) => ({ ...prev, [item.id]: [] }))
                                   }
-                                  className="text-app-muted hover:text-app-primary cursor-pointer"
+                                  className="text-app-tertiary dark:text-app-muted hover:text-app-primary cursor-pointer"
                                 >
                                   Clear
                                 </button>
                               </div>
                             </div>
-                            <div className="max-h-48 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/5 bg-black/20">
+                            <div className="max-h-48 overflow-y-auto divide-y divide-[color:var(--border-primary)] dark:divide-white/5 rounded-lg border border-app-primary dark:border-white/5 bg-app-primary dark:bg-black/20">
                               {otherResults.map((r: any) => {
                                 const rid = Number(r.db_result_id);
                                 const checked = selectedOtherSplitIds.includes(rid);
@@ -4771,7 +4773,7 @@ export function AthleteReviewQueue({
                                 return (
                                   <label
                                     key={rid}
-                                    className={`flex items-center justify-between gap-3 px-2.5 py-1.5 text-[11px] cursor-pointer hover:bg-white/[0.04] ${
+                                    className={`flex items-center justify-between gap-3 px-2.5 py-1.5 text-[11px] cursor-pointer hover:bg-app-surface dark:hover:bg-white/[0.04] ${
                                       checked ? 'bg-indigo-500/10' : ''
                                     }`}
                                   >
@@ -4780,15 +4782,15 @@ export function AthleteReviewQueue({
                                         type="checkbox"
                                         checked={checked}
                                         onChange={() => toggleOtherSplitResult(rid)}
-                                        className="rounded border-slate-600 bg-slate-900 text-indigo-500 focus:ring-0"
+                                        className="rounded border-app-primary dark:border-slate-600 bg-app-secondary dark:bg-slate-900 text-indigo-800 dark:text-indigo-500 focus:ring-0"
                                       />
-                                      <span className="font-mono text-app-muted shrink-0">{meetDateStr}</span>
+                                      <span className="font-mono text-app-tertiary dark:text-app-muted shrink-0">{meetDateStr}</span>
                                       <span className="text-app-primary truncate" title={meetTitle}>{meetTitle}</span>
                                     </span>
                                     <span className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-app-secondary">
                                       <span>{r.weight_class || '—'}</span>
                                       <span>Total: {r.total ?? '—'}</span>
-                                      {r.birth_year && <span className="text-app-muted">b.{r.birth_year}</span>}
+                                      {r.birth_year && <span className="text-app-tertiary dark:text-app-muted">b.{r.birth_year}</span>}
                                     </span>
                                   </label>
                                 );
@@ -4808,10 +4810,10 @@ export function AthleteReviewQueue({
                                   [item.id]: e.target.checked,
                                 }))
                               }
-                              className="rounded border-slate-600 bg-slate-900 text-emerald-500 focus:ring-0"
+                              className="rounded border-app-primary dark:border-slate-600 bg-app-secondary dark:bg-slate-900 text-emerald-800 dark:text-emerald-500 focus:ring-0"
                             />
                             <span>
-                              Also link both IWF profiles in <code className="text-sky-400 font-mono text-[11px]">athlete_aliases</code> when moving results
+                              Also link both IWF profiles in <code className="text-sky-800 dark:text-sky-400 font-mono text-[11px]">athlete_aliases</code> when moving results
                             </span>
                           </label>
                         )}
@@ -4819,11 +4821,11 @@ export function AthleteReviewQueue({
                         {item.status === 'PENDING' && (
                           <div className="space-y-2.5 pt-1">
                             {!isSameDbProfile && (
-                              <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/10 text-[11px] text-app-secondary leading-relaxed">
+                              <div className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/10 text-[11px] text-app-secondary leading-relaxed">
                                 <strong className="text-app-primary">Resolution Guide:</strong>{' '}
-                                <span className="text-emerald-300 font-semibold">Same Athlete</span> → Link both IWF IDs (or Migrate All &amp; Link).{' '}
-                                <span className="text-purple-300 font-semibold">Distinct Athletes (Conflated Results)</span> → Check the misattributed results above and click <em>Split Result(s)</em> with the alias-link box unchecked.{' '}
-                                <span className="text-rose-300 font-semibold">Distinct Athletes (No Conflation)</span> → Click <em>Dismiss Flag (No DB Changes)</em> to clear the queue item without modifying any profiles or results.
+                                <span className="text-emerald-800 dark:text-emerald-300 font-semibold">Same Athlete</span> → Link both IWF IDs (or Migrate All &amp; Link).{' '}
+                                <span className="text-purple-800 dark:text-purple-300 font-semibold">Distinct Athletes (Conflated Results)</span> → Check the misattributed results above and click <em>Split Result(s)</em> with the alias-link box unchecked.{' '}
+                                <span className="text-rose-800 dark:text-rose-300 font-semibold">Distinct Athletes (No Conflation)</span> → Click <em>Dismiss Flag (No DB Changes)</em> to clear the queue item without modifying any profiles or results.
                               </div>
                             )}
                             <div className="flex items-center gap-2.5 flex-wrap">
@@ -4837,7 +4839,7 @@ export function AthleteReviewQueue({
                                         repair_action: 'CONFIRM_SAME_PROFILE_UPDATE_NAME',
                                       })
                                     }
-                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                     <span>Confirm Same Athlete &amp; Update Name to &ldquo;{scrapedDisplayName}&rdquo;</span>
@@ -4850,7 +4852,7 @@ export function AthleteReviewQueue({
                                         repair_action: 'CONFIRM_SAME_PROFILE_KEEP_NAME',
                                       })
                                     }
-                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-700 dark:bg-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                     <span>Confirm Same Athlete (Keep &ldquo;{dbDisplayName}&rdquo;)</span>
@@ -4862,7 +4864,7 @@ export function AthleteReviewQueue({
                                     type="button"
                                     disabled={actionInProgress === item.id}
                                     onClick={() => handleResolve(item.id, 'APPROVED')}
-                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                     <span>Approve &amp; Link IWF ↔ IWF Pair</span>
@@ -4875,7 +4877,7 @@ export function AthleteReviewQueue({
                                         repair_action: 'MIGRATE_IWF_PROFILE',
                                       })
                                     }
-                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-700 dark:bg-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                                     title="Move all results onto the new IWF ID and keep both IWF bio URLs linked in athlete_aliases"
                                   >
                                     <ArrowRight className="w-3.5 h-3.5" />
@@ -4893,7 +4895,7 @@ export function AthleteReviewQueue({
                                           link_profiles: Boolean(bioSplitLinkMap[item.id]),
                                         })
                                       }
-                                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-purple-700 dark:bg-purple-600 hover:bg-purple-800 dark:hover:bg-purple-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                                       title={
                                         bioSplitLinkMap[item.id]
                                           ? `Move selected results from stored profile onto IWF #${scrapedIwfId} and link both profiles`
@@ -4920,7 +4922,7 @@ export function AthleteReviewQueue({
                                           link_profiles: Boolean(bioSplitLinkMap[item.id]),
                                         })
                                       }
-                                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-700 dark:bg-indigo-600 hover:bg-indigo-800 dark:hover:bg-indigo-500 text-white transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                                       title={
                                         bioSplitLinkMap[item.id]
                                           ? `Move selected results from candidate profile onto IWF #${dbIwfId} and link both profiles`
@@ -4941,7 +4943,7 @@ export function AthleteReviewQueue({
                                 type="button"
                                 disabled={actionInProgress === item.id}
                                 onClick={() => handleResolve(item.id, 'REJECTED')}
-                                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-800 dark:text-rose-300 border border-rose-500/40 transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                                 title="Dismiss this review flag without modifying iwf_lifters or iwf_meet_results. If results are conflated, select them above and use Split Result(s) instead."
                               >
                                 <XCircle className="w-3.5 h-3.5" />
@@ -5051,29 +5053,29 @@ export function AthleteReviewQueue({
                   return (
                     <div className="space-y-3.5">
                       {/* Competition Context Matrix */}
-                      <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                      <div className="p-3 bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                         <div className="min-w-0">
-                          <span className="text-[10px] uppercase font-bold text-app-muted block mb-0.5">Competition</span>
+                          <span className="text-[10px] uppercase font-bold text-app-tertiary dark:text-app-muted block mb-0.5">Competition</span>
                           <span className="font-semibold text-app-primary block truncate" title={meetName}>
                             {meetName}
                           </span>
                           <div className="space-y-0.5 mt-0.5">
-                            <span className="text-[11px] text-indigo-400 font-semibold block font-mono" title="Canonical competition identifier on iwf.sport (event_id)">
+                            <span className="text-[11px] text-indigo-800 dark:text-indigo-400 font-semibold block font-mono" title="Canonical competition identifier on iwf.sport (event_id)">
                               {iwfMeetId ? `Official IWF Event #${iwfMeetId}` : `Database Meet #${dbMeetId || 'Unknown'}`}
                             </span>
-                            <span className="text-[10px] text-app-muted font-mono block" title="Local database table primary key">
+                            <span className="text-[10px] text-app-tertiary dark:text-app-muted font-mono block" title="Local database table primary key">
                               iwf_meets.db_meet_id: {dbMeetId}
                             </span>
                           </div>
                         </div>
                         <div>
-                          <span className="text-[10px] uppercase font-bold text-app-muted block mb-0.5">Competition Date</span>
+                          <span className="text-[10px] uppercase font-bold text-app-tertiary dark:text-app-muted block mb-0.5">Competition Date</span>
                           <span className="font-semibold text-app-primary">
                             {formattedMeetDate}
                           </span>
                         </div>
                         <div>
-                          <span className="text-[10px] uppercase font-bold text-app-muted block mb-0.5">Division &amp; Country</span>
+                          <span className="text-[10px] uppercase font-bold text-app-tertiary dark:text-app-muted block mb-0.5">Division &amp; Country</span>
                           <div className="flex items-center gap-1.5 flex-wrap">
                             {divisionLabel && (
                               <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${gender === 'Men'
@@ -5091,8 +5093,8 @@ export function AthleteReviewQueue({
                           </div>
                         </div>
                         <div>
-                          <span className="text-[10px] uppercase font-bold text-app-muted block mb-0.5">Flagged Weight Classes</span>
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/10 dark:bg-amber-950/80 border border-amber-500/30 text-amber-300 inline-block">
+                          <span className="text-[10px] uppercase font-bold text-app-tertiary dark:text-app-muted block mb-0.5">Flagged Weight Classes</span>
+                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/10 dark:bg-amber-950/80 border border-amber-500/30 text-amber-800 dark:text-amber-300 inline-block">
                             {flaggedClassesLabel}
                           </span>
                         </div>
@@ -5100,7 +5102,7 @@ export function AthleteReviewQueue({
                         {/* Embedded Competition Verification Links */}
                         {(owlanalyticsMeetUrl || iwfMeetUrl) && (
                           <div className="sm:col-span-2 lg:col-span-4 pt-2.5 border-t border-app-primary flex items-center gap-2 flex-wrap text-xs">
-                            <span className="text-[10px] uppercase font-bold text-app-muted tracking-wider mr-1">Competition Verification:</span>
+                            <span className="text-[10px] uppercase font-bold text-app-tertiary dark:text-app-muted tracking-wider mr-1">Competition Verification:</span>
                             {owlanalyticsMeetUrl && (
                               <Link
                                 href={owlanalyticsMeetUrl}
@@ -5109,7 +5111,7 @@ export function AthleteReviewQueue({
                                 title="View competition results on OWLanalytics"
                               >
                                 <span>OWLanalytics Meet Results</span>
-                                <ExternalLink className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
+                                <ExternalLink className="w-3 h-3 text-indigo-800 dark:text-indigo-400" />
                               </Link>
                             )}
                             {iwfMeetUrl && (
@@ -5121,7 +5123,7 @@ export function AthleteReviewQueue({
                                 title="Official IWF Competition Results Page"
                               >
                                 <span>Official IWF Meet Results</span>
-                                <ExternalLink className="w-3 h-3 text-sky-500 dark:text-sky-400" />
+                                <ExternalLink className="w-3 h-3 text-sky-800 dark:text-sky-400" />
                               </a>
                             )}
                           </div>
@@ -5132,7 +5134,7 @@ export function AthleteReviewQueue({
                       <div className="p-3.5 rounded-xl bg-amber-500/[0.03] border border-amber-500/25 text-xs space-y-2.5 shadow-sm">
                         <div className="flex items-center justify-between gap-2 border-b border-app-primary pb-2">
                           <div className="flex items-center gap-2 font-bold text-app-primary text-xs">
-                            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                            <AlertTriangle className="w-4 h-4 text-amber-800 dark:text-amber-500 shrink-0" />
                             <span>
                               {isHomonymDisambiguation
                                 ? 'Operational Review Brief: Homonym Athlete Profile Disambiguation'
@@ -5141,22 +5143,22 @@ export function AthleteReviewQueue({
                                   : 'Operational Review Brief: Same-Meet Multi-Category Competitor Verification'}
                             </span>
                           </div>
-                          <span className="px-2.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          <span className="px-2.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                             Anomaly Verification Required
                           </span>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                           {/* Panel 1: Current Database State */}
-                          <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/5 space-y-1">
-                            <span className="text-[10px] uppercase font-bold text-app-muted tracking-wider block">1. Current Database State</span>
+                          <div className="p-2.5 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-1">
+                            <span className="text-[10px] uppercase font-bold text-app-tertiary dark:text-app-muted tracking-wider block">1. Current Database State</span>
                             <div className="text-app-primary text-xs leading-relaxed">
                               {scorecards.length > 0 ? (
                                 isSplitAcrossMultipleProfiles ? (
                                   <div className="space-y-1.5">
                                     <div>
-                                      <span className="font-semibold text-rose-400">Results Split Across {lifterGroups.length} Profiles:</span>{' '}
-                                      The {scorecards.length} results in <code className="text-sky-400 font-mono text-[11px]">iwf_meet_results</code> are currently divided across distinct lifters:
+                                      <span className="font-semibold text-rose-800 dark:text-rose-400">Results Split Across {lifterGroups.length} Profiles:</span>{' '}
+                                      The {scorecards.length} results in <code className="text-sky-800 dark:text-sky-400 font-mono text-[11px]">iwf_meet_results</code> are currently divided across distinct lifters:
                                     </div>
                                     <div className="space-y-1 pl-1">
                                       {lifterGroups.map((lg) => {
@@ -5165,13 +5167,13 @@ export function AthleteReviewQueue({
                                         const pYear = pInfo?.birthYear || lg.results.find((r: any) => r.birth_year)?.birth_year;
                                         return (
                                           <div key={lg.db_lifter_id} className="text-[11px] font-mono leading-tight">
-                                            <code className="text-sky-400 font-semibold">
+                                            <code className="text-sky-800 dark:text-sky-400 font-semibold">
                                               iwf_lifters.db_lifter_id: #{lg.db_lifter_id}
                                             </code>{' '}
                                             <span className="text-app-secondary font-sans font-semibold">
                                               ({lg.lifter_name}{pNumber ? ` — Person ${pNumber}` : ''}{pYear ? `, b. ${pYear}` : ''})
                                             </span>
-                                            <div className="text-app-muted pl-2">
+                                            <div className="text-app-tertiary dark:text-app-muted pl-2">
                                               {lg.results.map((r: any) => (
                                                 <span key={r.db_result_id} className="block">
                                                   ↳ Result #{r.db_result_id} ({r.gender === 'M' || r.gender === 'Men' ? "Men's " : r.gender === 'F' || r.gender === 'Women' ? "Women's " : ''}{r.weight_class || 'Class'}{r.body_weight_kg ? ` • ${r.body_weight_kg} kg BW` : ''}{r.total ? ` • ${r.total} kg Total` : ''})
@@ -5182,18 +5184,18 @@ export function AthleteReviewQueue({
                                         );
                                       })}
                                     </div>
-                                    <div className="text-[10px] text-app-muted pt-0.5">
+                                    <div className="text-[10px] text-app-tertiary dark:text-app-muted pt-0.5">
                                       Primary-source records share matching names, but database ingestion has already divided them into separate lifter profiles.
                                     </div>
                                   </div>
                                 ) : isHomonymDisambiguation ? (
                                   <div className="space-y-1.5">
                                     <div>
-                                      <span className="font-semibold text-emerald-400">Single Result Ingested:</span>{' '}
-                                      The single recorded result in <code className="text-sky-400 font-mono text-[11px]">iwf_meet_results</code> for Event #{iwfMeetId || dbMeetId} is currently attributed to:
+                                      <span className="font-semibold text-emerald-800 dark:text-emerald-400">Single Result Ingested:</span>{' '}
+                                      The single recorded result in <code className="text-sky-800 dark:text-sky-400 font-mono text-[11px]">iwf_meet_results</code> for Event #{iwfMeetId || dbMeetId} is currently attributed to:
                                     </div>
                                     <div className="font-mono text-[11px]">
-                                      <code className="text-sky-400 font-semibold">iwf_lifters.db_lifter_id: #{singleAttributedLifterId || 'Unknown'}</code>{' '}
+                                      <code className="text-sky-800 dark:text-sky-400 font-semibold">iwf_lifters.db_lifter_id: #{singleAttributedLifterId || 'Unknown'}</code>{' '}
                                       <span className="font-sans text-app-secondary font-semibold">
                                         ({athleteName}{displayLifters.length > 1 ? ` — Person ${singleAttributedPNumber || 1}` : ''}{singleAttributedPYear ? `, b. ${singleAttributedPYear}` : ''})
                                       </span>
@@ -5203,18 +5205,18 @@ export function AthleteReviewQueue({
                                         ↳ Result #{scorecards[0].db_result_id}: {scorecards[0].gender === 'M' || scorecards[0].gender === 'Men' ? "Men's " : scorecards[0].gender === 'F' || scorecards[0].gender === 'Women' ? "Women's " : ''}{scorecards[0].weight_class || 'Weight Class'}{scorecards[0].body_weight_kg ? ` (${scorecards[0].body_weight_kg} kg BW` : ''}{scorecards[0].total ? `, ${scorecards[0].total} kg Total)` : ')'}
                                       </div>
                                     )}
-                                    <div className="text-[10px] text-app-muted pt-0.5">
-                                      Notice: Only 1 scorecard exists in <code className="text-sky-400">iwf_meet_results</code> for this meet, while {allLifters.length} distinct athlete profiles exist in <code className="text-sky-400">iwf_lifters</code>.
+                                    <div className="text-[10px] text-app-tertiary dark:text-app-muted pt-0.5">
+                                      Notice: Only 1 scorecard exists in <code className="text-sky-800 dark:text-sky-400">iwf_meet_results</code> for this meet, while {allLifters.length} distinct athlete profiles exist in <code className="text-sky-800 dark:text-sky-400">iwf_lifters</code>.
                                     </div>
                                   </div>
                                 ) : (
                                   <div className="space-y-1.5">
                                     <div>
-                                      <span className="font-semibold text-emerald-400">Single Profile Attribution:</span>{' '}
-                                      All <strong>{scorecards.length} distinct results</strong> in <code className="text-sky-400 font-mono text-[11px]">iwf_meet_results</code> are currently attributed to:
+                                      <span className="font-semibold text-emerald-800 dark:text-emerald-400">Single Profile Attribution:</span>{' '}
+                                      All <strong>{scorecards.length} distinct results</strong> in <code className="text-sky-800 dark:text-sky-400 font-mono text-[11px]">iwf_meet_results</code> are currently attributed to:
                                     </div>
                                     <div className="font-mono text-[11px]">
-                                      <code className="text-sky-400 font-semibold">iwf_lifters.db_lifter_id: #{singleAttributedLifterId || 'Unknown'}</code>{' '}
+                                      <code className="text-sky-800 dark:text-sky-400 font-semibold">iwf_lifters.db_lifter_id: #{singleAttributedLifterId || 'Unknown'}</code>{' '}
                                       <span className="font-sans text-app-secondary font-semibold">
                                         ({athleteName}{displayLifters.length > 1 ? ` — Person ${singleAttributedPNumber || 1}` : ''}{singleAttributedPYear ? `, b. ${singleAttributedPYear}` : ''})
                                       </span>
@@ -5226,20 +5228,20 @@ export function AthleteReviewQueue({
                                         </div>
                                       ))}
                                     </div>
-                                    <div className="text-[10px] text-app-muted pt-0.5">
+                                    <div className="text-[10px] text-app-tertiary dark:text-app-muted pt-0.5">
                                       This athlete's public profile currently displays all {scorecards.length} competition entries.
                                     </div>
                                   </div>
                                 )
                               ) : (
-                                <span>No active competition results found in <code className="text-sky-400 font-mono text-[11px]">iwf_meet_results</code> for Meet #{dbMeetId || 'Unknown'}.</span>
+                                <span>No active competition results found in <code className="text-sky-800 dark:text-sky-400 font-mono text-[11px]">iwf_meet_results</code> for Meet #{dbMeetId || 'Unknown'}.</span>
                               )}
                             </div>
                           </div>
 
                           {/* Panel 2: Flagged Hypothesis / Claim */}
-                          <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/5 space-y-1">
-                            <span className="text-[10px] uppercase font-bold text-app-muted tracking-wider block">2. Flagged Hypothesis / Claim</span>
+                          <div className="p-2.5 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-1">
+                            <span className="text-[10px] uppercase font-bold text-app-tertiary dark:text-app-muted tracking-wider block">2. Flagged Hypothesis / Claim</span>
                             <p className="text-app-primary text-xs leading-relaxed">
                               {scorecards.length === 0 ? (
                                 <>
@@ -5250,21 +5252,21 @@ export function AthleteReviewQueue({
                                 </>
                               ) : isHomonymDisambiguation ? (
                                 <>
-                                  Multiple distinct international lifters named <strong>{athleteName}</strong> exist in the registry ({allLifters.length} profiles detected in <code className="text-sky-400 font-mono text-[11px]">iwf_lifters</code>).
+                                  Multiple distinct international lifters named <strong>{athleteName}</strong> exist in the registry ({allLifters.length} profiles detected in <code className="text-sky-800 dark:text-sky-400 font-mono text-[11px]">iwf_lifters</code>).
                                   <span className="block mt-1 text-app-secondary">
                                     Flagged to verify whether this single competition result legitimately belongs to Database Lifter #{singleAttributedLifterId} (Person {singleAttributedPNumber || 1}{singleAttributedPYear ? `, b. ${singleAttributedPYear}` : ''}) or requires reassignment to {alternatePersons || 'a candidate homonym profile'}.
                                   </span>
                                 </>
                               ) : isSplitAcrossMultipleProfiles ? (
                                 <>
-                                  Primary records on <code className="text-amber-500 font-mono text-[11px]">iwf.sport</code> list {scorecards.length} results under <strong>{athleteName}</strong> for Event #{iwfMeetId || dbMeetId}.
+                                  Primary records on <code className="text-amber-800 dark:text-amber-500 font-mono text-[11px]">iwf.sport</code> list {scorecards.length} results under <strong>{athleteName}</strong> for Event #{iwfMeetId || dbMeetId}.
                                   <span className="block mt-1 text-app-secondary">
                                     Flagged to confirm that these results legitimately belong to {lifterGroups.length} separate competitors and should remain divided.
                                   </span>
                                 </>
                               ) : (
                                 <>
-                                  Official primary records on <code className="text-amber-500 font-mono text-[11px]">iwf.sport</code> list <strong>{athleteName}</strong> in multiple weight classes ({flaggedClassesLabel}) for Event #{iwfMeetId || dbMeetId}.
+                                  Official primary records on <code className="text-amber-800 dark:text-amber-500 font-mono text-[11px]">iwf.sport</code> list <strong>{athleteName}</strong> in multiple weight classes ({flaggedClassesLabel}) for Event #{iwfMeetId || dbMeetId}.
                                   <span className="block mt-1 text-app-secondary">
                                     Flagged to determine if this was a <strong>legitimate multi-category competitor</strong> or a <strong>collision between two different individuals</strong> sharing a name.
                                   </span>
@@ -5274,8 +5276,8 @@ export function AthleteReviewQueue({
                           </div>
 
                           {/* Panel 3: Administrative Decision Impact */}
-                          <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/5 space-y-1.5">
-                            <span className="text-[10px] uppercase font-bold text-app-muted tracking-wider block">3. Administrative Decision Impact</span>
+                          <div className="p-2.5 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-1.5">
+                            <span className="text-[10px] uppercase font-bold text-app-tertiary dark:text-app-muted tracking-wider block">3. Administrative Decision Impact</span>
                             <div className="text-[11px] text-app-secondary space-y-1.5 leading-snug">
                               {scorecards.length === 0 ? (
                                 <div>
@@ -5284,28 +5286,28 @@ export function AthleteReviewQueue({
                               ) : isHomonymDisambiguation ? (
                                 <>
                                   <div>
-                                    <strong className="text-emerald-500">Confirm Attribution:</strong> Validates that Result #{scorecards[0]?.db_result_id} belongs to Database Lifter #{singleAttributedLifterId} ({athleteName} — Person {singleAttributedPNumber || 1}{singleAttributedPYear ? `, b. ${singleAttributedPYear}` : ''}). Resolves the review item with <span className="underline decoration-emerald-500/50">0 database modifications</span>.
+                                    <strong className="text-emerald-800 dark:text-emerald-500">Confirm Attribution:</strong> Validates that Result #{scorecards[0]?.db_result_id} belongs to Database Lifter #{singleAttributedLifterId} ({athleteName} — Person {singleAttributedPNumber || 1}{singleAttributedPYear ? `, b. ${singleAttributedPYear}` : ''}). Resolves the review item with <span className="underline decoration-emerald-500/50">0 database modifications</span>.
                                   </div>
                                   <div>
-                                    <strong className="text-accent-secondary">Reassign Attribution:</strong> If this competition result belongs to {alternatePersons || 'the alternate profile'}, use the per-result tools below to reassign the result to the correct candidate lifter.
+                                    <strong className="text-indigo-800 dark:text-indigo-300">Reassign Attribution:</strong> If this competition result belongs to {alternatePersons || 'the alternate profile'}, use the per-result tools below to reassign the result to the correct candidate lifter.
                                   </div>
                                 </>
                               ) : isSplitAcrossMultipleProfiles ? (
                                 <>
                                   <div>
-                                    <strong className="text-emerald-500">Confirm Separate Athletes:</strong> Confirms results belong to distinct individuals. Marks resolved with <span className="underline decoration-emerald-500/50">0 database modifications</span>, preserving existing separate profiles.
+                                    <strong className="text-emerald-800 dark:text-emerald-500">Confirm Separate Athletes:</strong> Confirms results belong to distinct individuals. Marks resolved with <span className="underline decoration-emerald-500/50">0 database modifications</span>, preserving existing separate profiles.
                                   </div>
                                   <div>
-                                    <strong className="text-accent-secondary">Reassign / Consolidate Result:</strong> If results were misattributed or belong to one athlete, use the per-result tools below to reassign or merge profiles.
+                                    <strong className="text-indigo-800 dark:text-indigo-300">Reassign / Consolidate Result:</strong> If results were misattributed or belong to one athlete, use the per-result tools below to reassign or merge profiles.
                                   </div>
                                 </>
                               ) : (
                                 <>
                                   <div>
-                                    <strong className="text-emerald-500">Confirm Dual Entry:</strong> Affirms single-athlete multi-entry claim. Marks resolved with <span className="underline decoration-emerald-500/50">0 database modifications</span>, preserving all results on this profile.
+                                    <strong className="text-emerald-800 dark:text-emerald-500">Confirm Dual Entry:</strong> Affirms single-athlete multi-entry claim. Marks resolved with <span className="underline decoration-emerald-500/50">0 database modifications</span>, preserving all results on this profile.
                                   </div>
                                   <div>
-                                    <strong className="text-accent-secondary">Split / Reassign Result:</strong> Denies single-athlete claim. Use the per-result tools below to reassign a result to an existing profile or create a newly provisioned profile.
+                                    <strong className="text-indigo-800 dark:text-indigo-300">Split / Reassign Result:</strong> Denies single-athlete claim. Use the per-result tools below to reassign a result to an existing profile or create a newly provisioned profile.
                                   </div>
                                 </>
                               )}
@@ -5316,8 +5318,8 @@ export function AthleteReviewQueue({
 
                       {/* IWF Athlete Registry Profile(s) with Promoted Verification Pills */}
                       {displayLifters.length > 0 && (
-                        <div className="p-2.5 px-3 bg-white/[0.02] border border-white/5 rounded-xl space-y-1.5 text-xs">
-                          <span className="text-[10px] uppercase tracking-wider font-semibold text-app-muted">
+                        <div className="p-2.5 px-3 bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 rounded-xl space-y-1.5 text-xs">
+                          <span className="text-[10px] uppercase tracking-wider font-semibold text-app-tertiary dark:text-app-muted">
                             {displayLifters.length > 1
                               ? `Multiple IWF Lifter Accounts Detected in iwf_lifters (${displayLifters.length})`
                               : `IWF Athlete Registry Profile in iwf_lifters`}
@@ -5326,15 +5328,15 @@ export function AthleteReviewQueue({
                             {displayLifters.map((l: any, idx: number) => {
                               const iwfProfileUrl = l.iwf_athlete_url || l.iwf_url || null;
                               return (
-                                <div key={idx} className="p-2.5 rounded-lg bg-white/[0.03] border border-white/5 flex items-center justify-between gap-2 text-[11px] flex-wrap">
+                                <div key={idx} className="p-2.5 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 flex items-center justify-between gap-2 text-[11px] flex-wrap">
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5 flex-wrap">
                                       <strong className="text-app-primary truncate">
                                         {l.athlete_name} (Person {idx + 1}{l.birth_year ? `, b. ${l.birth_year}` : ''})
                                       </strong>
                                     </div>
-                                    <div className="text-[10px] text-app-muted font-mono mt-0.5">
-                                      <code className="text-sky-400 font-semibold">iwf_lifters.db_lifter_id: #{l.db_lifter_id}</code> {l.country_code ? `• ${l.country_code}` : ''}
+                                    <div className="text-[10px] text-app-tertiary dark:text-app-muted font-mono mt-0.5">
+                                      <code className="text-sky-800 dark:text-sky-400 font-semibold">iwf_lifters.db_lifter_id: #{l.db_lifter_id}</code> {l.country_code ? `• ${l.country_code}` : ''}
                                       {l.iwf_lifter_id ? ` • IWF #${l.iwf_lifter_id}` : ''}
                                     </div>
                                   </div>
@@ -5347,10 +5349,10 @@ export function AthleteReviewQueue({
                                         title={`View athlete profile on OWLanalytics for ${l.athlete_name}`}
                                       >
                                         <span>OWLanalytics Athlete Profile</span>
-                                        <ExternalLink className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
+                                        <ExternalLink className="w-3 h-3 text-indigo-800 dark:text-indigo-400" />
                                       </Link>
                                     ) : (
-                                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-app-tertiary border border-app-primary text-app-muted">
+                                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-app-tertiary border border-app-primary text-app-tertiary dark:text-app-muted">
                                         OWLanalytics Profile (No IWF ID)
                                       </span>
                                     )}
@@ -5363,10 +5365,10 @@ export function AthleteReviewQueue({
                                         title={`Official IWF Athlete Profile for ${l.athlete_name} (${l.iwf_lifter_id ? `#${l.iwf_lifter_id}` : 'Web Link'})`}
                                       >
                                         <span>Official IWF Athlete Profile {l.iwf_lifter_id ? `(#${l.iwf_lifter_id})` : ''}</span>
-                                        <ExternalLink className="w-3 h-3 text-sky-500 dark:text-sky-400" />
+                                        <ExternalLink className="w-3 h-3 text-sky-800 dark:text-sky-400" />
                                       </a>
                                     ) : (
-                                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-app-tertiary border border-app-primary text-app-muted">
+                                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-app-tertiary border border-app-primary text-app-tertiary dark:text-app-muted">
                                         Official IWF Profile (Unlinked)
                                       </span>
                                     )}
@@ -5380,7 +5382,7 @@ export function AthleteReviewQueue({
 
                       {/* Distinct Meet Results Breakdown */}
                       {scorecards.length > 0 && (
-                        <div className="p-3.5 bg-white/[0.02] border border-white/5 rounded-xl space-y-3">
+                        <div className="p-3.5 bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 rounded-xl space-y-3">
                           <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-app-primary">
                             <div className="space-y-0.5">
                               <span className="text-xs font-bold text-app-primary block">
@@ -5388,21 +5390,21 @@ export function AthleteReviewQueue({
                                   ? `Meet Result in Database (${scorecards.length} Recorded Entry)`
                                   : `Distinct Meet Results in Database (${scorecards.length} of ${registeredCategories.length || scorecards.length} Weight Classes Present)`}
                               </span>
-                              <div className="text-[11px] text-app-muted">
+                              <div className="text-[11px] text-app-tertiary dark:text-app-muted">
                                 {isHomonymDisambiguation ? (
-                                  <span className="text-emerald-400 flex items-center gap-1">
-                                    <CheckCircle2 className="w-3 h-3 text-emerald-400 inline" />
-                                    Single competition result recorded for Event #{iwfMeetId || dbMeetId} in <code className="text-emerald-300">iwf_meet_results</code>.
+                                  <span className="text-emerald-800 dark:text-emerald-400 flex items-center gap-1">
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-800 dark:text-emerald-400 inline" />
+                                    Single competition result recorded for Event #{iwfMeetId || dbMeetId} in <code className="text-emerald-800 dark:text-emerald-300">iwf_meet_results</code>.
                                   </span>
                                 ) : isMissingCategoryInDb ? (
-                                  <span className="text-rose-400 flex items-center gap-1">
-                                    <AlertTriangle className="w-3 h-3 text-rose-400 inline" />
-                                    Missing weight class in <code className="text-rose-300">iwf_meet_results</code>. Use Targeted Re-Scrape or repair tools.
+                                  <span className="text-rose-800 dark:text-rose-400 flex items-center gap-1">
+                                    <AlertTriangle className="w-3 h-3 text-rose-800 dark:text-rose-400 inline" />
+                                    Missing weight class in <code className="text-rose-800 dark:text-rose-300">iwf_meet_results</code>. Use Targeted Re-Scrape or repair tools.
                                   </span>
                                 ) : (
-                                  <span className="text-emerald-400 flex items-center gap-1">
-                                    <CheckCircle2 className="w-3 h-3 text-emerald-400 inline" />
-                                    All registered weight classes verified in live database records via tokenized query against <code className="text-emerald-300">iwf_meet_results</code>
+                                  <span className="text-emerald-800 dark:text-emerald-400 flex items-center gap-1">
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-800 dark:text-emerald-400 inline" />
+                                    All registered weight classes verified in live database records via tokenized query against <code className="text-emerald-800 dark:text-emerald-300">iwf_meet_results</code>
                                     {ev.last_status_check?.checked_at && (
                                       <span> on {formatEasternDateTime(ev.last_status_check.checked_at)}</span>
                                     )}.
@@ -5415,23 +5417,27 @@ export function AthleteReviewQueue({
                                 type="button"
                                 disabled={isActing}
                                 onClick={() => handleCheckIwfStatus(item)}
-                                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-app-primary border border-app-primary transition flex items-center gap-1.5"
+                                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-app-primary border border-app-primary transition flex items-center gap-1.5"
                                 title="Re-query live database records in iwf_meet_results"
                               >
                                 {isActing ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
                                 <span>Re-Check DB</span>
                               </button>
                               {iwfMeetId && meetYear && isMissingCategoryInDb && (
-                                <button
-                                  type="button"
-                                  disabled={isActing}
-                                  onClick={() => handleRescrapeIwfEvent(item, meetYear, String(iwfMeetId), athleteName || '')}
-                                  className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
-                                  title={`Execute visible local Puppeteer scraper for Event #${iwfMeetId}`}
-                                >
-                                  {isActing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Globe className="w-3 h-3" />}
-                                  <span>Targeted Re-Scrape</span>
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={!isLocalhost || isActing}
+                                    onClick={() => handleRescrapeIwfEvent(item, meetYear, String(iwfMeetId), athleteName || '')}
+                                    className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 disabled:cursor-not-allowed"
+                                    title={`Execute visible local Puppeteer scraper for Event #${iwfMeetId}`}
+                                  >
+                                    {isActing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Globe className="w-3 h-3" />}
+                                    <span>Targeted Re-Scrape</span>
+                                  </button>
+                                  <LocalhostBadge />
+                                  {!isLocalhost && <LocalhostNotice />}
+                                </>
                               )}
                             </div>
                           </div>
@@ -5454,7 +5460,7 @@ export function AthleteReviewQueue({
                               const reassignTarget = iwfReassignTargetMap[cardKey] ?? '';
 
                               return (
-                                <div key={scIdx} className="p-3 rounded-lg bg-white/[0.03] border border-white/5 space-y-2.5 shadow-sm">
+                                <div key={scIdx} className="p-3 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-2.5 shadow-sm">
                                   {/* Result Header & Database Table Provenance */}
                                   <div className="space-y-1">
                                     <div className="flex items-center justify-between flex-wrap gap-2">
@@ -5472,11 +5478,11 @@ export function AthleteReviewQueue({
                                     </div>
                                     <div className="text-[11px] font-mono text-app-secondary space-y-0.5">
                                       <div>
-                                        <code className="text-amber-500 font-semibold">iwf_meet_results.db_result_id: #{sc.db_result_id}</code>
+                                        <code className="text-amber-800 dark:text-amber-500 font-semibold">iwf_meet_results.db_result_id: #{sc.db_result_id}</code>
                                       </div>
                                       <div>
-                                        <code className="text-sky-400 font-semibold">iwf_lifters.db_lifter_id: #{sc.db_lifter_id || ev.db_lifter_id}</code>{' '}
-                                        <span className="text-app-muted font-sans font-medium">
+                                        <code className="text-sky-800 dark:text-sky-400 font-semibold">iwf_lifters.db_lifter_id: #{sc.db_lifter_id || ev.db_lifter_id}</code>{' '}
+                                        <span className="text-app-tertiary dark:text-app-muted font-sans font-medium">
                                           ({sc.lifter_name || athleteName}{pNumber ? ` — Person ${pNumber}` : ''}{pYear ? `, b. ${pYear}` : ''})
                                         </span>
                                       </div>
@@ -5487,38 +5493,38 @@ export function AthleteReviewQueue({
                                   <div className="pt-2 border-t border-app-primary space-y-1.5">
                                     <div className="grid grid-cols-2 gap-2 text-xs">
                                       {/* Snatch Attempts */}
-                                      <div className="p-2 rounded bg-white/[0.03] border border-white/5 space-y-1">
+                                      <div className="p-2 rounded bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-1">
                                         <div className="flex items-center justify-between text-[11px] text-app-secondary font-medium">
                                           <span>Snatch</span>
                                           <span className="text-app-primary font-bold">Best: {sc.best_snatch ? `${sc.best_snatch} kg` : '-'}</span>
                                         </div>
                                         <div className="grid grid-cols-3 gap-1 text-center font-mono text-xs">
-                                          <div className={`p-1 rounded border ${sc.snatch_lift_1 > 0 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-semibold' : sc.snatch_lift_1 < 0 ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-muted border-dashed border-app-primary'}`}>
+                                          <div className={`p-1 rounded border ${sc.snatch_lift_1 > 0 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border-emerald-500/40 font-semibold' : sc.snatch_lift_1 < 0 ? 'bg-rose-500/20 text-rose-800 dark:text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-tertiary dark:text-app-muted border-dashed border-app-primary'}`}>
                                             {sc.snatch_lift_1 !== null && sc.snatch_lift_1 !== undefined ? `${Math.abs(sc.snatch_lift_1)}` : '-'}
                                           </div>
-                                          <div className={`p-1 rounded border ${sc.snatch_lift_2 > 0 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-semibold' : sc.snatch_lift_2 < 0 ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-muted border-dashed border-app-primary'}`}>
+                                          <div className={`p-1 rounded border ${sc.snatch_lift_2 > 0 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border-emerald-500/40 font-semibold' : sc.snatch_lift_2 < 0 ? 'bg-rose-500/20 text-rose-800 dark:text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-tertiary dark:text-app-muted border-dashed border-app-primary'}`}>
                                             {sc.snatch_lift_2 !== null && sc.snatch_lift_2 !== undefined ? `${Math.abs(sc.snatch_lift_2)}` : '-'}
                                           </div>
-                                          <div className={`p-1 rounded border ${sc.snatch_lift_3 > 0 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-semibold' : sc.snatch_lift_3 < 0 ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-muted border-dashed border-app-primary'}`}>
+                                          <div className={`p-1 rounded border ${sc.snatch_lift_3 > 0 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border-emerald-500/40 font-semibold' : sc.snatch_lift_3 < 0 ? 'bg-rose-500/20 text-rose-800 dark:text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-tertiary dark:text-app-muted border-dashed border-app-primary'}`}>
                                             {sc.snatch_lift_3 !== null && sc.snatch_lift_3 !== undefined ? `${Math.abs(sc.snatch_lift_3)}` : '-'}
                                           </div>
                                         </div>
                                       </div>
 
                                       {/* Clean & Jerk Attempts */}
-                                      <div className="p-2 rounded bg-white/[0.03] border border-white/5 space-y-1">
+                                      <div className="p-2 rounded bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-1">
                                         <div className="flex items-center justify-between text-[11px] text-app-secondary font-medium">
                                           <span>Clean &amp; Jerk</span>
                                           <span className="text-app-primary font-bold">Best: {sc.best_cj ? `${sc.best_cj} kg` : '-'}</span>
                                         </div>
                                         <div className="grid grid-cols-3 gap-1 text-center font-mono text-xs">
-                                          <div className={`p-1 rounded border ${sc.cj_lift_1 > 0 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-semibold' : sc.cj_lift_1 < 0 ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-muted border-dashed border-app-primary'}`}>
+                                          <div className={`p-1 rounded border ${sc.cj_lift_1 > 0 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border-emerald-500/40 font-semibold' : sc.cj_lift_1 < 0 ? 'bg-rose-500/20 text-rose-800 dark:text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-tertiary dark:text-app-muted border-dashed border-app-primary'}`}>
                                             {sc.cj_lift_1 !== null && sc.cj_lift_1 !== undefined ? `${Math.abs(sc.cj_lift_1)}` : '-'}
                                           </div>
-                                          <div className={`p-1 rounded border ${sc.cj_lift_2 > 0 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-semibold' : sc.cj_lift_2 < 0 ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-muted border-dashed border-app-primary'}`}>
+                                          <div className={`p-1 rounded border ${sc.cj_lift_2 > 0 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border-emerald-500/40 font-semibold' : sc.cj_lift_2 < 0 ? 'bg-rose-500/20 text-rose-800 dark:text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-tertiary dark:text-app-muted border-dashed border-app-primary'}`}>
                                             {sc.cj_lift_2 !== null && sc.cj_lift_2 !== undefined ? `${Math.abs(sc.cj_lift_2)}` : '-'}
                                           </div>
-                                          <div className={`p-1 rounded border ${sc.cj_lift_3 > 0 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-semibold' : sc.cj_lift_3 < 0 ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-muted border-dashed border-app-primary'}`}>
+                                          <div className={`p-1 rounded border ${sc.cj_lift_3 > 0 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border-emerald-500/40 font-semibold' : sc.cj_lift_3 < 0 ? 'bg-rose-500/20 text-rose-800 dark:text-rose-400 border-rose-500/40 line-through font-normal' : 'bg-app-tertiary text-app-tertiary dark:text-app-muted border-dashed border-app-primary'}`}>
                                             {sc.cj_lift_3 !== null && sc.cj_lift_3 !== undefined ? `${Math.abs(sc.cj_lift_3)}` : '-'}
                                           </div>
                                         </div>
@@ -5526,7 +5532,7 @@ export function AthleteReviewQueue({
                                     </div>
 
                                     <div className="flex items-center justify-between text-xs pt-1 px-1 text-app-secondary">
-                                      <div>Total: <strong className="text-emerald-400 font-mono text-sm font-bold">{sc.total ? `${sc.total} kg` : '—'}</strong></div>
+                                      <div>Total: <strong className="text-emerald-800 dark:text-emerald-400 font-mono text-sm font-bold">{sc.total ? `${sc.total} kg` : '—'}</strong></div>
                                     </div>
                                   </div>
 
@@ -5546,8 +5552,8 @@ export function AthleteReviewQueue({
                                             }
                                           }}
                                           className={`px-2 py-1 rounded text-[10px] font-semibold border transition flex items-center gap-1 ${activeMode === 'split_new'
-                                              ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
-                                              : 'bg-white/[0.03] hover:bg-app-tertiary text-indigo-400 border-app-primary'
+                                              ? 'bg-indigo-700 dark:bg-indigo-600 text-white border-indigo-500 shadow-sm'
+                                              : 'bg-app-primary dark:bg-white/[0.03] hover:bg-app-tertiary text-indigo-800 dark:text-indigo-400 border-app-primary'
                                             }`}
                                           title="Create a new athlete row in iwf_lifters and reassign this meet result to that new profile"
                                         >
@@ -5564,8 +5570,8 @@ export function AthleteReviewQueue({
                                             }));
                                           }}
                                           className={`px-2 py-1 rounded text-[10px] font-semibold border transition flex items-center gap-1 ${activeMode === 'reassign_existing'
-                                              ? 'bg-sky-600 text-white border-sky-500 shadow-sm'
-                                              : 'bg-white/[0.03] hover:bg-app-tertiary text-sky-400 border-app-primary'
+                                              ? 'bg-sky-700 dark:bg-sky-600 text-white border-sky-500 shadow-sm'
+                                              : 'bg-app-primary dark:bg-white/[0.03] hover:bg-app-tertiary text-sky-800 dark:text-sky-400 border-app-primary'
                                             }`}
                                           title="Reassign this meet result to an existing db_lifter_id in iwf_lifters"
                                         >
@@ -5593,13 +5599,13 @@ export function AthleteReviewQueue({
 
                                       {/* Mode 1: Split to New IWF Athlete Form */}
                                       {activeMode === 'split_new' && (
-                                        <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/5 space-y-2 text-[11px]">
-                                          <div className="font-semibold text-indigo-400">
+                                        <div className="p-2.5 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-2 text-[11px]">
+                                          <div className="font-semibold text-indigo-800 dark:text-indigo-400">
                                             Provision New IWF Lifter (<code className="text-[10px]">iwf_lifters</code>) &amp; Reassign Result #{sc.db_result_id}
                                           </div>
                                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                             <div>
-                                              <label className="block text-[10px] text-app-muted mb-0.5">Athlete Name (Firstname LASTNAME)</label>
+                                              <label className="block text-[10px] text-app-tertiary dark:text-app-muted mb-0.5">Athlete Name (Firstname LASTNAME)</label>
                                               <input
                                                 type="text"
                                                 value={formState.athlete_name}
@@ -5612,7 +5618,7 @@ export function AthleteReviewQueue({
                                             </div>
                                             <div className="grid grid-cols-2 gap-1.5">
                                               <div>
-                                                <label className="block text-[10px] text-app-muted mb-0.5">Gender</label>
+                                                <label className="block text-[10px] text-app-tertiary dark:text-app-muted mb-0.5">Gender</label>
                                                 <select
                                                   value={formState.gender}
                                                   onChange={(e) => setIwfNewAthleteFormMap(prev => ({
@@ -5626,7 +5632,7 @@ export function AthleteReviewQueue({
                                                 </select>
                                               </div>
                                               <div>
-                                                <label className="block text-[10px] text-app-muted mb-0.5">Birth Year</label>
+                                                <label className="block text-[10px] text-app-tertiary dark:text-app-muted mb-0.5">Birth Year</label>
                                                 <input
                                                   type="number"
                                                   placeholder="e.g. 1989"
@@ -5641,7 +5647,7 @@ export function AthleteReviewQueue({
                                             </div>
                                             <div className="grid grid-cols-2 gap-1.5">
                                               <div>
-                                                <label className="block text-[10px] text-app-muted mb-0.5">Country Code (3-Letter)</label>
+                                                <label className="block text-[10px] text-app-tertiary dark:text-app-muted mb-0.5">Country Code (3-Letter)</label>
                                                 <input
                                                   type="text"
                                                   maxLength={3}
@@ -5655,7 +5661,7 @@ export function AthleteReviewQueue({
                                                 />
                                               </div>
                                               <div>
-                                                <label className="block text-[10px] text-app-muted mb-0.5">IWF Lifter ID (Optional)</label>
+                                                <label className="block text-[10px] text-app-tertiary dark:text-app-muted mb-0.5">IWF Lifter ID (Optional)</label>
                                                 <input
                                                   type="number"
                                                   placeholder="Leave blank if unindexed"
@@ -5669,7 +5675,7 @@ export function AthleteReviewQueue({
                                               </div>
                                             </div>
                                             <div>
-                                              <label className="block text-[10px] text-app-muted mb-0.5">Country Name</label>
+                                              <label className="block text-[10px] text-app-tertiary dark:text-app-muted mb-0.5">Country Name</label>
                                               <input
                                                 type="text"
                                                 placeholder="e.g. Myanmar"
@@ -5686,7 +5692,7 @@ export function AthleteReviewQueue({
                                             <button
                                               type="button"
                                               onClick={() => setIwfRepairModeMap(prev => ({ ...prev, [cardKey]: null }))}
-                                              className="px-2.5 py-1 rounded text-[10px] bg-app-secondary border border-app-primary text-app-secondary hover:bg-app-hover hover:text-app-primary"
+                                              className="px-2.5 py-1 rounded text-[10px] bg-app-secondary border border-app-primary text-app-secondary hover:bg-app-surface hover:text-app-primary"
                                             >
                                               Cancel
                                             </button>
@@ -5707,7 +5713,7 @@ export function AthleteReviewQueue({
                                                   }
                                                 });
                                               }}
-                                              className="px-2.5 py-1 rounded text-[10px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow disabled:opacity-50"
+                                              className="px-2.5 py-1 rounded text-[10px] font-semibold bg-indigo-700 dark:bg-indigo-600 hover:bg-indigo-800 dark:hover:bg-indigo-500 text-white shadow disabled:opacity-50"
                                             >
                                               Create Profile &amp; Reassign Result
                                             </button>
@@ -5717,13 +5723,13 @@ export function AthleteReviewQueue({
 
                                       {/* Mode 2: Reassign to Existing IWF Athlete */}
                                       {activeMode === 'reassign_existing' && (
-                                        <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/5 space-y-2 text-[11px]">
-                                          <div className="font-semibold text-sky-400">
+                                        <div className="p-2.5 rounded-lg bg-app-primary dark:bg-white/[0.03] border border-app-primary dark:border-white/5 space-y-2 text-[11px]">
+                                          <div className="font-semibold text-sky-800 dark:text-sky-400">
                                             Reassign Result #{sc.db_result_id} to Existing IWF Profile in <code className="text-[10px]">iwf_lifters</code>
                                           </div>
                                           {allLifters.length > 1 && (
                                             <div>
-                                              <label className="block text-[10px] text-app-muted mb-0.5">Select Discovered Candidate Lifter</label>
+                                              <label className="block text-[10px] text-app-tertiary dark:text-app-muted mb-0.5">Select Discovered Candidate Lifter</label>
                                               <select
                                                 value={reassignTarget}
                                                 onChange={(e) => setIwfReassignTargetMap(prev => ({ ...prev, [cardKey]: e.target.value }))}
@@ -5739,7 +5745,7 @@ export function AthleteReviewQueue({
                                             </div>
                                           )}
                                           <div>
-                                            <label className="block text-[10px] text-app-muted mb-0.5">Target <code className="text-[10px]">db_lifter_id</code> in <code className="text-[10px]">iwf_lifters</code></label>
+                                            <label className="block text-[10px] text-app-tertiary dark:text-app-muted mb-0.5">Target <code className="text-[10px]">db_lifter_id</code> in <code className="text-[10px]">iwf_lifters</code></label>
                                             <input
                                               type="text"
                                               inputMode="numeric"
@@ -5754,7 +5760,7 @@ export function AthleteReviewQueue({
                                             <button
                                               type="button"
                                               onClick={() => setIwfRepairModeMap(prev => ({ ...prev, [cardKey]: null }))}
-                                              className="px-2.5 py-1 rounded text-[10px] bg-app-secondary border border-app-primary text-app-secondary hover:bg-app-hover hover:text-app-primary"
+                                              className="px-2.5 py-1 rounded text-[10px] bg-app-secondary border border-app-primary text-app-secondary hover:bg-app-surface hover:text-app-primary"
                                             >
                                               Cancel
                                             </button>
@@ -5768,7 +5774,7 @@ export function AthleteReviewQueue({
                                                   target_db_lifter_id: Number(reassignTarget)
                                                 });
                                               }}
-                                              className="px-2.5 py-1 rounded text-[10px] font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow disabled:opacity-50"
+                                              className="px-2.5 py-1 rounded text-[10px] font-semibold bg-sky-700 dark:bg-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500 text-white shadow disabled:opacity-50"
                                             >
                                               Confirm Result Reassignment
                                             </button>
@@ -5785,8 +5791,8 @@ export function AthleteReviewQueue({
                       )}
 
                       {scorecards.length === 0 && (
-                        <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 text-center space-y-1">
-                          <div className="text-xs font-semibold text-amber-400">No active competition results found in database for Meet #{dbMeetId || 'Unknown'}</div>
+                        <div className="p-4 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 text-center space-y-1">
+                          <div className="text-xs font-semibold text-amber-800 dark:text-amber-400">No active competition results found in database for Meet #{dbMeetId || 'Unknown'}</div>
                           <p className="text-[11px] text-app-secondary">
                             The staged review ticket is associated with {meetName ? `"${meetName}" (Meet #${dbMeetId})` : `Meet #${dbMeetId}`}, but no matching results currently exist in <code className="text-app-primary">iwf_meet_results</code>. You can dismiss this flag below, or execute a targeted re-scrape if this competition has not yet been ingested.
                           </p>
@@ -5799,7 +5805,7 @@ export function AthleteReviewQueue({
                         const hasMultipleLifters = distinctAssignedLifters.length > 1;
 
                         return (
-                          <div className="mt-4 p-3 bg-white/[0.02] border border-white/5 rounded-xl flex items-center justify-between gap-3 flex-wrap">
+                          <div className="mt-4 p-3 bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 rounded-xl flex items-center justify-between gap-3 flex-wrap">
                             <div className="text-xs text-app-secondary">
                               <span className="font-semibold text-app-primary">Administrative Decision:</span>{' '}
                               {scorecards.length === 0 ? (
@@ -5828,7 +5834,7 @@ export function AthleteReviewQueue({
                                 type="button"
                                 disabled={isActing}
                                 onClick={() => handleResolve(item.id, 'REJECTED')}
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium border border-app-primary bg-app-secondary hover:bg-app-hover text-app-secondary hover:text-rose-400 transition flex items-center gap-1.5 disabled:opacity-50"
+                                className="px-3 py-1.5 rounded-lg text-xs font-medium border border-app-primary bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-rose-900 dark:hover:text-rose-400 transition flex items-center gap-1.5 disabled:opacity-50"
                                 title="Dismisses this review item and leaves all database records untouched"
                               >
                                 <XCircle className="w-3.5 h-3.5" />
@@ -5839,7 +5845,7 @@ export function AthleteReviewQueue({
                                   type="button"
                                   disabled={isActing}
                                   onClick={() => handleConfirmVerified(item)}
-                                  className="px-4 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-md shadow-emerald-950/50 disabled:opacity-50"
+                                  className="px-4 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-md shadow-emerald-950/50 disabled:opacity-50"
                                   title={isHomonymDisambiguation
                                     ? "Confirms that this competition result belongs to this athlete profile and marks item resolved with zero database modifications"
                                     : hasMultipleLifters
@@ -5877,11 +5883,11 @@ export function AthleteReviewQueue({
                   </button>
 
                   {isExpanded && (
-                    <div className="mt-2.5 p-3 rounded-xl bg-white/[0.02] border border-white/5 space-y-2 text-xs">
+                    <div className="mt-2.5 p-3 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary dark:border-white/5 space-y-2 text-xs">
                       {/* Score Breakdown (if present) */}
                       {ev.score_breakdown && (
                         <div className="space-y-1">
-                          <span className="text-[10px] font-semibold text-app-muted uppercase">Score Factors</span>
+                          <span className="text-[10px] font-semibold text-app-tertiary dark:text-app-muted uppercase">Score Factors</span>
                           <div className="flex items-center gap-1.5 flex-wrap">
                             {ev.score_breakdown.map((b: string, bIdx: number) => (
                               <span key={bIdx} className="px-2 py-0.5 rounded text-[10px] bg-app-secondary border border-app-primary text-app-secondary">
@@ -5894,21 +5900,21 @@ export function AthleteReviewQueue({
 
                       {/* Unassigned Competitions in split plan */}
                       {ev.split_plan?.unidentifiedCompetitions?.length > 0 && (
-                        <div className="p-2.5 bg-amber-950/20 border border-amber-500/30 rounded-lg text-amber-300 space-y-1">
-                          <span className="font-semibold text-[11px] text-amber-400">
+                        <div className="p-2.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-500/30 rounded-lg text-amber-800 dark:text-amber-300 space-y-1">
+                          <span className="font-semibold text-[11px] text-amber-800 dark:text-amber-400">
                             Unassigned Scorecards ({ev.split_plan.unidentifiedCompetitions.length})
                           </span>
                           <div className="space-y-1 max-h-32 overflow-y-auto">
                             {ev.split_plan.unidentifiedCompetitions.map((un: any, uIdx: number) => (
                               <div key={uIdx} className="text-[10px] text-app-secondary flex items-center justify-between border-t border-amber-500/20 pt-1">
                                 <span className="flex items-center gap-1.5">
-                                  <Link href={`/meet/${un.meet_id}`} target="_blank" className="text-sky-400 hover:underline font-semibold">
+                                  <Link href={`/meet/${un.meet_id}`} target="_blank" className="text-sky-800 dark:text-sky-400 hover:underline font-semibold">
                                     Meet #{un.meet_id}
                                   </Link>
                                   <span>({formatDisplayDate(un.date)}) • {un.age_category || ''} {un.weight_class || ''}</span>
                                 </span>
                                 {un.sport80Url && (
-                                  <a href={un.sport80Url} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline flex items-center gap-0.5">
+                                  <a href={un.sport80Url} target="_blank" rel="noopener noreferrer" className="text-sky-800 dark:text-sky-400 hover:underline flex items-center gap-0.5">
                                     Sport80 <ExternalLink className="w-2.5 h-2.5" />
                                   </a>
                                 )}
@@ -5942,13 +5948,13 @@ export function AthleteReviewQueue({
                         </>
                       )}
                       {ev.admin_notes && (
-                        <div className="p-2 bg-indigo-950/30 border border-indigo-500/30 rounded-lg text-indigo-300 text-[11px]">
+                        <div className="p-2 bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-500/30 rounded-lg text-indigo-800 dark:text-indigo-300 text-[11px]">
                           <strong>Admin Review Note:</strong> {ev.admin_notes}
                         </div>
                       )}
 
                       {/* Raw Evidence Inspector */}
-                      <details className="text-[10px] text-app-muted cursor-pointer pt-1">
+                      <details className="text-[10px] text-app-tertiary dark:text-app-muted cursor-pointer pt-1">
                         <summary className="hover:text-app-primary">View Raw Evidence JSON</summary>
                         <pre className="mt-1 p-2 bg-app-secondary rounded border border-app-primary overflow-x-auto text-[10px] text-app-secondary font-mono">
                           {JSON.stringify(ev, null, 2)}
@@ -5983,7 +5989,7 @@ export function AthleteReviewQueue({
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="px-2.5 py-1 rounded-lg border border-app-primary bg-white/[0.03] hover:bg-app-tertiary text-app-secondary hover:text-app-primary transition disabled:opacity-40 flex items-center gap-1"
+              className="px-2.5 py-1 rounded-lg border border-app-primary bg-app-primary dark:bg-white/[0.03] hover:bg-app-tertiary text-app-secondary hover:text-app-primary transition disabled:opacity-40 flex items-center gap-1"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>Previous</span>
@@ -5998,7 +6004,7 @@ export function AthleteReviewQueue({
                 setPage((p) => p + 1);
               }}
               disabled={!hasMore || !nextCursor}
-              className="px-2.5 py-1 rounded-lg border border-app-primary bg-white/[0.03] hover:bg-app-tertiary text-app-secondary hover:text-app-primary transition disabled:opacity-40 flex items-center gap-1"
+              className="px-2.5 py-1 rounded-lg border border-app-primary bg-app-primary dark:bg-white/[0.03] hover:bg-app-tertiary text-app-secondary hover:text-app-primary transition disabled:opacity-40 flex items-center gap-1"
             >
               <span>Next</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -6024,12 +6030,12 @@ export function AthleteReviewQueue({
           <div className="card-primary border border-app-primary rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold text-app-primary flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-indigo-400" />
+                <MessageSquare className="w-4 h-4 text-indigo-800 dark:text-indigo-400" />
                 Reviewer Notes
               </h4>
               <button
                 onClick={() => setNoteModalItem(null)}
-                className="text-app-muted hover:text-app-primary"
+                className="text-app-tertiary dark:text-app-muted hover:text-app-primary"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -6038,7 +6044,7 @@ export function AthleteReviewQueue({
             <p className="text-xs text-app-secondary">
               Attach administrative rationale or context to <strong>{noteModalItem.title}</strong>:
             </p>
-            <p className="text-[11px] text-app-muted">
+            <p className="text-[11px] text-app-tertiary dark:text-app-muted">
               Saving a note only attaches context to this card — it will not approve or reject the item.
             </p>
 
@@ -6047,25 +6053,25 @@ export function AthleteReviewQueue({
               onChange={(e) => setModalNotesText(e.target.value)}
               disabled={isSavingNote}
               placeholder="e.g. Verified via official Sport80 rankings and birth year correlation..."
-              className="w-full h-24 p-2.5 rounded-xl bg-app-secondary border border-app-primary text-xs text-app-primary placeholder-app-muted focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+              className="w-full h-24 p-2.5 rounded-xl bg-app-secondary border border-app-primary text-xs text-app-primary placeholder:text-app-tertiary focus:outline-none focus:border-indigo-500 disabled:opacity-50"
             />
 
             {noteModalError && (
-              <p className="text-xs text-rose-400">{noteModalError}</p>
+              <p className="text-xs text-rose-800 dark:text-rose-400">{noteModalError}</p>
             )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 onClick={() => setNoteModalItem(null)}
                 disabled={isSavingNote}
-                className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-xs text-app-secondary hover:text-app-primary transition disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-surface text-xs text-app-secondary hover:text-app-primary transition disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 onClick={() => handleSaveNotes(noteModalItem.id, modalNotesText)}
                 disabled={isSavingNote}
-                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition shadow disabled:opacity-50"
+                className="px-3.5 py-1.5 rounded-lg bg-indigo-700 dark:bg-indigo-600 hover:bg-indigo-800 dark:hover:bg-indigo-500 text-xs font-semibold text-white transition shadow disabled:opacity-50"
               >
                 {isSavingNote ? 'Saving...' : 'Save Note'}
               </button>
@@ -6079,9 +6085,9 @@ export function AthleteReviewQueue({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
           <div className="card-primary border border-app-primary rounded-2xl max-w-4xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
             {/* Modal Header */}
-            <div className="p-4 border-b border-app-primary flex items-center justify-between bg-white/[0.02]">
+            <div className="p-4 border-b border-app-primary flex items-center justify-between bg-app-primary dark:bg-white/[0.02]">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-800 dark:text-emerald-400">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div>
@@ -6091,29 +6097,29 @@ export function AthleteReviewQueue({
                       0 Flagged Competitions
                     </span>
                   </h3>
-                  <p className="text-[11px] text-app-muted">
+                  <p className="text-[11px] text-app-tertiary dark:text-app-muted">
                     Audit and approve shared-name athlete groups where 100% of competitions are already linked to official USA Weightlifting membership numbers.
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setIsAuditModalOpen(false)}
-                className="p-1 rounded-lg text-app-muted hover:text-app-primary hover:bg-app-hover transition"
+                className="p-1 rounded-lg text-app-tertiary dark:text-app-muted hover:text-app-primary hover:bg-app-surface transition"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Modal Controls Bar */}
-            <div className="p-3 border-b border-app-primary bg-white/[0.02] flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="p-3 border-b border-app-primary bg-app-primary dark:bg-white/[0.02] flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="relative flex items-center w-full sm:w-72">
-                <Search className="w-3.5 h-3.5 text-app-muted absolute left-2.5 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted absolute left-2.5 pointer-events-none" />
                 <input
                   type="text"
                   value={auditFilterText}
                   onChange={(e) => setAuditFilterText(e.target.value)}
                   placeholder="Filter clean items by name or member #..."
-                  className="w-full pl-8 pr-3 py-1.5 bg-app-secondary border border-app-primary rounded-lg text-xs text-app-primary placeholder-app-muted focus:outline-none focus:border-indigo-500"
+                  className="w-full pl-8 pr-3 py-1.5 bg-app-secondary border border-app-primary rounded-lg text-xs text-app-primary placeholder:text-app-tertiary focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
@@ -6124,19 +6130,19 @@ export function AthleteReviewQueue({
                     const allIds = new Set(auditItems.map((i: any) => i.id));
                     setSelectedAuditIds(allIds);
                   }}
-                  className="px-2.5 py-1 rounded text-[11px] font-medium bg-app-secondary hover:bg-app-hover text-app-secondary border border-app-primary transition"
+                  className="px-2.5 py-1 rounded text-[11px] font-medium bg-app-secondary hover:bg-app-surface text-app-secondary border border-app-primary transition"
                 >
                   Select All ({auditItems.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedAuditIds(new Set())}
-                  className="px-2.5 py-1 rounded text-[11px] font-medium bg-app-secondary hover:bg-app-hover text-app-secondary border border-app-primary transition"
+                  className="px-2.5 py-1 rounded text-[11px] font-medium bg-app-secondary hover:bg-app-surface text-app-secondary border border-app-primary transition"
                 >
                   Deselect All
                 </button>
-                <span className="text-xs text-app-muted ml-2">
-                  Selected: <strong className="text-emerald-500">{selectedAuditIds.size}</strong> of {auditItems.length}
+                <span className="text-xs text-app-tertiary dark:text-app-muted ml-2">
+                  Selected: <strong className="text-emerald-800 dark:text-emerald-500">{selectedAuditIds.size}</strong> of {auditItems.length}
                 </span>
               </div>
             </div>
@@ -6144,21 +6150,21 @@ export function AthleteReviewQueue({
             {/* Modal Table Content */}
             <div className="flex-1 overflow-y-auto p-4">
               {auditLoading ? (
-                <div className="py-16 text-center text-app-muted space-y-2">
-                  <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-500" />
+                <div className="py-16 text-center text-app-tertiary dark:text-app-muted space-y-2">
+                  <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-800 dark:text-emerald-500" />
                   <p className="text-xs">Loading candidate profiles from live database...</p>
                 </div>
               ) : auditItems.length === 0 ? (
-                <div className="py-16 text-center text-app-muted space-y-2">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
+                <div className="py-16 text-center text-app-tertiary dark:text-app-muted space-y-2">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-800 dark:text-emerald-500 mx-auto" />
                   <p className="text-xs font-semibold text-app-primary">No zero-conflict identity splits pending</p>
-                  <p className="text-[11px] text-app-muted">All pending homonym splits currently contain competitions flagged for review.</p>
+                  <p className="text-[11px] text-app-tertiary dark:text-app-muted">All pending homonym splits currently contain competitions flagged for review.</p>
                 </div>
               ) : (
                 <div className="border border-app-primary rounded-xl overflow-hidden shadow-sm">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="bg-white/[0.03] border-b border-app-primary text-[11px] text-app-muted font-semibold uppercase tracking-wider">
+                      <tr className="bg-app-primary dark:bg-white/[0.03] border-b border-app-primary text-[11px] text-app-tertiary dark:text-app-muted font-semibold uppercase tracking-wider">
                         <th className="py-2.5 px-3 w-10 text-center">
                           <input
                             type="checkbox"
@@ -6170,7 +6176,7 @@ export function AthleteReviewQueue({
                                 setSelectedAuditIds(new Set());
                               }
                             }}
-                            className="rounded border-app-primary bg-app-secondary text-indigo-600 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                            className="rounded border-app-primary bg-app-secondary text-indigo-800 dark:text-indigo-600 focus:ring-0 focus:ring-offset-0 cursor-pointer"
                           />
                         </th>
                         <th className="py-2.5 px-3">Athlete Name & Title</th>
@@ -6180,7 +6186,7 @@ export function AthleteReviewQueue({
                         <th className="py-2.5 px-3 text-right">Staged Date</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-app-primary bg-app-secondary">
+                    <tbody className="divide-y divide-[color:var(--border-primary)] bg-app-secondary">
                       {auditItems
                         .filter((item) => {
                           if (!auditFilterText) return true;
@@ -6204,7 +6210,7 @@ export function AthleteReviewQueue({
                                   return next;
                                 });
                               }}
-                              className={`cursor-pointer transition ${isSelected ? 'bg-indigo-950/30 hover:bg-indigo-950/40' : 'hover:bg-app-hover'
+                              className={`cursor-pointer transition ${isSelected ? 'bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-950/40' : 'hover:bg-app-surface'
                                 }`}
                             >
                               <td className="py-2 px-3 text-center" onClick={(e) => e.stopPropagation()}>
@@ -6219,12 +6225,12 @@ export function AthleteReviewQueue({
                                       return next;
                                     });
                                   }}
-                                  className="rounded border-app-primary bg-app-secondary text-indigo-600 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                                  className="rounded border-app-primary bg-app-secondary text-indigo-800 dark:text-indigo-600 focus:ring-0 focus:ring-offset-0 cursor-pointer"
                                 />
                               </td>
                               <td className="py-2 px-3">
                                 <div className="font-semibold text-app-primary">{item.athlete_name || item.title}</div>
-                                <div className="text-[10px] text-app-muted font-mono">{item.id.slice(0, 8)}...</div>
+                                <div className="text-[10px] text-app-tertiary dark:text-app-muted font-mono">{item.id.slice(0, 8)}...</div>
                               </td>
                               <td className="py-2 px-3 text-center">
                                 <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/20">
@@ -6234,10 +6240,10 @@ export function AthleteReviewQueue({
                               <td className="py-2 px-3 text-center font-mono text-app-secondary">
                                 {item.total_competitions}
                               </td>
-                              <td className="py-2 px-3 text-[11px] text-app-muted font-mono">
+                              <td className="py-2 px-3 text-[11px] text-app-tertiary dark:text-app-muted font-mono">
                                 {item.membership_numbers?.join(', ') || '—'}
                               </td>
-                              <td className="py-2 px-3 text-right text-[11px] text-app-muted">
+                              <td className="py-2 px-3 text-right text-[11px] text-app-tertiary dark:text-app-muted">
                                 {formatEasternDateTime(item.created_at)}
                               </td>
                             </tr>
@@ -6250,17 +6256,17 @@ export function AthleteReviewQueue({
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-app-primary bg-white/[0.02] flex items-center justify-between gap-3">
-              <div className="text-xs text-app-muted">
+            <div className="p-4 border-t border-app-primary bg-app-primary dark:bg-white/[0.02] flex items-center justify-between gap-3">
+              <div className="text-xs text-app-tertiary dark:text-app-muted">
                 <span>Total Zero-Conflict: <strong className="text-app-primary">{auditItems.length}</strong></span>
                 <span className="mx-2">•</span>
-                <span>Selected: <strong className="text-emerald-500">{selectedAuditIds.size}</strong></span>
+                <span>Selected: <strong className="text-emerald-800 dark:text-emerald-500">{selectedAuditIds.size}</strong></span>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setIsAuditModalOpen(false)}
-                  className="px-3.5 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-xs text-app-secondary hover:text-app-primary transition"
+                  className="px-3.5 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-surface text-xs text-app-secondary hover:text-app-primary transition"
                 >
                   Cancel
                 </button>
@@ -6268,7 +6274,7 @@ export function AthleteReviewQueue({
                   type="button"
                   onClick={handleBatchApprove}
                   disabled={auditActing || selectedAuditIds.size === 0}
-                  className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
+                  className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
                 >
                   {auditActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                   <span>Approve Selected ({selectedAuditIds.size} Items)</span>
@@ -6290,10 +6296,10 @@ export function AthleteReviewQueue({
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="p-4 border-b border-app-primary flex items-start justify-between gap-3 bg-white/[0.02]">
+            <div className="p-4 border-b border-app-primary flex items-start justify-between gap-3 bg-app-primary dark:bg-white/[0.02]">
               <div>
                 <h3 className="text-sm font-bold text-app-primary flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-purple-400" />
+                  <Sparkles className="w-4 h-4 text-purple-800 dark:text-purple-400" />
                   <span>Approved Shared-Name Splits Waiting to Apply ({approvedModalItems.length})</span>
                 </h3>
                 <p className="text-[11px] text-app-secondary mt-0.5">
@@ -6303,7 +6309,7 @@ export function AthleteReviewQueue({
               <button
                 type="button"
                 onClick={() => setIsApprovedModalOpen(false)}
-                className="p-1.5 rounded-lg text-app-muted hover:text-app-primary hover:bg-app-hover transition cursor-pointer"
+                className="p-1.5 rounded-lg text-app-tertiary dark:text-app-muted hover:text-app-primary hover:bg-app-surface transition cursor-pointer"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
@@ -6313,7 +6319,7 @@ export function AthleteReviewQueue({
             {/* Modal Body */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {approvedModalError && (
-                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-800 dark:text-rose-300 text-xs flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{approvedModalError}</span>
                 </div>
@@ -6321,17 +6327,17 @@ export function AthleteReviewQueue({
 
               {approvedModalLoading ? (
                 <div className="py-12 text-center text-app-secondary text-xs space-y-2">
-                  <Loader2 className="w-5 h-5 animate-spin mx-auto text-purple-400" />
+                  <Loader2 className="w-5 h-5 animate-spin mx-auto text-purple-800 dark:text-purple-400" />
                   <div>Loading approved shared-name tickets...</div>
                 </div>
               ) : approvedModalItems.length === 0 ? (
-                <div className="py-12 text-center text-app-muted text-xs">
+                <div className="py-12 text-center text-app-tertiary dark:text-app-muted text-xs">
                   No Approved shared-name tickets are currently waiting to apply.
                 </div>
               ) : (
                 <div className="rounded-xl border border-app-primary overflow-hidden">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-white/[0.03] text-[10px] uppercase tracking-wider text-app-muted border-b border-app-primary">
+                    <thead className="bg-app-primary dark:bg-white/[0.03] text-[10px] uppercase tracking-wider text-app-tertiary dark:text-app-muted border-b border-app-primary">
                       <tr>
                         <th className="py-2.5 px-3">Athlete / Ticket</th>
                         <th className="py-2.5 px-3">Sport80 Check</th>
@@ -6339,33 +6345,33 @@ export function AthleteReviewQueue({
                         <th className="py-2.5 px-3 text-right">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-app-primary bg-app-secondary">
+                    <tbody className="divide-y divide-[color:var(--border-primary)] bg-app-secondary">
                       {approvedModalItems.map((item) => {
                         const s80 = item.sport80_status;
-                        let badgeClass = 'bg-white/5 text-app-muted border-app-primary';
+                        let badgeClass = 'bg-app-primary dark:bg-white/5 text-app-tertiary dark:text-app-muted border-app-primary';
                         let badgeText = 'Not Sport80-Checked';
                         if (s80 === 'VERIFIED_NO_CHANGES_NEEDED') {
-                          badgeClass = 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30';
+                          badgeClass = 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border-emerald-500/30';
                           badgeText = 'Verified: No Changes';
                         } else if (s80 === 'VERIFIED_COMPLETE') {
-                          badgeClass = 'bg-sky-500/10 text-sky-300 border-sky-500/30';
+                          badgeClass = 'bg-sky-500/10 text-sky-800 dark:text-sky-300 border-sky-500/30';
                           badgeText = `Verified: Moves Ready${typeof item.reassignments_count === 'number' ? ` (${item.reassignments_count})` : ''}`;
                         } else if (s80 === 'PARTIAL') {
-                          badgeClass = 'bg-amber-500/10 text-amber-300 border-amber-500/30';
+                          badgeClass = 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30';
                           badgeText = 'Partial Match';
                         } else if (s80) {
                           badgeText = s80;
                         }
 
                         return (
-                          <tr key={item.id} className="hover:bg-app-hover transition">
+                          <tr key={item.id} className="hover:bg-app-surface transition">
                             <td className="py-2.5 px-3">
                               <div className="font-semibold text-app-primary">{item.title}</div>
-                              <div className="text-[10px] text-app-muted font-mono">
+                              <div className="text-[10px] text-app-tertiary dark:text-app-muted font-mono">
                                 ID: {String(item.id).slice(0, 8)}...
                               </div>
                               {item.admin_notes && (
-                                <div className="text-[11px] text-indigo-300 mt-1">
+                                <div className="text-[11px] text-indigo-800 dark:text-indigo-300 mt-1">
                                   Note: {item.admin_notes}
                                 </div>
                               )}
@@ -6377,7 +6383,7 @@ export function AthleteReviewQueue({
                             </td>
                             <td className="py-2.5 px-3 text-[11px] text-app-secondary">
                               <div>{item.resolved_by || 'Admin (unspecified)'}</div>
-                              <div className="text-[10px] text-app-muted">
+                              <div className="text-[10px] text-app-tertiary dark:text-app-muted">
                                 {item.resolved_at ? formatEasternDateTime(item.resolved_at) : `Staged: ${formatEasternDateTime(item.created_at)}`}
                               </div>
                             </td>
@@ -6386,7 +6392,7 @@ export function AthleteReviewQueue({
                                 type="button"
                                 onClick={() => handleRevertApprovedFromModal(item.id)}
                                 disabled={revertingApprovedId === item.id}
-                                className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 transition inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                               >
                                 {revertingApprovedId === item.id ? (
                                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -6406,15 +6412,15 @@ export function AthleteReviewQueue({
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-app-primary bg-white/[0.02] flex items-center justify-between gap-3">
-              <div className="text-xs text-app-muted">
+            <div className="p-4 border-t border-app-primary bg-app-primary dark:bg-white/[0.02] flex items-center justify-between gap-3">
+              <div className="text-xs text-app-tertiary dark:text-app-muted">
                 Queued for Step 3: <strong className="text-app-primary">{approvedModalItems.length}</strong> ticket(s)
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setIsApprovedModalOpen(false)}
-                  className="px-3.5 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-hover text-xs text-app-secondary hover:text-app-primary transition cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-lg border border-app-primary bg-app-secondary hover:bg-app-surface text-xs text-app-secondary hover:text-app-primary transition cursor-pointer"
                 >
                   Close
                 </button>
@@ -6425,7 +6431,7 @@ export function AthleteReviewQueue({
                     handleExecuteApprovedSplits();
                   }}
                   disabled={approvedModalItems.length === 0 || isExecutingApproved || isVerifyingSport80}
-                  className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-purple-700 dark:bg-purple-600 hover:bg-purple-800 dark:hover:bg-purple-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Apply Approved Splits ({approvedModalItems.length})</span>
