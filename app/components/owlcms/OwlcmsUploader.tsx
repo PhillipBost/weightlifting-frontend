@@ -1,36 +1,21 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import { validateCompetitionResults } from '@/lib/owlcms/validateCompetitionResults';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
-  UploadCloud,
   FileText,
-  CheckCircle2,
-  AlertTriangle,
-  AlertCircle,
   Loader2,
   X,
-  Calendar,
-  MapPin,
-  Users,
-  ShieldAlert,
   Database,
-  RefreshCw,
   Zap,
-  Clock,
-  ChevronDown,
-  ChevronUp,
   Layers,
-  CheckCircle,
-  FileArchive,
-  ArrowRight,
   UserCheck,
   Mail
 } from 'lucide-react';
-import { FederationSelector } from './FederationSelector';
-import { GeographyCascade } from './GeographyCascade';
-import { 
-  FederationMatch, 
-  FederationSelection, 
+import { GeographyCascade, COMPETITION_FIELD_LABELS, type CompetitionField } from './GeographyCascade';
+import {
+  FederationMatch,
+  FederationSelection,
   CandidateQuery,
   UploaderSelections,
   BatchResolveResponse,
@@ -38,15 +23,23 @@ import {
   formatDefinedTeam
 } from '@/types/federation';
 
-export interface ChecklistStep {
-  id: 'compress' | 'bulk_insert' | 'confirmation';
-  title: string;
-  description: string;
-  status: 'pending' | 'in_progress' | 'completed' | 'error';
-  recordedMs?: number;
+interface LiftingResultsValidation {
+  has_results: boolean;
+  total_athletes: number;
+  athletes_with_attempts: number;
+  athletes_without_attempts: number;
+  total_recorded_attempts: number;
+  made_attempts: number;
+  failed_attempts: number;
+  is_partial: boolean;
+  rejection_reason?: string | null;
 }
 
 export interface ImportSummary {
+  success?: boolean;
+  code?: string;
+  error?: string;
+  validation?: LiftingResultsValidation;
   meet_id?: number;
   meet_name: string;
   start_date: string | null;
@@ -103,36 +96,29 @@ export interface BatchItem {
   suggestedFederation?: FederationSelection | null;
   uploaderSelections: UploaderSelections;
   geographyInference?: BatchResolveResponse | null;
-  hasFederationError?: boolean;
   status: 'queued' | 'active' | 'completed' | 'staged_revision' | 'exact_duplicate' | 'error';
   errorMessage?: string;
   result?: ImportSummary;
-  steps: ChecklistStep[];
-  isExpanded?: boolean;
+  dryRun?: boolean;
+  dryRunOutcome?: RunOutcome;
+  liveOutcome?: RunOutcome;
 }
 
-const CREATE_INITIAL_STEPS = (): ChecklistStep[] => [
-  {
-    id: 'compress',
-    title: 'Backup Raw File',
-    description: 'Save a compressed backup copy of the original meet file',
-    status: 'pending'
-  },
-  {
-    id: 'bulk_insert',
-    title: 'Import Meet Results',
-    description: 'Add athletes, club teams, and competition lifts to the system',
-    status: 'pending'
-  },
-  {
-    id: 'confirmation',
-    title: 'Verify & Complete',
-    description: 'Confirm all records were saved successfully',
-    status: 'pending'
-  }
-];
+interface RunOutcome {
+  status: Exclude<BatchItem['status'], 'queued' | 'active'>;
+  dryRun: boolean;
+  result?: ImportSummary;
+  errorMessage?: string;
+}
 
-const INITIAL_STEPS: ChecklistStep[] = CREATE_INITIAL_STEPS();
+function pendingFiles(queue: BatchItem[], dryRun: boolean): BatchItem[] {
+  const eligible = queue.filter(item => !item.parseError &&
+    (!item.liveOutcome || item.liveOutcome.status === 'error'));
+  if (!dryRun) return eligible;
+  const unchecked = eligible.filter(item => !item.dryRunOutcome || item.dryRunOutcome.status === 'error');
+  // When all eligible files have been checked, an explicit new dry run retests them.
+  return unchecked.length ? unchecked : eligible;
+}
 
 function formatDuration(ms?: number): string {
   if (ms === undefined || ms === null) return '';
@@ -218,15 +204,318 @@ function extractFederationFromPayload(comp: any, json: any): string | null {
   return null;
 }
 
-export function OwlcmsUploader() {
+const panelClass = 'space-y-4 rounded-2xl border border-app-primary bg-app-primary p-4 dark:border-slate-800 dark:bg-slate-950/50';
+const headingClass = 'flex items-center gap-2 border-b border-app-primary pb-2 text-xs font-bold uppercase tracking-wider text-app-secondary dark:border-slate-800 dark:text-slate-400';
+const iconClass = 'h-4 w-4 text-sky-800 dark:text-sky-400';
+
+function missingCompetitionFields(item: BatchItem): CompetitionField[] {
+  if (item.parseError) return [];
+  const selection = item.uploaderSelections;
+  switch (selection.competition_scope) {
+    case 'national':
+      return selection.country_id ? [] : ['country'];
+    case 'state_provincial':
+      return selection.organizer_id || selection.country_id ? [] : ['organizer', 'country'];
+    case 'continental':
+      return selection.continent_id ? [] : ['continent'];
+    case 'regional':
+      return selection.regional_id || selection.custom_regional_name || selection.host_country_code
+        ? [] : ['regional', 'host_country'];
+    case 'international':
+      return selection.international_id || selection.custom_international_name || selection.host_country_code
+        ? [] : ['international', 'host_country'];
+    case 'local':
+      return []; // The form identifies associated federations as optional for local competitions.
+    default:
+      return selection.country_id || selection.organizer_id || selection.continent_id ||
+        selection.international_id || selection.regional_id ? [] : ['scope'];
+  }
+}
+
+type FileOutcome = Pick<BatchItem, 'status' | 'dryRun' | 'result'>;
+
+const outcomeStyles = {
+  neutral: { panel: 'border-slate-300 bg-app-secondary dark:border-slate-600 dark:bg-slate-900', header: 'bg-slate-100 dark:bg-slate-800', text: 'text-app-secondary', bar: 'bg-sky-600' },
+  success: { panel: 'border-emerald-500 bg-emerald-50 dark:border-emerald-600 dark:bg-emerald-950/30', header: 'bg-emerald-100 dark:bg-emerald-950', text: 'text-emerald-900 dark:text-emerald-300', bar: 'bg-emerald-600' },
+  duplicate: { panel: 'border-slate-300 bg-slate-50 dark:border-slate-600 dark:bg-slate-900', header: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-700 dark:text-slate-300', bar: 'bg-slate-500' },
+  warning: { panel: 'border-amber-500 bg-amber-50 dark:border-amber-500 dark:bg-amber-950/30', header: 'bg-amber-100 dark:bg-amber-950', text: 'text-amber-900 dark:text-amber-200', bar: 'bg-amber-600' },
+  error: { panel: 'border-rose-500 bg-rose-50 dark:border-rose-500 dark:bg-rose-950/30', header: 'bg-rose-100 dark:bg-rose-950', text: 'text-rose-900 dark:text-rose-200', bar: 'bg-rose-600' }
+};
+
+function outcomeTone(item: FileOutcome): keyof typeof outcomeStyles {
+  if (item.status === 'error') return 'error';
+  if (item.status === 'exact_duplicate') return 'duplicate';
+  if (item.status === 'staged_revision' || item.result?.validation?.is_partial) return 'warning';
+  if (item.status === 'completed') return item.result?.validation?.has_results ? 'success' : 'warning';
+  return 'neutral';
+}
+
+function fileStatus(item: FileOutcome) {
+  switch (item.status) {
+    case 'queued': return 'Queued';
+    case 'active': return item.dryRun ? 'Checking…' : 'Importing…';
+    case 'completed':
+      if (item.result?.validation?.is_partial) {
+        return item.dryRun ? 'Results found — review recommended' : 'Imported — review recommended';
+      }
+      return item.dryRun
+      ? (item.result?.validation?.has_results === true ? 'Results verified' : 'File accepted')
+      : 'Imported';
+    case 'staged_revision': return item.dryRun ? 'Would need review' : 'Held for review';
+    case 'exact_duplicate': return 'Duplicate skipped';
+    case 'error': return item.result?.code === 'NO_LIFTING_RESULTS' ? 'Rejected · No lifting results' : 'Failed';
+  }
+}
+
+function missingResultCount(item: BatchItem) {
+  const validation = item.result?.validation ?? item.dryRunOutcome?.result?.validation;
+  return validation?.is_partial ? validation.athletes_without_attempts : 0;
+}
+
+interface ResultWarning {
+  item: BatchItem;
+  count: number;
+}
+
+function ResultWarnings({ warnings }: { warnings: ResultWarning[] }) {
+  return (
+    <ul className="space-y-2 break-words text-sm">
+      {warnings.map(({ item, count }) => (
+        <li key={item.id}>
+          <strong>{count} {count === 1 ? 'athlete' : 'athletes'} without recorded results</strong>
+          <div>{item.meetName}</div>
+          <div className="text-xs">{item.fileName}</div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CompletedFileResults({ queue }: { queue: BatchItem[] }) {
+  const dryResults = queue.flatMap(item => item.dryRunOutcome ? [{ item, outcome: item.dryRunOutcome }] : []);
+  const liveResults = queue.flatMap(item => item.liveOutcome ? [{ item, outcome: item.liveOutcome }] : []);
+
+  return (
+    <details className="border-t border-app-primary pt-2 dark:border-slate-800">
+      <summary className="flex min-h-10 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-sky-800 dark:text-sky-300">
+        <span className="underline underline-offset-2">Dry run results ({dryResults.length})</span>
+        {liveResults.length > 0 && <span>Live import results ({liveResults.length})</span>}
+      </summary>
+      {dryResults.length === 0 && liveResults.length === 0 ? (
+        <p className="mt-2 text-xs text-app-secondary">Results will appear as files finish processing.</p>
+      ) : (
+        <div className="mt-2 space-y-4">
+          {[{ title: 'Dry run results', items: dryResults }, { title: 'Live import results', items: liveResults }]
+            .filter(group => group.items.length > 0).map(group => (
+              <section key={group.title} className="space-y-2">
+                <h4 className="text-xs font-semibold text-app-primary">{group.title}</h4>
+                <ul className="divide-y divide-app-primary rounded-lg border border-app-primary dark:divide-slate-700 dark:border-slate-700">
+                  {group.items.map(({ item, outcome }) => {
+                    const timings = outcome.result?.timings;
+                    const validation = outcome.result?.validation;
+                    const style = outcomeStyles[outcomeTone(outcome)];
+                    const duplicate = outcome.status === 'exact_duplicate';
+                    const location = [item.city, item.country].filter(Boolean).join(', ');
+                    return (
+                      <li key={item.id} className={`space-y-1 break-words border-l-4 p-3 text-xs ${style.panel}`}>
+                        {duplicate && <DuplicateNotice result={outcome.result} />}
+                        <h5 className="font-semibold text-app-primary">{item.meetName}</h5>
+                        <p className="text-app-secondary">
+                          {[item.startDate ? formatMeetDates(item.startDate, item.endDate) : 'Date unavailable', location || 'Location unavailable', `${item.athleteCount} athletes`].join(' · ')}
+                        </p>
+                        <p className="text-app-secondary">{item.fileName}</p>
+                        {!duplicate && (
+                          <p className={`font-semibold ${style.text}`}>{fileStatus(outcome)}</p>
+                        )}
+                        {validation && <LiftingResultsSummary validation={validation} />}
+                        {outcome.errorMessage && <p className="text-rose-800 dark:text-rose-300">{outcome.errorMessage}</p>}
+                        {timings && <p className="text-app-secondary">
+                          Total {formatDuration(timings.total_ms)}
+                          {!outcome.dryRun && <> · Backup {formatDuration(timings.compression_and_storage_ms)}</>}
+                          {!outcome.dryRun && outcome.status === 'completed' && <> · Import {formatDuration(timings.bulk_insert_ms)}</>}
+                        </p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+        </div>
+      )}
+    </details>
+  );
+}
+
+function DuplicateNotice({ result }: { result?: ImportSummary }) {
+  return (
+    <div className={`space-y-1 ${outcomeStyles.duplicate.text}`}>
+      <p className="text-sm font-bold">Duplicate skipped</p>
+      <p className="break-words text-xs">
+        This file matches an existing competition exactly.
+        {result?.meet_id && (
+          <a href={`/meet/owlcms/${result.meet_id}`} target="_blank" rel="noopener noreferrer"
+            className="ml-1 font-semibold underline underline-offset-2">
+            View meet #{result.meet_id}{result.meet_name && ` — ${result.meet_name}`}
+          </a>
+        )}
+      </p>
+    </div>
+  );
+}
+
+function LiftingResultsSummary({ validation }: { validation: LiftingResultsValidation }) {
+  const count = validation.athletes_without_attempts;
+  if (!Number.isFinite(count)) return null;
+  return (
+    <p className={`text-xs font-medium ${!validation.has_results ? outcomeStyles.error.text : count > 0 ? outcomeStyles.warning.text : 'text-app-secondary'}`}>
+      {count} {count === 1 ? 'athlete' : 'athletes'} without recorded results
+    </p>
+  );
+}
+
+interface ImportBatch {
+  ids: Set<string>;
+  dryRun: boolean;
+}
+
+interface MissingRequirement {
+  label: string;
+  targetId?: string;
+}
+
+function competitionCardId(itemId: string) {
+  return `owlcms-competition-${encodeURIComponent(itemId)}`;
+}
+
+function focusMissingRequirement(targetId: string) {
+  const target = document.getElementById(targetId);
+  if (!target) return;
+  const field = target.querySelector<HTMLElement>('[data-missing-field="true"]') || target;
+  field.focus({ preventScroll: true });
+  field.scrollIntoView({ block: 'center' });
+}
+
+function ImportProgress({ queue, batch, ready, dryRun, analyzing, requirements }: {
+  requirements: MissingRequirement[];
+  queue: BatchItem[];
+  batch: ImportBatch | null;
+  ready: boolean;
+  dryRun: boolean;
+  analyzing: boolean;
+}) {
+  const files = batch ? queue.filter(item => batch.ids.has(item.id)) : [];
+  const active = files.find(item => item.status === 'active');
+  const finished = files.filter(item => item.status !== 'queued' && item.status !== 'active');
+  const errors = finished.filter(item => item.status === 'error');
+  const complete = files.length > 0 && finished.length === files.length;
+  const tones = new Set(finished.map(outcomeTone));
+  const summaryStyle = !complete ? outcomeStyles.neutral
+    : tones.has('error') ? outcomeStyles.error
+    : tones.has('warning') ? outcomeStyles.warning
+    : tones.has('duplicate') ? outcomeStyles.duplicate
+    : outcomeStyles.success;
+  const queued = queue.filter(item => item.status === 'queued').length;
+  const count = queued || queue.filter(item => !item.parseError).length;
+  const eligibleCount = pendingFiles(queue, dryRun).length;
+  const warnings = queue.map(item => ({ item, count: missingResultCount(item) }))
+    .filter(warning => warning.count > 0);
+  let title = analyzing ? 'Reading files…' : !count ? 'No files selected' :
+    ready ? (dryRun ? 'Ready for dry run' : 'Ready to import') :
+      requirements.length ? 'Missing required information' :
+        eligibleCount === 0 ? 'All eligible files processed' : 'Preparing files…';
+  let detail = count ? `${eligibleCount} ${eligibleCount === 1 ? 'file' : 'files'} ready for this run` : 'Add a JSON meet export to begin.';
+
+  const showRequirements = queue.length > 0 && requirements.length > 0 && !analyzing && !active;
+  if (!count && queue.length && !analyzing) {
+    title = 'No readable files';
+    detail = 'Check the file errors in the competition cards below.';
+  } else if (active) {
+    title = `${batch?.dryRun ? 'Checking' : 'Importing'} file ${finished.length + 1} of ${files.length}`;
+    detail = active.meetName || active.fileName;
+  } else if (complete) {
+    const imported = finished.filter(item => item.status === 'completed').length;
+    const skipped = finished.filter(item => item.status === 'exact_duplicate').length;
+    const review = finished.filter(item => item.status === 'staged_revision').length;
+    title = batch?.dryRun ? 'Latest dry run finished · Nothing saved' : 'Latest import finished';
+    if (errors.length) title = batch?.dryRun ? 'Dry run errors · Nothing saved' : 'Import finished with errors';
+    detail = [
+      skipped && `${skipped} exact ${skipped === 1 ? 'duplicate' : 'duplicates'} skipped`,
+      imported && `${imported} ${batch?.dryRun ? 'accepted' : 'imported'}`,
+      review && `${review} ${batch?.dryRun ? 'would need review' : 'held for review'}`,
+      errors.length && `${errors.length} failed`,
+    ].filter(Boolean).join(' · ');
+  }
+
+  if (showRequirements) title = 'Missing required information';
+
+  return (
+    <div className="min-w-0 space-y-2 text-xs text-app-secondary">
+      <div className="min-h-36 space-y-2">
+        {showRequirements ? (
+          <div className="space-y-1.5 rounded-lg border border-rose-300 bg-rose-50 p-3 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+            <h4 role="status" className="font-semibold">{title}</h4>
+            <ul className="list-disc space-y-1 pl-4">
+              {requirements.map(requirement => (
+                <li key={requirement.label} className="font-medium">
+                  {requirement.targetId ? (
+                    <button type="button" className="text-left underline underline-offset-2 hover:text-rose-950 dark:hover:text-rose-100"
+                      onClick={() => requirement.targetId && focusMissingRequirement(requirement.targetId)}>
+                      {requirement.label}
+                    </button>
+                  ) : requirement.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <>
+            <div role="status" aria-atomic="true" className="leading-5">
+              <div className={`font-semibold ${summaryStyle.text}`}>{title}</div>
+            </div>
+            {batch && (
+              <div role="progressbar" aria-label="Files processed" aria-valuemin={0}
+                aria-valuemax={files.length || count || 1} aria-valuenow={finished.length}
+                aria-valuetext={`${finished.length} of ${files.length} files processed`}
+                className="h-1.5 overflow-hidden rounded-full bg-app-surface dark:bg-slate-800">
+                <div className={`h-full rounded-full motion-safe:transition-[width] ${
+                  summaryStyle.bar
+                }`} style={{ width: files.length ? `${finished.length / files.length * 100}%` : '0%' }} />
+              </div>
+            )}
+            <div role="status" className={complete ? `font-semibold leading-5 ${summaryStyle.text}` : 'truncate leading-5'} title={detail}>{detail}</div>
+            {batch?.dryRun && finished.some(item => item.status === 'completed' && !item.result?.validation) && (
+              <p className="text-amber-800 dark:text-amber-300 leading-5">
+                Lifting results validation was unavailable for one or more accepted files.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+      {warnings.length > 0 && (
+        <div role="status" className="space-y-2 rounded-xl border border-amber-500 bg-amber-50 p-3 text-amber-950 dark:bg-amber-950/50 dark:text-amber-200">
+          <h4 className="font-bold">
+            {warnings.length} {warnings.length === 1 ? 'competition requires' : 'competitions require'} attention
+          </h4>
+          <ResultWarnings warnings={warnings} />
+        </div>
+      )}
+      <CompletedFileResults queue={queue} />
+    </div>
+  );
+}
+
+export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = {}) {
   const [dragActive, setDragActive] = useState(false);
   const [queue, setQueue] = useState<BatchItem[]>([]);
   const [dryRun, setDryRun] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
-  const [hasCompletedBatch, setHasCompletedBatch] = useState(false);
-  const [batchStartTime, setBatchStartTime] = useState<number | null>(null);
-  const [batchElapsedMs, setBatchElapsedMs] = useState<number | null>(null);
+  const [batch, setBatch] = useState<ImportBatch | null>(null);
+  const confirmationRef = useRef<HTMLDialogElement>(null);
+  const [confirmation, setConfirmation] = useState<{ files: BatchItem[]; warnings: ResultWarning[] } | null>(null);
+  useEffect(() => {
+    if (confirmation) confirmationRef.current?.showModal();
+  }, [confirmation]);
   const [submitterName, setSubmitterName] = useState('');
   const [submitterEmail, setSubmitterEmail] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
@@ -235,45 +524,6 @@ export function OwlcmsUploader() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounter = useRef(0);
 
-
-  // Prevent browser default drop behavior (which reloads the page or navigates away)
-  useEffect(() => {
-    const preventDragDefaults = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.dataTransfer) {
-        e.dataTransfer.dropEffect = 'copy';
-      }
-    };
-
-    const handleGlobalDrop = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      dragCounter.current = 0;
-      setDragActive(false);
-      if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-        const files = Array.from(e.dataTransfer.files).filter((f) => f.name.toLowerCase().endsWith('.json'));
-        if (files.length > 0) {
-          processFiles(files);
-        }
-      }
-    };
-
-    window.addEventListener('dragenter', preventDragDefaults, false);
-    window.addEventListener('dragover', preventDragDefaults, false);
-    window.addEventListener('drop', handleGlobalDrop, false);
-    document.addEventListener('dragenter', preventDragDefaults, false);
-    document.addEventListener('dragover', preventDragDefaults, false);
-    document.addEventListener('drop', handleGlobalDrop, false);
-    return () => {
-      window.removeEventListener('dragenter', preventDragDefaults);
-      window.removeEventListener('dragover', preventDragDefaults);
-      window.removeEventListener('drop', handleGlobalDrop);
-      document.removeEventListener('dragenter', preventDragDefaults);
-      document.removeEventListener('dragover', preventDragDefaults);
-      document.removeEventListener('drop', handleGlobalDrop);
-    };
-  }, []);
 
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault();
@@ -315,16 +565,17 @@ export function OwlcmsUploader() {
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       processFiles(Array.from(e.target.files));
+      e.currentTarget.value = '';
     }
   };
 
-  const processFiles = (files: File[]) => {
+  const processFiles = useCallback((files: File[]) => {
+    if (isProcessing || isAnalyzing) return;
     setGlobalError(null);
-    setHasCompletedBatch(false);
     const validJsonFiles = files.filter((f) => f.name.toLowerCase().endsWith('.json'));
 
     if (validJsonFiles.length === 0) {
-      setGlobalError('No valid .json files selected. Please select owlcms JSON exports.');
+      setGlobalError('Choose owlcms JSON files.');
       return;
     }
 
@@ -336,9 +587,9 @@ export function OwlcmsUploader() {
 
     if (nonDuplicateFiles.length < validJsonFiles.length) {
       const skippedCount = validJsonFiles.length - nonDuplicateFiles.length;
-      setGlobalError(`${skippedCount} duplicate file(s) already staged in queue and skipped.`);
+      setGlobalError(`${skippedCount} duplicate file(s) skipped.`);
       setTimeout(() => {
-        setGlobalError((prev) => (prev?.includes('already staged') ? null : prev));
+        setGlobalError((prev) => (prev?.includes('duplicate file(s)') ? null : prev));
       }, 4000);
     }
 
@@ -346,426 +597,443 @@ export function OwlcmsUploader() {
       return;
     }
 
+    setBatch(null);
     setIsAnalyzing(true);
-    let remainingFiles = nonDuplicateFiles.length;
-
-    // Process each file and construct queue items
-    nonDuplicateFiles.forEach((file) => {
+    // Keep selection order even when resolution requests finish out of order.
+    const analyzeFile = async (file: File): Promise<BatchItem> => {
       const itemId = `${file.name}-${file.size}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-      const reader = new FileReader();
+      try {
+        const rawText = await file.text();
+        const json = JSON.parse(rawText);
 
-      reader.onload = async (event) => {
-        try {
-          const rawText = event.target?.result as string;
-          const json = JSON.parse(rawText);
+        const comp = json.competition || {};
+        const meetName = (
+          comp.competitionName ||
+          comp.name ||
+          json.competitionName ||
+          file.name.replace(/\.json$/i, '')
+        ).trim();
 
-          const comp = json.competition || {};
-          const meetName = (
-            comp.competitionName ||
-            comp.name ||
-            json.competitionName ||
-            file.name.replace(/\.json$/i, '')
-          ).trim();
+        const startDate = normalizeRawDate(
+          comp.competitionDate || comp.localizedCompetitionDate || json.startDate
+        );
+        const endDate = normalizeRawDate(
+          comp.competitionEndDate || comp.competitionDate || json.endDate
+        );
+        const city = comp.competitionCity || json.city || null;
+        const venue = comp.competitionSite || json.venue || null;
+        const country = comp.country || json.country || null;
+        const athletes = json.athletes || json.competitors || [];
+        const teams = json.teams || [];
+        const sampleTeams = teams.map((t: any) => t?.name).filter(Boolean);
+        const formatVersion = (json.formatVersion || json.version || '1.0').toString();
+        const explicitFederation = extractFederationFromPayload(comp, json);
+        const organizer = (comp.competitionOrganizer || json.competitionOrganizer || null)?.toString().trim() || null;
+        const compName = (comp.competitionName || comp.name || json.competitionName || '').toString().trim();
+        const compCountry = (comp.country || json.country || null)?.toString().trim() || null;
 
-          const startDate = normalizeRawDate(
-            comp.competitionDate || comp.localizedCompetitionDate || json.startDate
-          );
-          const endDate = normalizeRawDate(
-            comp.competitionEndDate || comp.competitionDate || json.endDate
-          );
-          const city = comp.competitionCity || json.city || null;
-          const venue = comp.competitionSite || json.venue || null;
-          const country = comp.country || json.country || null;
-          const athletes = json.athletes || json.competitors || [];
-          const teams = json.teams || [];
-          const sampleTeams = teams.map((t: any) => t?.name).filter(Boolean);
-          const formatVersion = (json.formatVersion || json.version || '1.0').toString();
-          const explicitFederation = extractFederationFromPayload(comp, json);
-          const organizer = (comp.competitionOrganizer || json.competitionOrganizer || null)?.toString().trim() || null;
-          const compName = (comp.competitionName || comp.name || json.competitionName || '').toString().trim();
-          const compCountry = (comp.country || json.country || null)?.toString().trim() || null;
+        // Candidate query extraction for automatic federation guessing with exact source field provenance
+        const candidateList: CandidateQuery[] = [];
+        if (organizer) {
+          candidateList.push({
+            sourceField: 'competition.competitionOrganizer',
+            fieldLabel: 'Competition Organizer',
+            value: organizer
+          });
+        }
+        if (compName) {
+          candidateList.push({
+            sourceField: 'competition.competitionName',
+            fieldLabel: 'Meet Name',
+            value: compName
+          });
+        }
+        if (compCountry) {
+          candidateList.push({
+            sourceField: 'competition.country',
+            fieldLabel: 'Host Country',
+            value: compCountry
+          });
+        }
 
-          // Candidate query extraction for automatic federation guessing with exact source field provenance
-          const candidateList: CandidateQuery[] = [];
-          if (organizer) {
+        // Extract state/province from city (e.g. "Chambly, Québec" -> "Québec", "Austin, TX" -> "TX")
+        if (city && city.includes(',')) {
+          const parts = city.split(',').map((p: string) => p.trim()).filter(Boolean);
+          if (parts.length > 1) {
             candidateList.push({
-              sourceField: 'competition.competitionOrganizer',
-              fieldLabel: 'Competition Organizer',
-              value: organizer
+              sourceField: 'competition.competitionCity',
+              fieldLabel: 'City State/Province',
+              value: parts[parts.length - 1]
             });
-          }
-          if (compName) {
-            candidateList.push({
-              sourceField: 'competition.competitionName',
-              fieldLabel: 'Meet Name',
-              value: compName
-            });
-          }
-          if (compCountry) {
-            candidateList.push({
-              sourceField: 'competition.country',
-              fieldLabel: 'Host Country',
-              value: compCountry
-            });
-          }
-
-          // Extract state/province from city (e.g. "Chambly, Québec" -> "Québec", "Austin, TX" -> "TX")
-          if (city && city.includes(',')) {
-            const parts = city.split(',').map((p: string) => p.trim()).filter(Boolean);
-            if (parts.length > 1) {
-              candidateList.push({
-                sourceField: 'competition.competitionCity',
-                fieldLabel: 'City State/Province',
-                value: parts[parts.length - 1]
-              });
-            }
-          }
-
-          // Extract acronym/prefix from federation email (e.g. "fhq.owlcms@gmail.com" -> "fhq")
-          const fedEmail = (comp.federationEMail || json.federationEMail || '')?.toString().trim();
-          if (fedEmail && fedEmail.includes('@')) {
-            const emailPrefix = fedEmail.split('@')[0].split('.')[0].trim();
-            if (emailPrefix.length >= 2) {
-              candidateList.push({
-                sourceField: 'competition.federationEMail',
-                fieldLabel: 'Federation Contact Email',
-                value: emailPrefix
-              });
-            }
-          }
-
-          // Extract national keywords if present in meet name
-          if (/canadien|canada/i.test(compName)) {
-            candidateList.push({
-              sourceField: 'competition.competitionName',
-              fieldLabel: 'National Keyword in Meet Name',
-              value: 'Canada'
-            });
-          }
-          if (/usa|american|national/i.test(compName)) {
-            candidateList.push({
-              sourceField: 'competition.competitionName',
-              fieldLabel: 'National Keyword in Meet Name',
-              value: 'USA Weightlifting'
-            });
-          }
-          if (/québec|quebec/i.test(compName)) {
-            candidateList.push({
-              sourceField: 'competition.competitionName',
-              fieldLabel: 'State / Provincial Keyword in Meet Name',
-              value: 'Québec'
-            });
-          }
-          if (/ontario/i.test(compName)) {
-            candidateList.push({
-              sourceField: 'competition.competitionName',
-              fieldLabel: 'State / Provincial Keyword in Meet Name',
-              value: 'Ontario'
-            });
-          }
-
-          // Extract tokens from filename (e.g., FHQ, USAW, WCH)
-          const fileNameUpper = file.name.toUpperCase();
-          if (fileNameUpper.includes('FHQ')) {
-            candidateList.push({
-              sourceField: 'file.name',
-              fieldLabel: 'File Name',
-              value: 'FHQ'
-            });
-          }
-          if (fileNameUpper.includes('USAW')) {
-            candidateList.push({
-              sourceField: 'file.name',
-              fieldLabel: 'File Name',
-              value: 'USAW'
-            });
-          }
-          if (fileNameUpper.includes('WCH') || fileNameUpper.includes('CWFHC')) {
-            candidateList.push({
-              sourceField: 'file.name',
-              fieldLabel: 'File Name',
-              value: 'WCH'
-            });
-          }
-
-          const rawFederation = explicitFederation || organizer || null;
-
-          // Execute Batch Resolve against owlanalytics.org gateway
-          let geographyInference: BatchResolveResponse | null = null;
-          let defaultSelections: UploaderSelections = {
-            international_id: null,
-            continent_id: null,
-            regional_id: null,
-            country_id: null,
-            organizer_id: null,
-            host_country_code: null,
-            competition_scope: 'local',
-            cleared: []
-          };
-
-          const rawRecordFeds = Array.isArray(json.records)
-            ? json.records.map((r: any) => r?.recordFederation).filter(Boolean)
-            : [];
-          const rawTeamNames = Array.isArray(json.teams)
-            ? json.teams.map((t: any) => t?.name).filter(Boolean)
-            : [];
-          const rawAthleteCountries = athletes
-            .map((a: any) => a?.country || a?.nation || a?.fed)
-            .filter((c: any) => typeof c === 'string' && c.trim().length >= 2);
-
-          try {
-            const resolveRes = await fetch('/api/federations/resolve', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                organizer_text: organizer,
-                federation_text: explicitFederation || organizer,
-                competition_name: compName,
-                host_country_text: compCountry,
-                city_text: city,
-                venue_text: venue,
-                record_federations: rawRecordFeds,
-                team_names: rawTeamNames,
-                athlete_countries: rawAthleteCountries,
-                competition_date: startDate
-              })
-            });
-            const contentType = resolveRes.headers.get('content-type') || '';
-            const resolveData = resolveRes.ok && contentType.includes('application/json')
-              ? await resolveRes.json()
-              : null;
-            if (resolveData?.success) {
-              geographyInference = resolveData;
-              const fedMatch = resolveData.federation?.match;
-              const orgMatch = resolveData.organizer?.match;
-
-              let internationalId: string | null = null;
-              let continentId: string | null = null;
-              let regionalId: string | null = null;
-              let countryId: string | null = null;
-              let organizerId: string | null = null;
-              const suggestedScope = resolveData.suggested_scope || 'unknown';
-              const isMultiNationScope = suggestedScope === 'continental' || suggestedScope === 'international' || suggestedScope === 'regional';
-              const isNationalScope = suggestedScope === 'national';
-              const isStateProvincialScope = suggestedScope === 'state_provincial';
-
-              if (fedMatch?.level === 'global_international' || fedMatch?.level === 'international') {
-                internationalId = fedMatch.id;
-              } else if (fedMatch?.level === 'continental') {
-                continentId = fedMatch.id;
-              } else if (fedMatch?.level === 'intercontinental_regional' || fedMatch?.level === 'regional') {
-                regionalId = fedMatch.id;
-              } else if (fedMatch?.level === 'national' && !isMultiNationScope) {
-                countryId = fedMatch.id;
-              } else if (fedMatch?.level === 'regional_state_wso' && !isMultiNationScope && !isNationalScope) {
-                organizerId = fedMatch.id;
-              }
-
-              // Infer international apex federation if detected
-              if (suggestedScope === 'international' && !internationalId && resolveData.inferred_international_federation) {
-                internationalId = resolveData.inferred_international_federation.id;
-              }
-
-              // Infer continental confederation if detected
-              if (suggestedScope === 'continental' && !continentId && resolveData.inferred_continental_federation) {
-                continentId = resolveData.inferred_continental_federation.id;
-              }
-
-              if (orgMatch && !isMultiNationScope) {
-                if (orgMatch.level === 'national' && !countryId && !isStateProvincialScope) {
-                  countryId = orgMatch.id;
-                } else if (orgMatch.level === 'regional_state_wso' && !isNationalScope) {
-                  organizerId = orgMatch.id;
-                }
-              }
-
-              // Infer national federation from host country or inferred_national_federation
-              if (!countryId && resolveData.inferred_national_federation) {
-                countryId = resolveData.inferred_national_federation.id;
-              } else if (!countryId && (suggestedScope === 'national' || suggestedScope === 'state_provincial') && resolveData.host_country?.match?.level === 'national' && !resolveData.host_country.match.id.startsWith('country:')) {
-                countryId = resolveData.host_country.match.id;
-              }
-
-              // Infer regional federation if detected for regional meets
-              if (suggestedScope === 'regional' && !regionalId && resolveData.inferred_regional_federation && (resolveData.inferred_regional_federation.level === 'regional' || resolveData.inferred_regional_federation.level === 'intercontinental_regional')) {
-                regionalId = resolveData.inferred_regional_federation.id;
-              }
-
-              // Infer state / provincial federation if detected for state_provincial or local meets
-              if ((suggestedScope === 'state_provincial' || suggestedScope === 'local' || suggestedScope === 'unknown') && (!organizerId || suggestedScope === 'state_provincial') && resolveData.inferred_regional_federation && resolveData.inferred_regional_federation.level === 'regional_state_wso') {
-                organizerId = resolveData.inferred_regional_federation.id;
-              }
-
-              let customInternationalName: string | null = null;
-              if (suggestedScope === 'international' && !internationalId && resolveData.inferred_international_name) {
-                customInternationalName = resolveData.inferred_international_name;
-              }
-
-              // Strict Governance Isolation:
-              // International / Continental / Regional: Cross-border multi-nation; strictly NO National Fed (unless co-sanctioned) and NO State/Provincial Fed
-              // National: Domestic country-wide; National Fed required/inferred; strictly NO State/Provincial Fed
-              if (isMultiNationScope) {
-                if (resolveData.inferred_national_federation) {
-                  countryId = resolveData.inferred_national_federation.id;
-                } else {
-                  countryId = null;
-                }
-                organizerId = null;
-              } else if (isNationalScope) {
-                organizerId = null;
-              }
-
-              const hostCode =
-                resolveData.host_country?.match?.country_code ||
-                resolveData.host_country?.match?.short_code ||
-                fedMatch?.country_code ||
-                orgMatch?.country_code ||
-                null;
-
-              defaultSelections = {
-                international_id: internationalId,
-                continent_id: continentId,
-                regional_id: regionalId,
-                country_id: countryId,
-                organizer_id: organizerId,
-                custom_international_name: customInternationalName,
-                custom_regional_name: null,
-                host_country_code: hostCode,
-                competition_scope: suggestedScope,
-                cleared: []
-              };
-            }
-          } catch (err) {
-            console.error('Batch resolve error:', err);
-          }
-
-          let resolvedFederation: FederationSelection | null = geographyInference?.federation?.match || geographyInference?.organizer?.match || null;
-          let suggestedFederation: FederationSelection | null = resolvedFederation ? {
-            ...resolvedFederation,
-            isGuessed: true,
-            guessedFrom: organizer || explicitFederation || '',
-            guessedFromField: organizer ? 'competition.competitionOrganizer' : 'competition.federation'
-          } : null;
-
-          const newItem: BatchItem = {
-            id: itemId,
-            file,
-            fileName: file.name,
-            fileSize: file.size,
-            parsedData: json,
-            meetName,
-            startDate,
-            endDate,
-            city,
-            venue,
-            country,
-            organizer,
-            sampleTeams,
-            rawFederation,
-            explicitFederation,
-            candidateQueries: candidateList,
-            selectedFederation: resolvedFederation,
-            suggestedFederation: suggestedFederation,
-            uploaderSelections: defaultSelections,
-            geographyInference: geographyInference,
-            hasFederationError: false,
-            athleteCount: athletes.length,
-            clubCount: teams.length,
-            formatVersion,
-            status: 'queued',
-            steps: CREATE_INITIAL_STEPS(),
-            isExpanded: false
-          };
-
-          setQueue((prev) => [newItem, ...prev]);
-        } catch (err: any) {
-          const failedItem: BatchItem = {
-            id: itemId,
-            file,
-            fileName: file.name,
-            fileSize: file.size,
-            parseError: err.message,
-            meetName: file.name,
-            startDate: null,
-            endDate: null,
-            city: null,
-            venue: null,
-            country: null,
-            rawFederation: null,
-            selectedFederation: null,
-            uploaderSelections: { cleared: [] },
-            athleteCount: 0,
-            clubCount: 0,
-            formatVersion: 'Unknown',
-            status: 'error',
-            errorMessage: `Invalid JSON: ${err.message}`,
-            steps: CREATE_INITIAL_STEPS(),
-            isExpanded: false
-          };
-          setQueue((prev) => [failedItem, ...prev]);
-        } finally {
-          remainingFiles--;
-          if (remainingFiles <= 0) {
-            setIsAnalyzing(false);
           }
         }
-      };
 
-      reader.readAsText(file);
-    });
-  };
+        // Extract acronym/prefix from federation email (e.g. "fhq.owlcms@gmail.com" -> "fhq")
+        const fedEmail = (comp.federationEMail || json.federationEMail || '')?.toString().trim();
+        if (fedEmail && fedEmail.includes('@')) {
+          const emailPrefix = fedEmail.split('@')[0].split('.')[0].trim();
+          if (emailPrefix.length >= 2) {
+            candidateList.push({
+              sourceField: 'competition.federationEMail',
+              fieldLabel: 'Federation Contact Email',
+              value: emailPrefix
+            });
+          }
+        }
+
+        // Extract national keywords if present in meet name
+        if (/canadien|canada/i.test(compName)) {
+          candidateList.push({
+            sourceField: 'competition.competitionName',
+            fieldLabel: 'National Keyword in Meet Name',
+            value: 'Canada'
+          });
+        }
+        if (/usa|american|national/i.test(compName)) {
+          candidateList.push({
+            sourceField: 'competition.competitionName',
+            fieldLabel: 'National Keyword in Meet Name',
+            value: 'USA Weightlifting'
+          });
+        }
+        if (/québec|quebec/i.test(compName)) {
+          candidateList.push({
+            sourceField: 'competition.competitionName',
+            fieldLabel: 'State / Provincial Keyword in Meet Name',
+            value: 'Québec'
+          });
+        }
+        if (/ontario/i.test(compName)) {
+          candidateList.push({
+            sourceField: 'competition.competitionName',
+            fieldLabel: 'State / Provincial Keyword in Meet Name',
+            value: 'Ontario'
+          });
+        }
+
+        // Extract tokens from filename (e.g., FHQ, USAW, WCH)
+        const fileNameUpper = file.name.toUpperCase();
+        if (fileNameUpper.includes('FHQ')) {
+          candidateList.push({
+            sourceField: 'file.name',
+            fieldLabel: 'File Name',
+            value: 'FHQ'
+          });
+        }
+        if (fileNameUpper.includes('USAW')) {
+          candidateList.push({
+            sourceField: 'file.name',
+            fieldLabel: 'File Name',
+            value: 'USAW'
+          });
+        }
+        if (fileNameUpper.includes('WCH') || fileNameUpper.includes('CWFHC')) {
+          candidateList.push({
+            sourceField: 'file.name',
+            fieldLabel: 'File Name',
+            value: 'WCH'
+          });
+        }
+
+        const rawFederation = explicitFederation || organizer || null;
+
+        // Execute Batch Resolve against owlanalytics.org gateway
+        let geographyInference: BatchResolveResponse | null = null;
+        let defaultSelections: UploaderSelections = {
+          international_id: null,
+          continent_id: null,
+          regional_id: null,
+          country_id: null,
+          organizer_id: null,
+          host_country_code: null,
+          competition_scope: 'unknown',
+          cleared: []
+        };
+
+        const rawRecordFeds = Array.isArray(json.records)
+          ? json.records.map((r: any) => r?.recordFederation).filter(Boolean)
+          : [];
+        const rawTeamNames = Array.isArray(json.teams)
+          ? json.teams.map((t: any) => t?.name).filter(Boolean)
+          : [];
+        const rawAthleteCountries = athletes
+          .map((a: any) => a?.country || a?.nation || a?.fed)
+          .filter((c: any) => typeof c === 'string' && c.trim().length >= 2);
+
+        try {
+          const resolveRes = await fetch('/api/federations/resolve', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              organizer_text: organizer,
+              federation_text: explicitFederation || organizer,
+              competition_name: compName,
+              host_country_text: compCountry,
+              city_text: city,
+              venue_text: venue,
+              record_federations: rawRecordFeds,
+              team_names: rawTeamNames,
+              athlete_countries: rawAthleteCountries,
+              competition_date: startDate
+            })
+          });
+          const contentType = resolveRes.headers.get('content-type') || '';
+          const resolveData = resolveRes.ok && contentType.includes('application/json')
+            ? await resolveRes.json()
+            : null;
+          if (resolveData?.success) {
+            geographyInference = resolveData;
+            const fedMatch = resolveData.federation?.match;
+            const orgMatch = resolveData.organizer?.match;
+
+            let internationalId: string | null = null;
+            let continentId: string | null = null;
+            let regionalId: string | null = null;
+            let countryId: string | null = null;
+            let organizerId: string | null = null;
+            const suggestedScope = resolveData.suggested_scope || 'unknown';
+            const isMultiNationScope = suggestedScope === 'continental' || suggestedScope === 'international' || suggestedScope === 'regional';
+            const isNationalScope = suggestedScope === 'national';
+            const isStateProvincialScope = suggestedScope === 'state_provincial';
+
+            if (fedMatch?.level === 'global_international' || fedMatch?.level === 'international') {
+              internationalId = fedMatch.id;
+            } else if (fedMatch?.level === 'continental') {
+              continentId = fedMatch.id;
+            } else if (fedMatch?.level === 'intercontinental_regional' || fedMatch?.level === 'regional') {
+              regionalId = fedMatch.id;
+            } else if (fedMatch?.level === 'national' && !isMultiNationScope) {
+              countryId = fedMatch.id;
+            } else if (fedMatch?.level === 'regional_state_wso' && !isMultiNationScope && !isNationalScope) {
+              organizerId = fedMatch.id;
+            }
+
+            // Infer international apex federation if detected
+            if (suggestedScope === 'international' && !internationalId && resolveData.inferred_international_federation) {
+              internationalId = resolveData.inferred_international_federation.id;
+            }
+
+            // Infer continental confederation if detected
+            if (suggestedScope === 'continental' && !continentId && resolveData.inferred_continental_federation) {
+              continentId = resolveData.inferred_continental_federation.id;
+            }
+
+            if (orgMatch && !isMultiNationScope) {
+              if (orgMatch.level === 'national' && !countryId && !isStateProvincialScope) {
+                countryId = orgMatch.id;
+              } else if (orgMatch.level === 'regional_state_wso' && !isNationalScope) {
+                organizerId = orgMatch.id;
+              }
+            }
+
+            // Infer national federation from host country or inferred_national_federation
+            if (!countryId && resolveData.inferred_national_federation) {
+              countryId = resolveData.inferred_national_federation.id;
+            } else if (!countryId && (suggestedScope === 'national' || suggestedScope === 'state_provincial') && resolveData.host_country?.match?.level === 'national' && !resolveData.host_country.match.id.startsWith('country:')) {
+              countryId = resolveData.host_country.match.id;
+            }
+
+            // Infer regional federation if detected for regional meets
+            if (suggestedScope === 'regional' && !regionalId && resolveData.inferred_regional_federation && (resolveData.inferred_regional_federation.level === 'regional' || resolveData.inferred_regional_federation.level === 'intercontinental_regional')) {
+              regionalId = resolveData.inferred_regional_federation.id;
+            }
+
+            // Infer state / provincial federation if detected for state_provincial or local meets
+            if ((suggestedScope === 'state_provincial' || suggestedScope === 'local' || suggestedScope === 'unknown') && (!organizerId || suggestedScope === 'state_provincial') && resolveData.inferred_regional_federation && resolveData.inferred_regional_federation.level === 'regional_state_wso') {
+              organizerId = resolveData.inferred_regional_federation.id;
+            }
+
+            let customInternationalName: string | null = null;
+            if (suggestedScope === 'international' && !internationalId && resolveData.inferred_international_name) {
+              customInternationalName = resolveData.inferred_international_name;
+            }
+
+            // Strict Governance Isolation:
+            // International / Continental / Regional: Cross-border multi-nation; strictly NO National Fed (unless co-sanctioned) and NO State/Provincial Fed
+            // National: Domestic country-wide; National Fed required/inferred; strictly NO State/Provincial Fed
+            if (isMultiNationScope) {
+              if (resolveData.inferred_national_federation) {
+                countryId = resolveData.inferred_national_federation.id;
+              } else {
+                countryId = null;
+              }
+              organizerId = null;
+            } else if (isNationalScope) {
+              organizerId = null;
+            }
+
+            const hostCode =
+              resolveData.host_country?.match?.country_code ||
+              resolveData.host_country?.match?.short_code ||
+              fedMatch?.country_code ||
+              orgMatch?.country_code ||
+              null;
+
+            defaultSelections = {
+              international_id: internationalId,
+              continent_id: continentId,
+              regional_id: regionalId,
+              country_id: countryId,
+              organizer_id: organizerId,
+              custom_international_name: customInternationalName,
+              custom_regional_name: null,
+              host_country_code: hostCode,
+              competition_scope: suggestedScope,
+              cleared: []
+            };
+          }
+        } catch (err) {
+          console.error('Batch resolve error:', err);
+        }
+
+        let resolvedFederation: FederationSelection | null = geographyInference?.federation?.match || geographyInference?.organizer?.match || null;
+        let suggestedFederation: FederationSelection | null = resolvedFederation ? {
+          ...resolvedFederation,
+          isGuessed: true,
+          guessedFrom: organizer || explicitFederation || '',
+          guessedFromField: organizer ? 'competition.competitionOrganizer' : 'competition.federation'
+        } : null;
+
+        const newItem: BatchItem = {
+          id: itemId,
+          file,
+          fileName: file.name,
+          fileSize: file.size,
+          parsedData: json,
+          meetName,
+          startDate,
+          endDate,
+          city,
+          venue,
+          country,
+          organizer,
+          sampleTeams,
+          rawFederation,
+          explicitFederation,
+          candidateQueries: candidateList,
+          selectedFederation: resolvedFederation,
+          suggestedFederation: suggestedFederation,
+          uploaderSelections: defaultSelections,
+          geographyInference: geographyInference,
+          athleteCount: athletes.length,
+          clubCount: teams.length,
+          formatVersion,
+          status: 'queued'
+        };
+
+        return newItem;
+      } catch (err: any) {
+        const failedItem: BatchItem = {
+          id: itemId,
+          file,
+          fileName: file.name,
+          fileSize: file.size,
+          parseError: err.message,
+          meetName: file.name,
+          startDate: null,
+          endDate: null,
+          city: null,
+          venue: null,
+          country: null,
+          rawFederation: null,
+          selectedFederation: null,
+          uploaderSelections: { cleared: [] },
+          athleteCount: 0,
+          clubCount: 0,
+          formatVersion: 'Unknown',
+          status: 'error',
+          errorMessage: `Invalid JSON: ${err.message}`
+        };
+        return failedItem;
+      }
+    };
+
+    void Promise.all(nonDuplicateFiles.map(analyzeFile))
+      .then(items => setQueue(prev => [...prev, ...items]))
+      .finally(() => setIsAnalyzing(false));
+  }, [isProcessing, isAnalyzing, queue]);
+
+  // Prevent browser default drop behavior (which reloads the page or navigates away)
+  useEffect(() => {
+    const preventDragDefaults = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    };
+
+    const handleGlobalDrop = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragCounter.current = 0;
+      setDragActive(false);
+      if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+        const files = Array.from(e.dataTransfer.files).filter((f) => f.name.toLowerCase().endsWith('.json'));
+        if (files.length > 0) {
+          processFiles(files);
+        }
+      }
+    };
+
+    window.addEventListener('dragenter', preventDragDefaults, false);
+    window.addEventListener('dragover', preventDragDefaults, false);
+    window.addEventListener('drop', handleGlobalDrop, false);
+    document.addEventListener('dragenter', preventDragDefaults, false);
+    document.addEventListener('dragover', preventDragDefaults, false);
+    document.addEventListener('drop', handleGlobalDrop, false);
+    return () => {
+      window.removeEventListener('dragenter', preventDragDefaults);
+      window.removeEventListener('dragover', preventDragDefaults);
+      window.removeEventListener('drop', handleGlobalDrop);
+      document.removeEventListener('dragenter', preventDragDefaults);
+      document.removeEventListener('dragover', preventDragDefaults);
+      document.removeEventListener('drop', handleGlobalDrop);
+    };
+  }, [processFiles]);
 
   const removeQueueItem = (id: string) => {
     if (isProcessing) return;
     setQueue((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const toggleItemExpanded = (id: string) => {
-    setQueue((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, isExpanded: !item.isExpanded } : item))
-    );
-  };
-
   const clearQueue = () => {
     if (isProcessing) return;
     setQueue([]);
-    setHasCompletedBatch(false);
+    setBatch(null);
     setGlobalError(null);
-    setBatchStartTime(null);
-    setBatchElapsedMs(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const executeQueue = async (items: BatchItem[], isDryRunMode: boolean) => {
-    if (items.length === 0 || isProcessing) return;
+    const pending = items.filter(item => !item.parseError);
+    if (!pending.length || isProcessing) return;
 
     setIsProcessing(true);
     setGlobalError(null);
-    const startMs = performance.now();
-    setBatchStartTime(startMs);
+    const ids = new Set(pending.map(item => item.id));
+    setQueue(prev => prev.map(item => ids.has(item.id) ? {
+      ...item,
+      status: 'queued',
+      result: undefined,
+      errorMessage: undefined,
+      dryRun: isDryRunMode
+    } : item));
+    setBatch({ ids, dryRun: isDryRunMode });
 
-    for (let i = 0; i < items.length; i++) {
-      const currentItem = items[i];
+    const recordOutcome = (id: string, outcome: RunOutcome) => {
+      setQueue(prev => prev.map(item => item.id === id ? {
+        ...item,
+        ...outcome,
+        ...(isDryRunMode ? { dryRunOutcome: outcome } : { liveOutcome: outcome })
+      } : item));
+    };
 
-      // Skip items that had a parse error or were already processed
-      if (currentItem.status !== 'queued') continue;
-
-      // Update current item to active with Step 1 running
-      setQueue((prev) =>
-        prev.map((item) =>
-          item.id === currentItem.id
-            ? {
-                ...item,
-                status: 'active',
-                steps: [
-                  { ...item.steps[0], status: 'in_progress' },
-                  item.steps[1],
-                  item.steps[2]
-                ]
-              }
-            : item
-        )
-      );
+    for (const currentItem of pending) {
+      setQueue(prev => prev.map(item => item.id === currentItem.id
+        ? { ...item, status: 'active', dryRun: isDryRunMode }
+        : item
+      ));
 
       try {
         const res = await fetch('/api/owlcms/upload', {
@@ -780,8 +1048,10 @@ export function OwlcmsUploader() {
             federationName: currentItem.selectedFederation?.canonical_name || null,
             revisionNotes: currentItem.uploaderSelections?.additional_notes || null,
             uploaderSelections: currentItem.uploaderSelections,
-            submitterName: submitterName.trim() || null,
-            submitterEmail: submitterEmail.trim() || null
+            ...(!adminMode && !isDryRunMode && {
+              submitterName: submitterName.trim() || null,
+              submitterEmail: submitterEmail.trim() || null
+            })
           })
         });
 
@@ -800,96 +1070,41 @@ export function OwlcmsUploader() {
         }
 
         if (!res.ok || !data.success) {
-          setQueue((prev) =>
-            prev.map((item) =>
-              item.id === currentItem.id
-                ? {
-                    ...item,
-                    status: 'error',
-                    errorMessage: data.error || 'Ingestion failed',
-                    steps: item.steps.map((s) =>
-                      s.status === 'in_progress' ? { ...s, status: 'error' } : s
-                    )
-                  }
-                : item
-            )
-          );
+          recordOutcome(currentItem.id, {
+            status: 'error',
+            dryRun: isDryRunMode,
+            errorMessage: data.validation?.rejection_reason || data.error || 'Import failed',
+            result: data
+          });
           continue;
         }
 
         // Determine terminal status based on payload response
-        let finalStatus: BatchItem['status'] = 'completed';
+        let finalStatus: RunOutcome['status'] = 'completed';
         if (data.isExactDuplicate || data.skipped) {
           finalStatus = 'exact_duplicate';
         } else if (data.status === 'pending_review' || data.isRevision) {
           finalStatus = 'staged_revision';
         }
 
-        const timings = data.timings || {
-          compression_and_storage_ms: 0,
-          bulk_insert_ms: 0,
-          total_ms: 0
-        };
-
-        const completedSteps: ChecklistStep[] = [
-          {
-            ...currentItem.steps[0],
-            status: 'completed',
-            recordedMs: timings.compression_and_storage_ms
-          },
-          {
-            ...currentItem.steps[1],
-            status: 'completed',
-            recordedMs: timings.bulk_insert_ms
-          },
-          {
-            ...currentItem.steps[2],
-            status: 'completed',
-            recordedMs: timings.total_ms
-          }
-        ];
-
-        setQueue((prev) =>
-          prev.map((item) =>
-            item.id === currentItem.id
-              ? {
-                  ...item,
-                  status: finalStatus,
-                  result: data,
-                  steps: completedSteps
-                }
-              : item
-          )
-        );
+        recordOutcome(currentItem.id, { status: finalStatus, dryRun: isDryRunMode, result: data });
       } catch (err: any) {
-        setQueue((prev) =>
-          prev.map((item) =>
-            item.id === currentItem.id
-              ? {
-                  ...item,
-                  status: 'error',
-                  errorMessage: err.message || 'Network error during ingestion',
-                  steps: item.steps.map((s) =>
-                    s.status === 'in_progress' ? { ...s, status: 'error' } : s
-                  )
-                }
-              : item
-          )
-        );
+        recordOutcome(currentItem.id, {
+          status: 'error',
+          dryRun: isDryRunMode,
+          errorMessage: err.message || 'Network error during import'
+        });
       }
     }
 
-    const elapsed = Math.round(performance.now() - startMs);
-    setBatchElapsedMs(elapsed);
     setIsProcessing(false);
-    setHasCompletedBatch(true);
   };
 
   const handleRunClick = () => {
-    if (queue.length === 0 || isProcessing) return;
+    if (!isReadyToImport) return;
 
     // 1. Validate Submitter Name & Contact Email (only required for live ingestion)
-    if (!dryRun) {
+    if (!adminMode && !dryRun) {
       if (!submitterName.trim()) {
         setNameError('Submitter name is required.');
         setGlobalError('Please provide a submitter name before proceeding.');
@@ -914,471 +1129,224 @@ export function OwlcmsUploader() {
       setEmailError(null);
     }
 
-    // 3. Validate Federation Selection for all meets in queue
-    const hasMissingFederation = queue.some((item) => {
-      const scope = item.uploaderSelections?.competition_scope;
-      if (scope === 'national') {
-        return !item.uploaderSelections?.country_id && !item.selectedFederation;
+    if (!dryRun) {
+      // Check the entire batch before sending any live request, even without a dry run.
+      const warnings: ResultWarning[] = [];
+      for (const item of filesForRun) {
+        const athletes = item.parsedData?.athletes ?? item.parsedData?.competitors;
+        if (!Array.isArray(athletes)) continue;
+        const validation = validateCompetitionResults(athletes);
+        if (validation.is_partial) warnings.push({ item, count: validation.athletes_without_attempts });
       }
-      if (scope === 'state_provincial') {
-        return !item.uploaderSelections?.organizer_id && !item.uploaderSelections?.country_id && !item.selectedFederation;
+      if (warnings.length) {
+        setConfirmation({ files: filesForRun, warnings });
+        return;
       }
-      if (scope === 'continental') {
-        return !item.uploaderSelections?.continent_id && !item.selectedFederation;
-      }
-      if (scope === 'regional') {
-        return !item.uploaderSelections?.regional_id && !item.uploaderSelections?.host_country_code && !item.selectedFederation;
-      }
-      if (scope === 'international') {
-        return !item.uploaderSelections?.international_id && !item.uploaderSelections?.custom_international_name && !item.selectedFederation && !item.uploaderSelections?.host_country_code;
-      }
-      return false;
-    });
-    if (hasMissingFederation) {
-      setQueue((prev) =>
-        prev.map((item) => {
-          const scope = item.uploaderSelections?.competition_scope;
-          let isMissing = false;
-          if (scope === 'national') {
-            isMissing = !item.uploaderSelections?.country_id && !item.selectedFederation;
-          } else if (scope === 'state_provincial') {
-            isMissing = !item.uploaderSelections?.organizer_id && !item.uploaderSelections?.country_id && !item.selectedFederation;
-          } else if (scope === 'continental') {
-            isMissing = !item.uploaderSelections?.continent_id && !item.selectedFederation;
-          } else if (scope === 'regional') {
-            isMissing = !item.uploaderSelections?.regional_id && !item.uploaderSelections?.host_country_code && !item.selectedFederation;
-          } else if (scope === 'international') {
-            isMissing = !item.uploaderSelections?.international_id && !item.uploaderSelections?.custom_international_name && !item.selectedFederation && !item.uploaderSelections?.host_country_code;
-          }
-          return isMissing ? { ...item, hasFederationError: true } : item;
-        })
-      );
-      setGlobalError('Jurisdiction selection is required for all staged meets. Please select the governing body or scope.');
-      return;
     }
-
-    const hasQueued = queue.some((i) => i.status === 'queued');
-    if (hasQueued) {
-      executeQueue(queue, dryRun);
-      return;
-    }
-
-    // If all items already finished a prior run, re-run with current dryRun toggle
-    const reQueued = queue.map((item) => {
-      if (item.parseError) return item;
-      return {
-        ...item,
-        status: 'queued' as const,
-        result: undefined,
-        errorMessage: undefined,
-        steps: CREATE_INITIAL_STEPS()
-      };
-    });
-    setQueue(reQueued);
-    executeQueue(reQueued, dryRun);
+    executeQueue(filesForRun, dryRun);
   };
-
-  // Queue aggregations
-  const totalCount = queue.length;
-  const queuedCount = queue.filter((i) => i.status === 'queued').length;
-  const completedCount = queue.filter((i) => i.status === 'completed').length;
-  const stagedCount = queue.filter((i) => i.status === 'staged_revision').length;
-  const duplicateCount = queue.filter((i) => i.status === 'exact_duplicate').length;
-  const errorCount = queue.filter((i) => i.status === 'error').length;
-  const processedCount = completedCount + stagedCount + duplicateCount + errorCount;
-  const progressPercent = totalCount > 0 ? Math.round((processedCount / totalCount) * 100) : 0;
 
   // Pre-conditions for enabling the Import button
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const isNameValid = Boolean(submitterName.trim());
   const isEmailValid = Boolean(submitterEmail.trim()) && emailRegex.test(submitterEmail.trim());
-  const unselectedFedCount = queue.filter(
-    (item) => !item.uploaderSelections?.country_id && !item.uploaderSelections?.organizer_id && !item.uploaderSelections?.continent_id && !item.selectedFederation
-  ).length;
-  const isFederationComplete = unselectedFedCount === 0;
+  const incompleteCompetitions = queue.filter(item => missingCompetitionFields(item).length > 0);
+  const unreadableFile = queue.find(item => item.parseError);
 
-  const missingRequirements: string[] = [];
+  const missingRequirements: MissingRequirement[] = [];
   if (queue.length === 0) {
-    missingRequirements.push('Drop JSON meet files');
+    missingRequirements.push({ label: 'Choose JSON competition files' });
   } else {
-    if (!dryRun && !isNameValid) missingRequirements.push('Submitter Name');
-    if (!dryRun && !isEmailValid) missingRequirements.push('Valid Contact Email');
-    if (!isFederationComplete) {
-      missingRequirements.push(
-        unselectedFedCount === 1 ? 'Jurisdiction / Federation for 1 staged meet' : `Jurisdiction / Federation for ${unselectedFedCount} staged meets`
-      );
+    if (unreadableFile) missingRequirements.push({ label: 'Remove unreadable files', targetId: competitionCardId(unreadableFile.id) });
+    if (!adminMode && !dryRun && !isNameValid) missingRequirements.push({ label: 'Submitter Name', targetId: 'owlcms-submitter-name' });
+    if (!adminMode && !dryRun && !isEmailValid) missingRequirements.push({
+      label: submitterEmail.trim() ? 'Valid Contact Email' : 'Contact Email',
+      targetId: 'owlcms-contact-email'
+    });
+    if (incompleteCompetitions.length > 0) {
+      missingRequirements.push({
+        label: `Highlighted fields in ${incompleteCompetitions.length} ${incompleteCompetitions.length === 1 ? 'competition' : 'competitions'}`,
+        targetId: competitionCardId(incompleteCompetitions[0].id)
+      });
     }
   }
 
-  const isReadyToImport = queue.length > 0 && (dryRun || (isNameValid && isEmailValid)) && isFederationComplete && !isProcessing;
+  const filesForRun = pendingFiles(queue, dryRun);
+  const isRetest = dryRun && filesForRun.length > 0 &&
+    filesForRun.every(item => item.dryRunOutcome && item.dryRunOutcome.status !== 'error');
+  const isReadyToImport = filesForRun.length > 0 && !isAnalyzing && !isProcessing && missingRequirements.length === 0;
 
   return (
     <div className="w-full p-6 sm:p-8 bg-app-secondary dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-app-primary dark:border-slate-800 shadow-md dark:shadow-2xl text-app-primary dark:text-slate-100">
+      <dialog ref={confirmationRef} aria-labelledby="owlcms-confirm-title" onClose={() => setConfirmation(null)}
+        className="m-auto max-h-[85vh] w-[min(32rem,92vw)] overflow-y-auto rounded-2xl border border-app-primary bg-app-primary p-5 text-app-primary shadow-xl backdrop:bg-black/60">
+        {confirmation && (
+          <div className="space-y-4">
+            <h3 id="owlcms-confirm-title" className="text-lg font-bold">Review missing results before importing</h3>
+            <ResultWarnings warnings={confirmation.warnings} />
+            <p className="text-sm">These athletes may have withdrawn or missed the competition. The file may also have been exported before lifting finished.</p>
+            <p className="text-sm">Continue with the entire batch of {confirmation.files.length} {confirmation.files.length === 1 ? 'file' : 'files'}?</p>
+            <div className="flex flex-wrap justify-end gap-3 text-sm font-semibold">
+              <button type="button" className="rounded-lg border border-app-primary px-4 py-2"
+                onClick={() => confirmationRef.current?.close()}>Cancel</button>
+              <button type="button" className="rounded-lg bg-amber-700 px-4 py-2 text-white hover:bg-amber-800"
+                onClick={() => {
+                  confirmationRef.current?.close();
+                  executeQueue(confirmation.files, false);
+                }}>Import anyway</button>
+            </div>
+          </div>
+        )}
+      </dialog>
       {/* Header */}
       <div className="text-center mb-6">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-800 dark:text-sky-400 text-xs font-semibold uppercase tracking-wider mb-2">
           <Database className="w-3.5 h-3.5" />
-          owlcms Ingestion
+          Competition Upload
         </div>
         <h2 className="text-3xl font-extrabold tracking-tight text-app-primary dark:text-white">
           owlcms JSON Importer
         </h2>
         <p className="text-sm text-app-secondary dark:text-slate-400 mt-1 max-w-xl mx-auto">
-          Upload one or more owlcms competition export files (.json). Meets are checked for duplicate sessions, validated against the federation registry, and staged for ingestion.
+          Upload one or more competition exports (.json). Use a dry run to check the files and identify duplicate sessions before importing results.
         </p>
       </div>
 
-      {/* Global / Duplicate Notice Banner */}
-      {globalError && (
-        <div className="mb-4 max-w-3xl mx-auto py-2 px-3.5 bg-app-secondary dark:bg-slate-900/90 border border-app-primary dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs text-app-secondary dark:text-slate-300 shadow-sm">
-          <div className="flex items-center gap-2 min-w-0">
-            <AlertCircle className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400 flex-shrink-0" />
-            <span className="truncate">{globalError}</span>
+      <div className="space-y-5">
+        <div
+          onDragEnter={handleDragEnter}
+          onDragLeave={handleDragLeave}
+          onDragOver={handleDragOver}
+          onDrop={handleDrop}
+          className={`${panelClass} ${dragActive ? 'ring-2 ring-sky-500/50' : ''}`}
+        >
+          <div className={headingClass + ' justify-between'}>
+            <h3 className="flex items-center gap-2">
+              <FileText className={iconClass} />
+              Competition Files
+            </h3>
+            <button type="button" onClick={() => fileInputRef.current?.click()}
+              disabled={isAnalyzing || isProcessing}
+              className="shrink-0 rounded-lg border border-app-primary px-3 py-2 normal-case tracking-normal text-sky-800 hover:bg-app-surface dark:border-slate-700 dark:text-sky-300 disabled:opacity-50">
+              Choose files
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setGlobalError(null)}
-            className="text-app-secondary dark:text-slate-400 hover:text-app-primary dark:hover:text-white ml-2 p-0.5 rounded cursor-pointer flex-shrink-0"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* 1. Fixed File Area */}
-      <div
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
-        className={`mb-5 max-w-3xl mx-auto w-full rounded-2xl border bg-app-primary dark:bg-slate-950/50 p-3.5 transition-all ${
-          dragActive
-            ? 'border-sky-400 bg-sky-500/10 ring-2 ring-sky-500/30'
-            : 'border-app-primary dark:border-slate-800'
-        }`}
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept=".json,application/json"
-          onChange={handleFileInput}
-          className="hidden"
-        />
-
-        {queue.length === 0 ? (
-          <div
-            onClick={() => !isAnalyzing && fileInputRef.current?.click()}
-            className="border-2 border-dashed rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer transition-all border-app-primary dark:border-slate-700/80 hover:border-[color:var(--border-hover)] dark:hover:border-slate-500 hover:bg-app-surface dark:hover:bg-slate-900/40 min-h-[160px]"
-          >
-            {isAnalyzing ? (
-              <div className="flex flex-col items-center gap-2">
-                <Loader2 className="w-8 h-8 text-sky-800 dark:text-sky-400 animate-spin" />
-                <span className="text-sm font-semibold text-sky-800 dark:text-sky-300 animate-pulse">
-                  Analyzing meet file &amp; inferring details...
-                </span>
-              </div>
-            ) : (
-              <>
-                <UploadCloud className="w-8 h-8 text-sky-800 dark:text-sky-400 mb-2" />
-                <span className="text-sm font-semibold text-app-primary dark:text-slate-200">
-                  Drop owlcms competition export files here
-                </span>
-                <span className="text-xs text-app-secondary dark:text-slate-400 mt-1">
-                  or click to browse files • Supports multi-file (.json)
-                </span>
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="flex flex-col space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-app-primary dark:border-slate-800 text-xs">
-              <span className="font-semibold text-app-secondary dark:text-slate-300 flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-sky-800 dark:text-sky-400" />
-                {queue.length} {queue.length === 1 ? 'file loaded' : 'files loaded'}
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept=".json,application/json"
+            onChange={handleFileInput}
+            className="hidden"
+          />
+          <div className="space-y-2 text-xs">
+            <div className="flex min-h-10 items-center gap-2 rounded-xl border border-dashed border-app-primary px-3 py-2 text-app-secondary dark:border-slate-700">
+              <FileText className="h-4 w-4 shrink-0 text-sky-800 dark:text-sky-300" />
+              <span>Drop one or more owlcms JSON exports here, or choose files above.</span>
+            </div>
+            <div className="flex h-10 items-center justify-between gap-2 text-app-secondary sm:h-8">
+              <span role="status" className={globalError ? 'text-amber-800 dark:text-amber-300' : ''}>
+                {globalError || (isAnalyzing ? 'Reading files…' : queue.length
+                  ? `${queue.length} ${queue.length === 1 ? 'file' : 'files'} loaded`
+                  : 'No files selected')}
               </span>
-              <div className="flex items-center gap-2">
-                {isAnalyzing ? (
-                  <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/80 border border-sky-500/40 text-[11px] text-sky-800 dark:text-sky-300 animate-pulse">
-                    <Loader2 className="w-3 h-3 animate-spin text-sky-800 dark:text-sky-400" />
-                    <span>Analyzing file...</span>
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={isProcessing}
-                      className="text-xs text-sky-800 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 transition"
-                    >
-                      + Add More
-                    </button>
-                    <span className="text-app-tertiary dark:text-slate-600">•</span>
-                    <button
-                      onClick={clearQueue}
-                      disabled={isProcessing}
-                      className="text-xs text-app-secondary dark:text-slate-400 hover:text-rose-900 dark:hover:text-rose-400 transition"
-                    >
-                      Clear
-                    </button>
-                  </>
+              <button type="button" className="shrink-0 underline disabled:opacity-50"
+                disabled={isProcessing || isAnalyzing || !queue.length} onClick={clearQueue}>Clear all</button>
+            </div>
+          </div>
+        </div>
+
+        {!adminMode && (
+          <div className={panelClass}>
+            <h3 className={headingClass}>
+              <UserCheck className={iconClass} />
+              Submitter Details
+            </h3>
+
+            <p className="grid text-xs leading-5 text-app-secondary">
+              <span className={`col-start-1 row-start-1 ${dryRun ? 'invisible' : ''}`} aria-hidden={dryRun}>
+                Submitter name and email are required in case any issues with the uploaded competition need clarification.
+              </span>
+              <span className={`col-start-1 row-start-1 ${dryRun ? '' : 'invisible'}`} aria-hidden={!dryRun}>
+                Dry runs disable these fields. When in Dry Run mode, your entered name and email will not be sent or saved.
+              </span>
+            </p>
+
+            <div className={`grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3 ${dryRun ? 'opacity-60' : ''}`}>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="owlcms-submitter-name" className="text-[11px] font-medium text-app-secondary dark:text-slate-400 flex items-center justify-between">
+                  <span className="flex items-center gap-1">
+                    Submitter Name
+                  </span>
+                  <span className={`text-[10px] font-medium ${dryRun ? 'text-app-secondary' : 'text-rose-800 dark:text-rose-400/80'}`}>
+                    {dryRun ? 'Disabled' : 'Required'}
+                  </span>
+                </label>
+                <input
+                  id="owlcms-submitter-name"
+                  type="text"
+                  required={!dryRun}
+                  aria-invalid={Boolean(nameError) || (queue.length > 0 && !dryRun && !isNameValid)}
+                  placeholder={dryRun ? 'Disabled in dry run' : 'Submitter name'}
+                  value={dryRun ? '' : submitterName}
+                  onChange={(e) => {
+                    setSubmitterName(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                  disabled={isProcessing || dryRun}
+                  className={`px-3 py-2 text-xs rounded-xl bg-app-secondary dark:bg-slate-900 border ${
+                    (nameError || (queue.length > 0 && !dryRun && !isNameValid))
+                      ? 'border-rose-500 focus:border-rose-700 dark:focus:border-rose-400'
+                      : 'border-app-primary dark:border-slate-700 focus:border-sky-700 dark:focus:border-sky-500'
+                  } text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none transition disabled:cursor-not-allowed disabled:bg-app-tertiary dark:disabled:bg-slate-800`}
+                />
+                {nameError && (
+                  <span className="text-[11px] text-rose-800 dark:text-rose-400 mt-0.5">{nameError}</span>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label htmlFor="owlcms-contact-email" className="text-[11px] font-medium text-app-secondary dark:text-slate-400 flex items-center justify-between">
+                  <span className="flex items-center gap-1">
+                    <Mail className="w-3 h-3 text-app-tertiary dark:text-slate-500" />
+                    Contact Email
+                  </span>
+                  <span className={`text-[10px] font-medium ${dryRun ? 'text-app-secondary' : 'text-rose-800 dark:text-rose-400/80'}`}>
+                    {dryRun ? 'Disabled' : 'Required'}
+                  </span>
+                </label>
+                <input
+                  id="owlcms-contact-email"
+                  type="email"
+                  required={!dryRun}
+                  aria-invalid={Boolean(emailError) || (queue.length > 0 && !dryRun && !isEmailValid)}
+                  placeholder={dryRun ? 'Disabled in dry run' : 'your.email@example.com'}
+                  value={dryRun ? '' : submitterEmail}
+                  onChange={(e) => {
+                    setSubmitterEmail(e.target.value);
+                    if (emailError) setEmailError(null);
+                  }}
+                  disabled={isProcessing || dryRun}
+                  className={`px-3 py-2 text-xs rounded-xl bg-app-secondary dark:bg-slate-900 border ${
+                    (emailError || (queue.length > 0 && !dryRun && !isEmailValid))
+                      ? 'border-rose-500 focus:border-rose-700 dark:focus:border-rose-400'
+                      : 'border-app-primary dark:border-slate-700 focus:border-sky-700 dark:focus:border-sky-500'
+                  } text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none transition disabled:cursor-not-allowed disabled:bg-app-tertiary dark:disabled:bg-slate-800`}
+                />
+                {emailError && (
+                  <span className="text-[11px] text-rose-800 dark:text-rose-400 mt-0.5">{emailError}</span>
                 )}
               </div>
             </div>
-
-            {isAnalyzing && (
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-500/30 text-xs text-sky-800 dark:text-sky-300 animate-pulse shadow-sm">
-                <div className="flex items-center gap-2">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-800 dark:text-sky-400 flex-shrink-0" />
-                  <span className="font-medium">Reading file &amp; inferring governance scope...</span>
-                </div>
-              </div>
-            )}
-
-            <div className="flex-1 overflow-y-auto py-1.5 space-y-2.5 pr-1 text-xs">
-              {queue.map((item) => (
-                <div
-                  key={item.id}
-                  className="p-3 rounded-xl bg-app-secondary dark:bg-slate-900/80 border border-app-primary dark:border-slate-800 flex flex-col gap-2.5 shadow-sm"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-app-secondary dark:text-slate-400 block">
-                        Meet Name
-                      </span>
-                      <h4 className="text-sm sm:text-base font-bold text-app-primary dark:text-white break-words whitespace-normal leading-snug">
-                        {item.meetName}
-                      </h4>
-                      <ul className="mt-2 space-y-1 text-xs">
-                        {item.startDate && (
-                          <li className="flex items-baseline gap-2">
-                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Dates:</span>
-                            <span className="text-app-primary dark:text-slate-200">{formatMeetDates(item.startDate, item.endDate)}</span>
-                          </li>
-                        )}
-                        {item.city && (
-                          <li className="flex items-baseline gap-2">
-                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Location:</span>
-                            <span className="text-app-primary dark:text-slate-200">{item.city}</span>
-                          </li>
-                        )}
-                        {item.venue && (
-                          <li className="flex items-baseline gap-2">
-                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Venue:</span>
-                            <span className="text-app-primary dark:text-slate-200">{item.venue}</span>
-                          </li>
-                        )}
-                        {item.athleteCount > 0 && (
-                          <li className="flex items-baseline gap-2">
-                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Participants:</span>
-                            <span className="text-app-primary dark:text-slate-200">
-                              {item.athleteCount} athletes
-                              {item.clubCount > 0 && ` across ${item.clubCount} teams${item.sampleTeams && item.sampleTeams.length > 0 ? ` (e.g., ${item.sampleTeams.slice(0, 3).map(formatDefinedTeam).join(', ')}${item.sampleTeams.length > 3 ? ', etc.' : ''})` : ''}`}
-                            </span>
-                          </li>
-                        )}
-                        {item.organizer && (
-                          <li className="flex items-baseline gap-2">
-                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Organizer:</span>
-                            <span className="text-app-primary dark:text-slate-200">{item.organizer}</span>
-                          </li>
-                        )}
-                        <li className="flex items-baseline gap-2">
-                          <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">File Format:</span>
-                          <span className="font-mono text-app-secondary dark:text-slate-400">owlcms JSON Export v{item.formatVersion}</span>
-                        </li>
-                      </ul>
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[11px] font-medium ${
-                          item.status === 'completed'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800/60'
-                            : item.status === 'active'
-                            ? 'bg-sky-50 dark:bg-sky-950/80 text-sky-800 dark:text-sky-400 border border-sky-300 dark:border-sky-800/60'
-                            : item.status === 'staged_revision'
-                            ? 'bg-amber-50 dark:bg-amber-950/80 text-amber-800 dark:text-amber-400 border border-amber-300 dark:border-amber-800/60'
-                            : item.status === 'exact_duplicate'
-                            ? 'bg-app-tertiary dark:bg-slate-800 text-app-secondary dark:text-slate-400 border border-app-primary dark:border-slate-700'
-                            : item.status === 'error'
-                            ? 'bg-rose-50 dark:bg-rose-950/80 text-rose-800 dark:text-rose-400 border border-rose-300 dark:border-rose-800/60'
-                            : 'bg-app-tertiary dark:bg-slate-800/80 text-app-secondary dark:text-slate-300 border border-app-primary dark:border-slate-700'
-                        }`}
-                      >
-                        {item.status === 'completed'
-                          ? '✓ Ingested'
-                          : item.status === 'active'
-                          ? 'Ingesting...'
-                          : item.status === 'staged_revision'
-                          ? 'Held for Review'
-                          : item.status === 'exact_duplicate'
-                          ? 'Already in Database (Skipped)'
-                          : item.status === 'error'
-                          ? 'Failed'
-                          : 'Staged in Queue'}
-                      </span>
-                      {!isProcessing && item.status !== 'active' && item.status !== 'completed' && (
-                        <button
-                          type="button"
-                          onClick={() => removeQueueItem(item.id)}
-                          className="p-1 rounded-lg text-app-tertiary dark:text-slate-500 hover:text-rose-900 dark:hover:text-rose-400 hover:bg-app-surface dark:hover:bg-slate-800 transition cursor-pointer"
-                          title="Remove this meet from queue"
-                          aria-label="Remove meet"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Geography, Organizer & Scope Cascade */}
-                  <GeographyCascade
-                    asOfDate={item.startDate}
-                    uploaderSelections={item.uploaderSelections}
-                    geographyInference={item.geographyInference}
-                    onChange={(newSelections) => {
-                      setQueue((prev) =>
-                        prev.map((q) => (q.id === item.id ? { ...q, uploaderSelections: newSelections, hasFederationError: false } : q))
-                      );
-                    }}
-                    hasError={item.hasFederationError}
-                    disabled={isProcessing || item.status === 'completed' || item.status === 'exact_duplicate'}
-                  />
-                </div>
-              ))}
-            </div>
           </div>
         )}
-      </div>
 
-      {/* 2. Submitter Contact Details & Ingestion Options (Positioned below drop zone) */}
-      <div className="p-4 mb-5 rounded-2xl bg-app-primary dark:bg-slate-950/60 border border-app-primary dark:border-slate-800 space-y-4">
-        <div className="flex items-center justify-between pb-1.5 border-b border-app-primary dark:border-slate-800 text-xs font-bold uppercase tracking-wider text-app-secondary dark:text-slate-400">
-          <span className="flex items-center gap-1.5">
-            <UserCheck className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400" />
-            Submitter Contact Details
-          </span>
-          <span className="text-[11px] text-app-tertiary dark:text-slate-500 font-normal">Audit tracking &amp; confirmation</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-app-secondary dark:text-slate-400 flex items-center justify-between">
-              <span className="flex items-center gap-1">
-                Submitter Name {dryRun ? <span className="text-app-tertiary dark:text-slate-500 font-normal">(optional for test)</span> : <span className="text-rose-800 dark:text-rose-400 font-bold">*</span>}
-              </span>
-              <span className={`text-[10px] font-medium ${dryRun ? 'text-amber-800 dark:text-amber-400/80' : 'text-rose-800 dark:text-rose-400/80'}`}>
-                {dryRun ? 'Optional for Dry Run' : 'Required'}
-              </span>
-            </label>
-            <input
-              type="text"
-              required={!dryRun}
-              placeholder="Submitter name"
-              value={submitterName}
-              onChange={(e) => {
-                setSubmitterName(e.target.value);
-                if (nameError) setNameError(null);
-              }}
-              disabled={isProcessing}
-              className={`px-3 py-2 text-xs rounded-xl bg-app-secondary dark:bg-slate-900 border ${
-                nameError
-                  ? 'border-rose-500 focus:border-rose-700 dark:focus:border-rose-400'
-                  : 'border-app-primary dark:border-slate-700 focus:border-sky-700 dark:focus:border-sky-500'
-              } text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none transition`}
-            />
-            {nameError && (
-              <span className="text-[11px] text-rose-800 dark:text-rose-400 mt-0.5">{nameError}</span>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-app-secondary dark:text-slate-400 flex items-center justify-between">
-              <span className="flex items-center gap-1">
-                <Mail className="w-3 h-3 text-app-tertiary dark:text-slate-500" />
-                Contact Email {dryRun ? <span className="text-app-tertiary dark:text-slate-500 font-normal">(optional for test)</span> : <span className="text-rose-800 dark:text-rose-400 font-bold">*</span>}
-              </span>
-              <span className={`text-[10px] font-medium ${dryRun ? 'text-amber-800 dark:text-amber-400/80' : 'text-rose-800 dark:text-rose-400/80'}`}>
-                {dryRun ? 'Optional for Dry Run' : 'Required'}
-              </span>
-            </label>
-            <input
-              type="email"
-              required={!dryRun}
-              placeholder="your.email@example.com"
-              value={submitterEmail}
-              onChange={(e) => {
-                setSubmitterEmail(e.target.value);
-                if (emailError) setEmailError(null);
-              }}
-              disabled={isProcessing}
-              className={`px-3 py-2 text-xs rounded-xl bg-app-secondary dark:bg-slate-900 border ${
-                emailError
-                  ? 'border-rose-500 focus:border-rose-700 dark:focus:border-rose-400'
-                  : 'border-app-primary dark:border-slate-700 focus:border-sky-700 dark:focus:border-sky-500'
-              } text-app-primary dark:text-white placeholder-[color:var(--text-tertiary)] dark:placeholder-slate-500 focus:outline-none transition`}
-            />
-            {emailError && (
-              <span className="text-[11px] text-rose-800 dark:text-rose-400 mt-0.5">{emailError}</span>
-            )}
-          </div>
-        </div>
-
-      </div>
-
-      {/* 3. Ingestion Pipeline Steps Indicator */}
-      <div className="p-4 rounded-xl bg-app-primary dark:bg-slate-950/40 border border-app-primary dark:border-slate-800/80">
-        <div className="text-xs font-bold uppercase tracking-wider text-app-secondary dark:text-slate-400 mb-3 flex items-center gap-2">
-          <Layers className="w-4 h-4 text-sky-800 dark:text-sky-400" />
-          Ingestion Pipeline
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {CREATE_INITIAL_STEPS().map((step, idx) => {
-            const currentStep = queue[0]?.steps?.find((s) => s.id === step.id);
-            const sComplete = currentStep?.status === 'completed';
-            const sInProg = currentStep?.status === 'in_progress';
-            return (
-              <div
-                key={step.id}
-                className={`p-2.5 rounded-lg border text-xs flex items-center justify-between ${
-                  sComplete
-                    ? 'border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/10 text-emerald-800 dark:text-emerald-300'
-                    : sInProg
-                    ? 'border-sky-500/40 bg-sky-50 dark:bg-sky-950/20 text-sky-800 dark:text-sky-300 animate-pulse'
-                    : 'border-app-primary dark:border-slate-800/80 bg-app-secondary dark:bg-slate-900/40 text-app-secondary dark:text-slate-400'
-                }`}
-              >
-                <div className="flex items-center gap-2 truncate">
-                  <span className="w-5 h-5 rounded-full bg-app-tertiary dark:bg-slate-800 border border-app-primary dark:border-slate-700 flex items-center justify-center text-[10px] font-bold">
-                    {idx + 1}
-                  </span>
-                  <span className="font-semibold truncate">{step.title}</span>
-                </div>
-                <span className="text-[10px] font-mono flex-shrink-0">
-                  {sComplete ? `✓ ${formatDuration(currentStep.recordedMs)}` : sInProg ? 'Running...' : 'Pending'}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 4. Action Controls Bar (Fixed at bottom) */}
-      <div className="flex flex-col gap-3 p-4 rounded-xl bg-app-primary dark:bg-slate-950/50 border border-app-primary dark:border-slate-800">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div className="text-xs text-app-secondary dark:text-slate-400">
-            {queue.length === 0 ? (
-              <span>Load JSON meet exports above to begin</span>
-            ) : (
-              <span>
-                {queue.length} {queue.length === 1 ? 'meet' : 'meets'} staged •{' '}
-                {dryRun ? 'Dry run mode (no database writes)' : 'Live database ingestion'}
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto">
-            {/* Dry Run (Test Mode) toggle — proximate to the import button
-                it modifies, so the mode switch and its action are one unit */}
+        <div className={panelClass}>
+          <h3 className={headingClass}>
+            <Layers className={iconClass} />
+            Import Controls
+          </h3>
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
             <label
               className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer transition select-none ${
                 dryRun
@@ -1393,6 +1361,7 @@ export function OwlcmsUploader() {
                 onChange={(e) => {
                   const isChecked = e.target.checked;
                   setDryRun(isChecked);
+                  setBatch(null);
                   if (isChecked) {
                     setNameError(null);
                     setEmailError(null);
@@ -1407,51 +1376,127 @@ export function OwlcmsUploader() {
             <button
               onClick={handleRunClick}
               disabled={!isReadyToImport}
-              className={`w-full sm:w-auto flex items-center justify-center gap-2 py-2.5 px-6 font-semibold text-sm rounded-xl shadow-lg transition-all ${
+              className={`w-full sm:w-48 shrink-0 h-11 border flex items-center justify-center gap-2 px-3 font-semibold text-sm rounded-xl shadow-lg transition-colors ${
                 !isReadyToImport
-                  ? 'bg-app-tertiary dark:bg-slate-800/80 text-app-tertiary dark:text-slate-500 border border-app-primary dark:border-slate-700/80 cursor-not-allowed opacity-60 shadow-none'
+                  ? 'bg-app-tertiary dark:bg-slate-800/80 text-app-tertiary dark:text-slate-400 border-app-primary dark:border-slate-700/80 cursor-not-allowed shadow-none'
                   : dryRun
-                  ? 'bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 shadow-amber-600/20 text-white cursor-pointer'
-                  : 'bg-sky-700 dark:bg-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500 shadow-sky-600/30 text-white cursor-pointer'
+                  ? 'bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 border-transparent shadow-amber-600/20 text-white cursor-pointer'
+                  : 'bg-sky-700 dark:bg-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500 border-transparent shadow-sky-600/30 text-white cursor-pointer'
               }`}
             >
-              {isProcessing ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Processing Queue...</span>
-                </>
-              ) : (
-                <>
-                  <Zap className="w-4 h-4" />
-                  <span>
-                    {queue.length === 0
-                      ? 'Drop JSON Files to Begin'
-                      : dryRun
-                      ? `Test Import (${queue.length} ${queue.length === 1 ? 'meet' : 'meets'})`
-                      : `Import ${queue.length} ${queue.length === 1 ? 'Meet' : 'Meets'}`}
-                  </span>
-                </>
-              )}
+              {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+              <span>{isProcessing ? (dryRun ? 'Checking files…' : 'Importing…') : dryRun ? (isRetest ? 'Retest files' : 'Test import') : 'Import results'}</span>
             </button>
           </div>
+
+          <ImportProgress queue={queue} batch={batch} ready={isReadyToImport} dryRun={dryRun} analyzing={isAnalyzing} requirements={missingRequirements} />
         </div>
 
-        {/* Incomplete / Missing Requirements Instructions */}
-        {!isReadyToImport && queue.length > 0 && missingRequirements.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-app-primary dark:border-slate-800/80 text-xs">
-            <span className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-400">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400 flex-shrink-0" />
-              Information Required to Report:
-            </span>
-            {missingRequirements.map((req, idx) => (
-              <span
-                key={idx}
-                className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-[11px] font-medium text-amber-800 dark:text-amber-300"
-              >
-                {req}
-              </span>
-            ))}
-          </div>
+        {queue.length > 0 && (
+          <section aria-label="Competitions to review" className="space-y-6">
+            <h3 className={headingClass}>
+              <FileText className={iconClass} />
+              Competition Details ({queue.length})
+            </h3>
+            {queue.map(item => {
+              const missingFields = missingCompetitionFields(item);
+              const duplicate = item.status === 'exact_duplicate';
+              const style = outcomeStyles[outcomeTone(item)];
+              return (
+                <article key={item.id} id={competitionCardId(item.id)} tabIndex={-1}
+                  className={`rounded-2xl border-2 shadow-sm focus:outline focus:outline-2 focus:outline-sky-600 ${style.panel}`}>
+                  <div className={`flex items-start justify-between gap-3 rounded-t-[14px] border-b border-inherit p-4 ${style.header}`}>
+                    <div className="min-w-0 space-y-1">
+                      {duplicate && <DuplicateNotice result={item.result} />}
+                      <h4 className="break-words text-base font-bold">{item.meetName}</h4>
+                      <p className="break-words text-xs text-app-secondary">{item.fileName}</p>
+                      {!duplicate && <p className={`text-xs font-semibold ${style.text}`}>{fileStatus(item)}</p>}
+                      {missingFields.length > 0 && (
+                        <p className="text-xs font-semibold text-rose-800 dark:text-rose-300">
+                          {missingFields.length === 1 ? 'Required: ' : 'Select one: '}
+                          {missingFields.map(field => COMPETITION_FIELD_LABELS[field]).join(' or ')}
+                        </p>
+                      )}
+                    </div>
+                    <button type="button" aria-label={`Remove ${item.fileName}`}
+                      onClick={() => removeQueueItem(item.id)}
+                      disabled={isProcessing || (item.status === 'completed' && !item.dryRun)}
+                      className="shrink-0 rounded p-1 hover:text-rose-700 dark:hover:text-rose-400 disabled:invisible">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="space-y-3 p-4">
+                    {item.errorMessage && (
+                      <p className="break-words text-xs text-rose-800 dark:text-rose-300">{item.errorMessage}</p>
+                    )}
+                    {item.result?.validation && <LiftingResultsSummary validation={item.result.validation} />}
+                    {!item.parseError && (
+                      <>
+                        <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-x-5 gap-y-1.5 break-words text-xs">
+                          {item.startDate && (
+                            <li className="flex items-baseline gap-2">
+                              <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Dates:</span>
+                              <span className="text-app-primary dark:text-slate-200">{formatMeetDates(item.startDate, item.endDate)}</span>
+                            </li>
+                          )}
+                          {(item.city || item.country) && (
+                            <li className="flex items-baseline gap-2">
+                              <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Location:</span>
+                              <span className="text-app-primary dark:text-slate-200">{[item.city, item.country].filter(Boolean).join(', ')}</span>
+                            </li>
+                          )}
+                          {item.venue && (
+                            <li className="flex items-baseline gap-2">
+                              <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Venue:</span>
+                              <span className="text-app-primary dark:text-slate-200">{item.venue}</span>
+                            </li>
+                          )}
+                          {item.athleteCount > 0 && (
+                            <li className="flex items-baseline gap-2">
+                              <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Participants:</span>
+                              <span className="text-app-primary dark:text-slate-200">
+                                {item.athleteCount} athletes
+                                {item.clubCount > 0 && ` across ${item.clubCount} teams${item.sampleTeams && item.sampleTeams.length > 0 ? ` (e.g., ${item.sampleTeams.slice(0, 3).map(formatDefinedTeam).join(', ')}${item.sampleTeams.length > 3 ? ', etc.' : ''})` : ''}`}
+                              </span>
+                            </li>
+                          )}
+                          {item.organizer && (
+                            <li className="flex items-baseline gap-2">
+                              <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Organizer:</span>
+                              <span className="text-app-primary dark:text-slate-200">{item.organizer}</span>
+                            </li>
+                          )}
+                          <li className="flex items-baseline gap-2">
+                            <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">File Format:</span>
+                            <span className="font-mono text-app-secondary dark:text-slate-400">owlcms JSON Export v{item.formatVersion}</span>
+                          </li>
+                        </ul>
+                        <GeographyCascade
+                          asOfDate={item.startDate}
+                          uploaderSelections={item.uploaderSelections}
+                          geographyInference={item.geographyInference}
+                          onChange={(newSelections) => {
+                            setQueue((prev) =>
+                              prev.map(q => q.id === item.id ? {
+                                ...q,
+                                uploaderSelections: newSelections,
+                                // A changed selection needs a fresh check for this competition.
+                                dryRunOutcome: undefined,
+                                ...(q.dryRun ? { status: 'queued', result: undefined, errorMessage: undefined } : {})
+                              } : q)
+                            );
+                            setBatch(null);
+                          }}
+                          missingFields={missingFields}
+                          disabled={isProcessing || (item.status === 'completed' && !item.dryRun) || item.status === 'exact_duplicate'}
+                        />
+                      </>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </section>
         )}
       </div>
     </div>

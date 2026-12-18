@@ -1,3 +1,4 @@
+import { validateCompetitionResults } from '@/lib/owlcms/validateCompetitionResults';
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { createClient as createServerClient } from '@/lib/supabase/server';
@@ -186,9 +187,22 @@ export async function POST(req: NextRequest) {
     const version = rawVersion ? String(rawVersion) : '1.0';
 
     const comp = payload.competition || {};
-    const athletes = Array.isArray(payload.athletes)
-      ? payload.athletes
-      : (Array.isArray(payload.competitors) ? payload.competitors : []);
+    const athleteRecords = payload.athletes ?? payload.competitors ?? [];
+    if (!Array.isArray(athleteRecords)) {
+      return jsonResponse({ success: false, error: 'Competition athletes must be an array.' }, { status: 400 });
+    }
+    const athletes = athleteRecords;
+
+    // Reject preliminary exports before collision checks, quarantine, or database writes.
+    const validation = validateCompetitionResults(athletes);
+    if (!validation.has_results) {
+      return jsonResponse({
+        success: false,
+        code: 'NO_LIFTING_RESULTS',
+        error: validation.rejection_reason,
+        validation
+      }, { status: 422 });
+    }
     const teams = Array.isArray(payload.teams) ? payload.teams : [];
 
     const teamMap = new Map<string, string>();
@@ -242,6 +256,7 @@ export async function POST(req: NextRequest) {
           // In batch mode, auto-skip exact duplicates cleanly
           return jsonResponse({
             success: true,
+            validation,
             isExactDuplicate: true,
             skipped: true,
             meet_id: exactMatch.meet_id,
@@ -296,6 +311,7 @@ export async function POST(req: NextRequest) {
           if (dryRun) {
             return jsonResponse({
               success: true,
+              validation,
               dryRun: true,
               meet_name: meetName,
               start_date: startDate,
@@ -350,6 +366,7 @@ export async function POST(req: NextRequest) {
           // Return immediately — ZERO RECORDS WRITTEN TO DATABASE
           return jsonResponse({
             success: true,
+            validation,
             quarantined: true,
             status: 'pending_review',
             parent_meet_id: parentMeetId,
@@ -383,6 +400,7 @@ export async function POST(req: NextRequest) {
       const totalDurationMs = Math.round(performance.now() - overallStartTime);
       return jsonResponse({
         success: true,
+        validation,
         dryRun: true,
         meet_name: meetName,
         start_date: startDate,
@@ -671,6 +689,7 @@ export async function POST(req: NextRequest) {
 
     return jsonResponse({
       success: true,
+      validation,
       meet_id: meetId,
       meet_name: meetName,
       start_date: startDate,

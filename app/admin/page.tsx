@@ -9,9 +9,9 @@ import { LatestIwfCompetition } from '../components/owlcms/LatestIwfCompetition'
 import { LocalhostBadge } from '../components/owlcms/LocalExecution';
 
 const accents = {
-  sky: 'text-sky-400 hover:border-sky-500/50',
-  indigo: 'text-indigo-400 hover:border-indigo-500/50',
-  emerald: 'text-emerald-400 hover:border-emerald-500/50',
+  sky: 'text-sky-700 dark:text-sky-400 hover:border-sky-500/50',
+  indigo: 'text-indigo-700 dark:text-indigo-400 hover:border-indigo-500/50',
+  emerald: 'text-emerald-700 dark:text-emerald-400 hover:border-emerald-500/50',
 };
 
 interface AdminCardProps {
@@ -134,7 +134,7 @@ function AdminDashboard() {
           <LatestIwfCompetition compact />
           {lastIwfImport && (
             <span
-              className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-400/30 text-emerald-300"
+              className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-400/30 text-emerald-800 dark:text-emerald-300"
               title={`Last live IWF import (${lastIwfImport.scope})`}
             >
               Last manual IWF pipeline import: {lastIwfImport.timestamp}
@@ -151,17 +151,17 @@ function AdminDashboard() {
         >
           <LocalhostBadge dashboard />
           {pendingReviewCount > 0 && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/15 border border-indigo-400/30 text-indigo-300">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/15 border border-indigo-400/30 text-indigo-800 dark:text-indigo-300">
               {pendingReviewCount.toLocaleString()} Pending Review
             </span>
           )}
           {pendingMeetsCount > 0 && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 border border-amber-400/30 text-amber-300">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 border border-amber-400/30 text-amber-800 dark:text-amber-300">
               {pendingMeetsCount} Quarantined {pendingMeetsCount === 1 ? 'Meet' : 'Meets'}
             </span>
           )}
           {openTicketsCount > 0 && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-400/30 text-emerald-800 dark:text-emerald-300">
               {openTicketsCount} {openTicketsCount === 1 ? 'Open Ticket' : 'Open Tickets'}
             </span>
           )}

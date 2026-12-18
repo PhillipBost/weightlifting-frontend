@@ -32,13 +32,25 @@ import {
   Clock
 } from 'lucide-react';
 
+export const COMPETITION_FIELD_LABELS = {
+  scope: 'Competition Scope',
+  host_country: 'Host Country',
+  international: 'International Federation',
+  continent: 'Continental Federation',
+  regional: 'Regional Federation (Multi-Country)',
+  country: 'National Federation',
+  organizer: 'State / Provincial Federation'
+} as const;
+
+export type CompetitionField = keyof typeof COMPETITION_FIELD_LABELS;
+
 interface GeographyCascadeProps {
   asOfDate?: string | null;
   uploaderSelections: UploaderSelections;
   geographyInference?: BatchResolveResponse | null;
   onChange: (selections: UploaderSelections) => void;
   disabled?: boolean;
-  hasError?: boolean;
+  missingFields?: readonly CompetitionField[];
 }
 
 function foldAccents(str: string): string {
@@ -188,7 +200,7 @@ export function GeographyCascade({
   geographyInference = null,
   onChange,
   disabled = false,
-  hasError = false
+  missingFields = []
 }: GeographyCascadeProps) {
   const [isExpanded, setIsExpanded] = useState(true);
   const [activeTier, setActiveTier] = useState<'international' | 'continent' | 'regional' | 'country' | 'organizer' | 'host_country' | 'scope' | null>(null);
@@ -1254,7 +1266,7 @@ export function GeographyCascade({
     if (geographyInference?.inferred_regional_federation_source) {
       orgNote = ` (${geographyInference.inferred_regional_federation_source})`;
     } else if (isDirectRegionalInfer) {
-      orgNote = ` (matched regional/state jurisdiction for host location)`;
+      orgNote = ` (matched state or provincial federation for host location)`;
     } else {
       const orgRaw = geographyInference?.organizer?.match?.id === selectedOrganizer.id
         ? geographyInference.organizer.raw_input
@@ -1404,11 +1416,7 @@ export function GeographyCascade({
 
       {/* Main Cascade Card — Direct & Open Form */}
       <div 
-        className={`w-full rounded-xl bg-app-secondary dark:bg-slate-900 border transition p-3 space-y-3 ${
-          hasError
-            ? 'border-rose-500 ring-1 ring-rose-500/30'
-            : 'border-app-primary dark:border-slate-800'
-        } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+        className={`w-full rounded-xl bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800 transition p-3 space-y-3 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       >
         {/* Disambiguation Prompt when meet file has genuine acronym collisions */}
         {activeAmbiguity && !isAmbiguityResolved && activeAmbiguity.candidates && activeAmbiguity.candidates.length > 0 && (
@@ -1477,7 +1485,7 @@ export function GeographyCascade({
                       <span>Competition Scope</span>
                     </div>
                     <p className="text-app-secondary dark:text-slate-300 text-[10.5px] leading-relaxed">
-                      Defines the jurisdictional boundary of the competition (International, Continental, Regional (Multi-Country), National, State / Provincial, or Local), governing which federation tiers are applicable and enforcing cross-border multi-nation isolation.
+                      Defines the geographic scope of the competition (International, Continental, Regional (Multi-Country), National, State / Provincial, or Local), governing which federation tiers are applicable and enforcing cross-border multi-nation isolation.
                     </p>
                   </div>
                 </span>
@@ -1492,7 +1500,18 @@ export function GeographyCascade({
             <div className="relative" ref={scopeTriggerRef}>
               <div
                 onClick={() => openDropdown('scope', scopeTriggerRef)}
-                className="w-full h-9 px-2.5 rounded-lg bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-700 text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer"
+                role="button"
+                tabIndex={disabled ? -1 : 0}
+                aria-disabled={disabled}
+                data-missing-field={missingFields.includes('scope') ? 'true' : undefined}
+                aria-label={missingFields.includes('scope') ? 'Select ' + COMPETITION_FIELD_LABELS.scope : undefined}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    openDropdown('scope', scopeTriggerRef);
+                  }
+                }}
+                className={`w-full h-9 px-2.5 rounded-lg bg-app-primary dark:bg-slate-950 border ${missingFields.includes('scope') ? 'border-rose-600 dark:border-rose-400 ring-1 ring-rose-500/30' : 'border-app-primary dark:border-slate-700'} text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer`}
               >
                 <div className="flex items-center gap-2 truncate">
                   <span className="font-semibold text-app-primary dark:text-white">
@@ -1502,20 +1521,6 @@ export function GeographyCascade({
                 <ChevronDown className={`w-3.5 h-3.5 text-app-secondary dark:text-slate-400 flex-shrink-0 ml-1.5 transition-transform ${activeTier === 'scope' ? 'rotate-180' : ''}`} />
               </div>
             </div>
-            {(() => {
-              const currentScopeConfig = SCOPE_OPTIONS.find((s) => s.value === (uploaderSelections.competition_scope || 'unknown'));
-              if (!currentScopeConfig) return null;
-              return (
-                <div className="mt-1 text-[11px] leading-snug text-app-secondary dark:text-slate-400 bg-app-primary dark:bg-slate-950/70 p-2 rounded-lg border border-app-primary dark:border-slate-800 space-y-0.5 select-text cursor-text">
-                  <div className="text-app-secondary dark:text-slate-300 font-medium">
-                    {currentScopeConfig.description}
-                  </div>
-                  <div className="text-app-tertiary dark:text-slate-500 text-[10px]">
-                    <strong className="text-app-secondary dark:text-slate-400 font-semibold">Examples:</strong> {currentScopeConfig.examples}
-                  </div>
-                </div>
-              );
-            })()}
           </div>
 
           {/* Host Country Selector */}
@@ -1546,7 +1551,18 @@ export function GeographyCascade({
             <div className="relative" ref={hostCountryTriggerRef}>
               <div
                 onClick={() => openDropdown('host_country', hostCountryTriggerRef)}
-                className="w-full h-9 px-2.5 rounded-lg bg-app-primary dark:bg-slate-950 border border-app-primary dark:border-slate-700 text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer"
+                role="button"
+                tabIndex={disabled ? -1 : 0}
+                aria-disabled={disabled}
+                data-missing-field={missingFields.includes('host_country') ? 'true' : undefined}
+                aria-label={missingFields.includes('host_country') ? 'Select ' + COMPETITION_FIELD_LABELS.host_country : undefined}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    openDropdown('host_country', hostCountryTriggerRef);
+                  }
+                }}
+                className={`w-full h-9 px-2.5 rounded-lg bg-app-primary dark:bg-slate-950 border ${missingFields.includes('host_country') ? 'border-rose-600 dark:border-rose-400 ring-1 ring-rose-500/30' : 'border-app-primary dark:border-slate-700'} text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer`}
               >
                 <span className="truncate select-text cursor-text font-medium text-app-primary dark:text-white">
                   {formatHostCountryDisplay(uploaderSelections.host_country_code, uploaderSelections.custom_host_country_name)}
@@ -1616,7 +1632,7 @@ export function GeographyCascade({
                         <Globe2 className="w-3 h-3" /> International Federation
                       </div>
                       <p className="text-app-secondary dark:text-slate-300 text-[10px] leading-snug">
-                        Apex global governing bodies with worldwide jurisdiction.
+                        International governing bodies for competitions spanning multiple nations.
                       </p>
                       <p className="text-app-secondary dark:text-slate-400 text-[9.5px] mt-1">
                         <strong className="text-app-secondary dark:text-slate-300">Examples:</strong> International Weightlifting Federation (IWF), United Masters Weightlifting Federation (UMWF), International Masters Weightlifting Association (IMWA)
@@ -1643,7 +1659,19 @@ export function GeographyCascade({
               <div className="relative" ref={intlTriggerRef}>
                 <div
                   onClick={() => openDropdown('international', intlTriggerRef)}
+                  role="button"
+                  tabIndex={disabled ? -1 : 0}
+                  aria-disabled={disabled}
+                  data-missing-field={missingFields.includes('international') ? 'true' : undefined}
+                  aria-label={missingFields.includes('international') ? 'Select ' + COMPETITION_FIELD_LABELS.international : undefined}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      openDropdown('international', intlTriggerRef);
+                    }
+                  }}
                   className={`w-full px-2.5 py-1.5 rounded-lg bg-app-primary dark:bg-slate-950 border text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer ${
+                    missingFields.includes('international') ? 'border-rose-600 dark:border-rose-400 ring-1 ring-rose-500/30' :
                     intlRel.isPrimary ? 'border-amber-500/50 shadow-sm shadow-amber-950/20' : 'border-app-primary dark:border-slate-700'
                   }`}
                 >
@@ -1699,7 +1727,19 @@ export function GeographyCascade({
               <div className="relative" ref={contTriggerRef}>
                 <div
                   onClick={() => openDropdown('continent', contTriggerRef)}
+                  role="button"
+                  tabIndex={disabled ? -1 : 0}
+                  aria-disabled={disabled}
+                  data-missing-field={missingFields.includes('continent') ? 'true' : undefined}
+                  aria-label={missingFields.includes('continent') ? 'Select ' + COMPETITION_FIELD_LABELS.continent : undefined}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      openDropdown('continent', contTriggerRef);
+                    }
+                  }}
                   className={`w-full px-2.5 py-1.5 rounded-lg bg-app-primary dark:bg-slate-950 border text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer ${
+                    missingFields.includes('continent') ? 'border-rose-600 dark:border-rose-400 ring-1 ring-rose-500/30' :
                     contRel.isPrimary ? 'border-indigo-500/50 shadow-sm shadow-indigo-950/20' : 'border-app-primary dark:border-slate-700'
                   }`}
                 >
@@ -1753,7 +1793,19 @@ export function GeographyCascade({
               <div className="relative" ref={regTriggerRef}>
                 <div
                   onClick={() => openDropdown('regional', regTriggerRef)}
+                  role="button"
+                  tabIndex={disabled ? -1 : 0}
+                  aria-disabled={disabled}
+                  data-missing-field={missingFields.includes('regional') ? 'true' : undefined}
+                  aria-label={missingFields.includes('regional') ? 'Select ' + COMPETITION_FIELD_LABELS.regional : undefined}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      openDropdown('regional', regTriggerRef);
+                    }
+                  }}
                   className={`w-full px-2.5 py-1.5 rounded-lg bg-app-primary dark:bg-slate-950 border text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer ${
+                    missingFields.includes('regional') ? 'border-rose-600 dark:border-rose-400 ring-1 ring-rose-500/30' :
                     regRel.isPrimary ? 'border-cyan-500/50 shadow-sm shadow-cyan-950/20' : 'border-app-primary dark:border-slate-700'
                   }`}
                 >
@@ -1818,7 +1870,19 @@ export function GeographyCascade({
               <div className="relative" ref={countryTriggerRef}>
                 <div
                   onClick={() => openDropdown('country', countryTriggerRef)}
+                  role="button"
+                  tabIndex={disabled ? -1 : 0}
+                  aria-disabled={disabled}
+                  data-missing-field={missingFields.includes('country') ? 'true' : undefined}
+                  aria-label={missingFields.includes('country') ? 'Select ' + COMPETITION_FIELD_LABELS.country : undefined}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      openDropdown('country', countryTriggerRef);
+                    }
+                  }}
                   className={`w-full px-2.5 py-1.5 rounded-lg bg-app-primary dark:bg-slate-950 border text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer ${
+                    missingFields.includes('country') ? 'border-rose-600 dark:border-rose-400 ring-1 ring-rose-500/30' :
                     countryRel.isPrimary ? 'border-sky-500/50 shadow-sm shadow-sky-950/20' : 'border-app-primary dark:border-slate-700'
                   }`}
                 >
@@ -1878,7 +1942,19 @@ export function GeographyCascade({
               <div className="relative" ref={organizerTriggerRef}>
                 <div
                   onClick={() => openDropdown('organizer', organizerTriggerRef)}
+                  role="button"
+                  tabIndex={disabled ? -1 : 0}
+                  aria-disabled={disabled}
+                  data-missing-field={missingFields.includes('organizer') ? 'true' : undefined}
+                  aria-label={missingFields.includes('organizer') ? 'Select ' + COMPETITION_FIELD_LABELS.organizer : undefined}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      openDropdown('organizer', organizerTriggerRef);
+                    }
+                  }}
                   className={`w-full px-2.5 py-1.5 rounded-lg bg-app-primary dark:bg-slate-950 border text-xs text-left text-app-primary dark:text-slate-200 flex items-center justify-between hover:border-[color:var(--border-hover)] dark:hover:border-slate-600 transition cursor-pointer ${
+                    missingFields.includes('organizer') ? 'border-rose-600 dark:border-rose-400 ring-1 ring-rose-500/30' :
                     orgRel.isPrimary ? 'border-emerald-500/50 shadow-sm shadow-emerald-950/20' : 'border-app-primary dark:border-slate-700'
                   }`}
                 >
@@ -1957,7 +2033,7 @@ export function GeographyCascade({
           {showProvenance && (
             <div className="mx-2 mb-2 p-2.5 rounded-lg bg-app-secondary dark:bg-slate-900 border border-app-primary dark:border-slate-800 space-y-2">
               <p className="font-semibold text-sky-800 dark:text-sky-300">
-                Suggested Jurisdiction &amp; Scope Audit Details
+                Suggested Federation &amp; Scope Details
               </p>
               <div className="p-2.5 rounded bg-app-primary dark:bg-slate-950/70 border border-app-primary dark:border-slate-800 space-y-2 text-xs">
                 {sourceField && sourceValue && (

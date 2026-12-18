@@ -180,7 +180,7 @@ export default function CompetitionImportersPage() {
 
           <div className="w-full">
             <div className={activeTab === 'owlcms' ? 'block' : 'hidden'}>
-              <OwlcmsUploader />
+              <OwlcmsUploader adminMode />
             </div>
             <div className={activeTab === 'iwf' ? 'block' : 'hidden'}>
               <IwfUploader />

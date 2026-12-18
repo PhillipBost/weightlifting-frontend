@@ -12,7 +12,7 @@ export function useIsLocalhost() {
 
 export function LocalhostBadge({ dashboard = false }) {
   return (
-    <span className="inline-flex w-fit items-center rounded-full border border-amber-500/40 bg-amber-100 dark:bg-amber-950 px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-amber-800 dark:text-amber-300">
+    <span className="inline-flex w-fit self-center items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-amber-800 dark:text-amber-300">
       {dashboard ? 'Contains localhost-only tools' : 'Localhost Required'}
     </span>
   );
