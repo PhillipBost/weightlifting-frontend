@@ -1,624 +1,247 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Trash2,
-  ChevronDown,
-  ChevronUp,
-  RefreshCw,
-  Calendar,
-  MapPin,
-  Users,
-  ShieldAlert,
-  Loader2,
-  Sparkles,
-  BookmarkPlus,
-  UploadCloud,
-  X,
-  Search,
-  RotateCcw
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
-interface EnrichAuditReport {
-  meet_id: number;
-  meet_name: string;
-  parent_format_version: string;
-  uploaded_format_version: string;
-  lifters_updated: number;
-  results_updated: number;
-  stats: {
-    birth_dates_added: number;
-    birth_years_added: number;
-    memberships_added: number;
-    clubs_added: number;
-    categories_updated: number;
-  };
-  athletes: Array<{
-    lifter_id: number;
-    athlete_name: string;
-    changes: Array<{ field: string; label: string; value: any }>;
-  }>;
+type Review = {
+  requestId: string; requestKind: 'revision' | 'exact_duplicate'; status: string;
+  fileName: string; explanation: string; submitterName: string; submitterEmail: string;
+  createdAt: string; parentMeetId: number; decisionNotes?: string; appliedVersion?: number;
+  createdMeetId?: number; archivePath?: string; parent: { meet_name: string; start_date: string; revision_version: number };
+};
+type Candidate = { resultId: number; lifterId: number; athleteName: string; category: string; total: number };
+type Change = { from: unknown; to: unknown };
+type Entry = {
+  athleteName: string; category?: string; total?: number; birthYear?: number; gender?: string;
+  proposedKey: string; candidateResults?: Candidate[]; fields?: Record<string, Change>;
+  changes?: Record<string, Change>; resultCategoryBackfill?: Change;
+  totalInconsistentWithAttempts?: boolean; resultFields?: Record<string, unknown>;
+  proposedResultFields?: Record<string, unknown>;
+};
+const buckets = {
+  metadataBackfills: 'Missing profile and category details',
+  resultCorrections: 'Result corrections',
+  addedAthletes: 'Additional athletes',
+  ambiguousMatches: 'Athletes with multiple possible matches',
+  omissions: 'Existing results without a confirmed match (kept)'
+};
+type Preview = Record<keyof typeof buckets, Entry[]> & {
+  parentVersion: number; fileHash: string; previewDigest: string;
+};
+type Choice = { mode: 'skip' } | { mode: 'map_result'; resultId: number } | { mode: 'map_lifter'; lifterId: number };
+const control = 'max-w-full rounded-lg border border-app-primary bg-app-primary px-3 py-2 text-sm text-app-primary disabled:opacity-50';
+const primary = 'rounded-lg bg-indigo-700 px-3 py-2 font-semibold text-white disabled:opacity-50';
+const statuses = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', rolled_back: 'Rolled back', all: 'All' };
+
+async function api(path: string, body?: object) {
+  const response = await fetch('/api/owlcms/pending' + path, body
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    : { cache: 'no-store' });
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Could not load review.'), { code: data.code });
+  return data;
 }
 
-interface PendingMeet {
-  storage_file_name: string;
-  storage_path: string;
-  storage_bytes: number;
-  raw_payload_hash: string | null;
-  created_at: string;
-  meet_name: string;
-  start_date: string | null;
-  end_date: string | null;
-  city: string | null;
-  country: string | null;
-  format_version: string;
-  athlete_count: number;
-  parent_meet_id: number | null;
-  parent_meet: {
-    meet_id: number;
-    meet_name: string;
-    start_date: string | null;
-    format_version: string;
-    created_at: string;
-  } | null;
-  athletes_preview: Array<{
-    name: string;
-    gender: string | null;
-    category: string | null;
-    birthYear: string | number | null;
-  }>;
-  status?: 'PENDING' | 'APPROVED' | 'REJECTED';
-  resolution_action?: string;
-  resolved_at?: string | null;
-  resolved_by?: string | null;
-  resolved_meet_id?: number | null;
-  history_file_name?: string | null;
-  can_revert?: boolean;
+function ProfilePicker({ entry, select }: { entry: Entry; select: (choice: Choice | undefined) => void }) {
+  const [query, setQuery] = useState(entry.athleteName);
+  const [profiles, setProfiles] = useState<{ lifter_id: number; athlete_name: string; birth_year: number; club_name: string }[]>([]);
+  const [message, setMessage] = useState('');
+  return <div className="mt-2 flex flex-wrap gap-2">
+    <input aria-label="Athlete name" className={control} value={query} onChange={e => setQuery(e.target.value)} />
+    <button className={control} disabled={query.trim().length < 2} onClick={async () => {
+      try {
+        const data = await api('?athlete=' + encodeURIComponent(query.trim()));
+        if (profiles.map(p => p.lifter_id).join() !== data.athletes.map((p: { lifter_id: number }) => p.lifter_id).join()) select(undefined);
+        setProfiles(data.athletes);
+        setMessage(data.athletes.length ? '' : 'No matching profiles found.');
+      } catch { setMessage('Profile search failed. Try again.'); }
+    }}>Search profiles</button>
+    <select key={profiles.map(p => p.lifter_id).join()} className={control} aria-label={'Profile for ' + entry.athleteName}
+      onChange={e => select(!e.target.value ? undefined : e.target.value === 'skip' ? { mode: 'skip' } :
+        { mode: 'map_lifter', lifterId: Number(e.target.value) })}>
+      <option value="">Select a profile or skip</option><option value="skip">Skip</option>
+      {profiles.map(p => <option key={p.lifter_id} value={p.lifter_id}>
+        {[p.athlete_name, p.birth_year, p.club_name, '#' + p.lifter_id].filter(Boolean).join(' / ')}
+      </option>)}
+    </select>
+    <p role="status">{message}</p>
+  </div>;
 }
 
-type QuarantineStatusFilter = 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL';
-
-interface QuarantineReviewQueueProps {
-  onCountChange?: (count: number) => void;
+function display(value: unknown) {
+  return value == null ? 'Empty' : String(value);
 }
 
-export function QuarantineReviewQueue({ onCountChange }: QuarantineReviewQueueProps) {
-  const [meets, setMeets] = useState<PendingMeet[]>([]);
-  const [statusFilter, setStatusFilter] = useState<QuarantineStatusFilter>('PENDING');
-  const [counts, setCounts] = useState<{ pending: number; approved: number; rejected: number; all: number }>({
-    pending: 0,
-    approved: 0,
-    rejected: 0,
-    all: 0,
-  });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [expandedFileName, setExpandedFileName] = useState<string | null>(null);
-  const [actionInProgress, setActionInProgress] = useState<string | null>(null);
-  const [statusNotice, setStatusNotice] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
-  const [enrichAudit, setEnrichAudit] = useState<EnrichAuditReport | null>(null);
-  const [auditSearchTerm, setAuditSearchTerm] = useState('');
-
-  const fetchPendingMeets = async (targetStatus: QuarantineStatusFilter = statusFilter) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/owlcms/pending?status=${targetStatus}`);
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to fetch quarantined meets');
-      }
-      setMeets(data.meets || []);
-      if (data.counts) {
-        setCounts(data.counts);
-        if (onCountChange) onCountChange(data.counts.pending ?? 0);
-      } else if (onCountChange && targetStatus === 'PENDING') {
-        onCountChange(data.meets?.length || 0);
-      }
-    } catch (err: any) {
-      setError(err.message || 'Error loading quarantined meets');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchPendingMeets(statusFilter);
-  }, [statusFilter]);
-
-  const handleAction = async (
-    fileName: string,
-    action: 'reject_delete' | 'reject_keep' | 'accept_upload' | 'accept_enrich',
-    parentMeetId?: number | null
-  ) => {
-    if (action === 'reject_delete') {
-      const confirmed = window.confirm(
-        `Permanently delete ${fileName} from quarantine? This cannot be undone.`
-      );
-      if (!confirmed) return;
-    }
-
-    if (action === 'reject_keep') {
-      const confirmed = window.confirm(
-        `Reject and keep ${fileName}? Its SHA-256 hash will be blocklisted from future imports.`
-      );
-      if (!confirmed) return;
-    }
-
-    setActionInProgress(fileName);
-    setStatusNotice(null);
-
-    try {
-      const res = await fetch('/api/owlcms/pending/action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName, action, parentMeetId })
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || `Failed to execute ${action}`);
-      }
-
-      if (data.audit) {
-        setEnrichAudit(data.audit);
-      }
-
-      setStatusNotice({ text: data.message, type: 'success' });
-      await fetchPendingMeets(statusFilter);
-    } catch (err: any) {
-      setStatusNotice({ text: err.message, type: 'error' });
-    } finally {
-      setActionInProgress(null);
-    }
-  };
-
-  const handleRevert = async (meet: PendingMeet) => {
-    if (meet.resolution_action === 'accept_upload') {
-      const confirmed = window.confirm(
-        `Revert "${meet.meet_name}" back to Pending? This will delete Meet #${meet.resolved_meet_id || '?'}, its results, any orphaned lifters, and any cross-federation meet/athlete links created for it.`
-      );
-      if (!confirmed) return;
-    } else if (meet.resolution_action === 'accept_enrich') {
-      const confirmed = window.confirm(
-        `Revert enrichment for "${meet.meet_name}" back to Pending and restore prior athlete/result fields?`
-      );
-      if (!confirmed) return;
-    }
-
-    const rowKey = meet.history_file_name || meet.storage_file_name;
-    setActionInProgress(rowKey);
-    setStatusNotice(null);
-
-    try {
-      const res = await fetch('/api/owlcms/pending/action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'revert_to_pending',
-          fileName: meet.storage_file_name,
-          historyFileName: meet.history_file_name || undefined,
-          archivePath: meet.storage_path || undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to revert meet back to pending');
-      }
-      setStatusNotice({ text: data.message, type: 'success' });
-      await fetchPendingMeets(statusFilter);
-    } catch (err: any) {
-      setStatusNotice({ text: err.message, type: 'error' });
-    } finally {
-      setActionInProgress(null);
-    }
-  };
-
-  return (
-    <div className="w-full space-y-4">
-      {/* Header Banner */}
-      <div className="p-4 sm:p-5 rounded-2xl card-primary shadow-sm space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-400">
-              <ShieldAlert className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-app-primary flex items-center gap-2 flex-wrap">
-                <span>OWLCMS Meet Collision Quarantine</span>
-                <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-                  {counts.pending} Pending
-                </span>
-              </h3>
-              <p className="text-xs text-app-secondary mt-0.5">
-                Populated manually when you upload an OWLCMS file on the <strong>Admin → Data Pipelines &amp; Importers → Upload OWLCMS</strong> page (<code>/admin/importers</code>) and its meet name and date match a meet already in the database. Held safely in storage until you choose an action below.
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => fetchPendingMeets(statusFilter)}
-            disabled={loading}
-            className="p-2 text-app-secondary hover:text-app-primary rounded-lg hover:bg-app-surface transition disabled:opacity-50"
-            title="Refresh Queue"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-
-        {/* Status Filter Tabs */}
-        <div className="pt-2.5 border-t border-app-primary flex items-center gap-1.5 flex-wrap">
-          {([
-            { id: 'PENDING', label: `Pending (${counts.pending})` },
-            { id: 'APPROVED', label: `Approved (${counts.approved})` },
-            { id: 'REJECTED', label: `Rejected (${counts.rejected})` },
-            { id: 'ALL', label: `All (${counts.all})` },
-          ] as Array<{ id: QuarantineStatusFilter; label: string }>).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className={`px-3 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
-                statusFilter === tab.id
-                  ? 'bg-app-secondary text-app-primary shadow-sm border border-app-primary'
-                  : 'text-app-secondary hover:text-app-primary hover:bg-app-surface'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Global Status Notice */}
-      {statusNotice && (
-        <div
-          className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 ${
-            statusNotice.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
-          }`}
-        >
-          {statusNotice.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-800 dark:text-emerald-400 flex-shrink-0" />
-          ) : (
-            <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 flex-shrink-0" />
-          )}
-          <span>{statusNotice.text}</span>
-        </div>
-      )}
-
-      {/* Granular Enrichment Audit Report */}
-      {enrichAudit && (
-        <div className="p-5 rounded-2xl card-primary border border-sky-500/40 shadow-xl space-y-4">
-          <div className="flex items-start justify-between gap-3 pb-3 border-b border-app-primary">
-            <div>
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-sky-800 dark:text-sky-400" />
-                <h4 className="text-sm font-bold text-app-primary">
-                  Enrichment Audit Report: Meet #{enrichAudit.meet_id} ({enrichAudit.meet_name})
-                </h4>
-              </div>
-              <p className="text-xs text-app-secondary mt-0.5">
-                Target Meet format: <span className="font-mono text-app-primary">v{enrichAudit.parent_format_version}</span> | Upload format: <span className="font-mono text-app-primary">v{enrichAudit.uploaded_format_version}</span>
-              </p>
-            </div>
-            <button
-              onClick={() => setEnrichAudit(null)}
-              className="p-1 text-app-tertiary dark:text-app-muted hover:text-app-primary rounded-lg hover:bg-app-surface transition"
-              title="Close Audit Report"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Metric Pills */}
-          {enrichAudit.lifters_updated > 0 ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary text-center">
-                  <div className="text-xs text-app-secondary font-medium">🎂 Birth Dates</div>
-                  <div className="text-lg font-bold text-emerald-800 dark:text-emerald-400">+{enrichAudit.stats.birth_dates_added}</div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary text-center">
-                  <div className="text-xs text-app-secondary font-medium">🪪 Memberships</div>
-                  <div className="text-lg font-bold text-sky-800 dark:text-sky-400">+{enrichAudit.stats.memberships_added}</div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary text-center">
-                  <div className="text-xs text-app-secondary font-medium">🏢 Clubs</div>
-                  <div className="text-lg font-bold text-indigo-800 dark:text-indigo-400">+{enrichAudit.stats.clubs_added}</div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.03] border border-app-primary text-center">
-                  <div className="text-xs text-app-secondary font-medium">🏷️ Categories</div>
-                  <div className="text-lg font-bold text-amber-800 dark:text-amber-400">+{enrichAudit.stats.categories_updated}</div>
-                </div>
-              </div>
-
-              {/* Search and Details */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-app-secondary">
-                    Modified Athletes ({enrichAudit.athletes.length})
-                  </span>
-                  <div className="relative w-48">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-app-tertiary dark:text-app-muted" />
-                    <input
-                      type="text"
-                      placeholder="Filter athletes..."
-                      value={auditSearchTerm}
-                      onChange={(e) => setAuditSearchTerm(e.target.value)}
-                      className="w-full pl-8 pr-2.5 py-1 text-xs rounded-lg bg-app-secondary border border-app-primary text-app-primary placeholder:text-app-tertiary dark:placeholder:text-app-muted focus:outline-none focus:border-sky-500"
-                    />
-                  </div>
-                </div>
-
-                <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1 font-mono text-xs">
-                  {enrichAudit.athletes
-                    .filter((a) =>
-                      a.athlete_name.toLowerCase().includes(auditSearchTerm.toLowerCase()) ||
-                      a.changes.some((c) => c.value?.toString().toLowerCase().includes(auditSearchTerm.toLowerCase()))
-                    )
-                    .map((ath) => (
-                      <div
-                        key={ath.lifter_id}
-                        className="p-2.5 rounded-xl bg-app-primary dark:bg-white/[0.02] border border-app-primary flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-app-primary">{ath.athlete_name}</span>
-                          <span className="text-[10px] text-app-tertiary dark:text-app-muted">ID #{ath.lifter_id}</span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {ath.changes.map((ch, idx) => (
-                            <span
-                              key={idx}
-                              className="px-2 py-0.5 rounded-md bg-app-secondary text-app-secondary border border-app-primary text-[11px] flex items-center gap-1"
-                            >
-                              <span className="text-app-tertiary dark:text-app-muted font-sans">{ch.label}:</span>
-                              <span className="text-sky-800 dark:text-sky-400 font-semibold">{String(ch.value)}</span>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-900 dark:text-amber-200 space-y-1">
-              <div className="font-bold flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
-                <CheckCircle2 className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
-                Zero Overwrites Needed
-              </div>
-              <p className="text-app-secondary">
-                Meet #{enrichAudit.meet_id} already contains complete athlete records. No missing fields were identified, and no existing data was overwritten. The uploaded file has been archived safely.
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Global Error */}
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-800 dark:text-rose-300 text-sm flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 flex-shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Loading State */}
-      {loading && meets.length === 0 && (
-        <div className="p-12 text-center rounded-2xl card-primary text-app-secondary space-y-2 shadow-sm">
-          <Loader2 className="w-6 h-6 animate-spin mx-auto text-sky-800 dark:text-sky-400" />
-          <p className="text-xs">Checking for files held for review...</p>
-        </div>
-      )}
-
-      {/* Empty State */}
-      {!loading && meets.length === 0 && (
-        <div className="p-12 text-center rounded-2xl card-primary text-app-secondary space-y-2 shadow-sm">
-          <CheckCircle2 className="w-8 h-8 text-emerald-800 dark:text-emerald-400 mx-auto" />
-          <h4 className="text-sm font-semibold text-app-primary">Review Queue Clear</h4>
-          <p className="text-xs text-app-tertiary dark:text-app-muted max-w-sm mx-auto">
-            No files held for review. When an uploaded file matches an existing meet, it appears here for your review.
-          </p>
-        </div>
-      )}
-
-      {/* Meets List */}
-      <div className="space-y-3">
-        {meets.map((m) => {
-          const itemKey = m.history_file_name || m.storage_file_name;
-          const isExpanded = expandedFileName === itemKey;
-          const isActing = actionInProgress === itemKey || actionInProgress === m.storage_file_name;
-          const itemStatus = m.status || 'PENDING';
-
-          return (
-            <div
-              key={itemKey}
-              className="rounded-2xl card-primary shadow-sm overflow-hidden transition-all"
-            >
-              {/* Card Summary Header */}
-              <div className="p-4 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-app-primary text-base truncate">{m.meet_name}</span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-app-secondary text-app-secondary border border-app-primary">
-                        v{m.format_version}
-                      </span>
-                      {itemStatus === 'PENDING' ? (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-                          Held for Review
-                        </span>
-                      ) : itemStatus === 'APPROVED' ? (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
-                          {m.resolution_action === 'accept_enrich'
-                            ? `Approved (Enriched Meet #${m.resolved_meet_id || '?'})`
-                            : `Approved (Created Meet #${m.resolved_meet_id || '?'})`}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/30">
-                          Rejected (Blocklisted)
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Metadata Row */}
-                    <div className="flex items-center gap-4 text-xs text-app-secondary flex-wrap">
-                      {m.start_date && (
-                        <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted" />
-                          {m.start_date}
-                        </span>
-                      )}
-                      {m.city && (
-                        <span className="flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted" />
-                          {m.city}
-                        </span>
-                      )}
-                      <span className="flex items-center gap-1">
-                        <Users className="w-3.5 h-3.5 text-app-tertiary dark:text-app-muted" />
-                        {m.athlete_count} {m.athlete_count === 1 ? 'athlete' : 'athletes'}
-                      </span>
-                      <span className="text-app-tertiary dark:text-app-muted font-mono text-[11px]">
-                        {(m.storage_bytes / 1024).toFixed(1)} KB (.gz)
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Toggle Preview Button */}
-                  <button
-                    onClick={() => setExpandedFileName(isExpanded ? null : itemKey)}
-                    className="self-start sm:self-center px-3 py-1.5 text-xs font-medium rounded-xl bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-app-primary border border-app-primary transition flex items-center gap-1 flex-shrink-0 cursor-pointer"
-                  >
-                    <span>{isExpanded ? 'Hide Roster' : 'Preview Roster'}</span>
-                    {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-
-                  {/* Collision Alert Notice */}
-                  {m.parent_meet && (
-                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        <AlertTriangle className="w-4 h-4 text-amber-800 dark:text-amber-400 flex-shrink-0" />
-                        <span>
-                          Matches existing Meet #{m.parent_meet.meet_id}: <strong>&quot;{m.parent_meet.meet_name}&quot;</strong> (v{m.parent_meet.format_version}, {m.parent_meet.start_date})
-                        </span>
-                      </div>
-                      <span className="text-[11px] font-mono text-amber-800 dark:text-amber-300/80 flex-shrink-0 hidden md:inline">
-                        Same Name &amp; Date
-                      </span>
-                    </div>
-                  )}
-
-                {/* Decision Buttons */}
-                {itemStatus === 'PENDING' ? (
-                  <div className="pt-2 border-t border-app-primary flex flex-wrap items-center justify-between gap-2">
-                    {/* Option 4 (Recommended): Update Existing Meet */}
-                    <button
-                      onClick={() => handleAction(m.storage_file_name, 'accept_enrich', m.parent_meet_id)}
-                      disabled={isActing || !m.parent_meet_id}
-                      className="px-3.5 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-sky-700 dark:from-sky-600 to-indigo-700 dark:to-indigo-600 hover:from-sky-800 dark:hover:from-sky-500 hover:to-indigo-800 dark:hover:to-indigo-500 text-white shadow-lg shadow-sky-600/20 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                      title="Merge missing athlete data, birthdates, and clubs into existing meet without creating duplicates"
-                    >
-                      {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-sky-900 dark:text-sky-200" />}
-                      <span>Update Existing Meet #{m.parent_meet_id || '?'}</span>
-                    </button>
-
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {/* Option 3: Accept & Upload as New */}
-                      <button
-                        onClick={() => handleAction(m.storage_file_name, 'accept_upload')}
-                        disabled={isActing}
-                        className="px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                        title="Import as a completely new separate meet in the database"
-                      >
-                        <UploadCloud className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400" />
-                        <span>Import as New Meet</span>
-                      </button>
-
-                      {/* Option 2: Reject & Keep (Blocklist Hash) */}
-                      <button
-                        onClick={() => handleAction(m.storage_file_name, 'reject_keep')}
-                        disabled={isActing}
-                        className="px-3 py-2 text-xs font-medium rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                        title="Keep file in backup archive and block future uploads of this identical file"
-                      >
-                        <BookmarkPlus className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400" />
-                        <span>Ignore &amp; Block Future Uploads</span>
-                      </button>
-
-                      {/* Option 1: Reject & Delete */}
-                      <button
-                        onClick={() => handleAction(m.storage_file_name, 'reject_delete')}
-                        disabled={isActing}
-                        className="px-3 py-2 text-xs font-medium rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-800 dark:text-rose-300 border border-rose-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                        title="Permanently delete this backup file"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-rose-800 dark:text-rose-400" />
-                        <span>Delete Upload</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="pt-2 border-t border-app-primary flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-app-tertiary dark:text-app-muted">
-                      {m.resolved_by ? `Resolved by ${m.resolved_by}` : 'Resolved'}
-                    </span>
-                    {m.can_revert && (
-                      <button
-                        type="button"
-                        onClick={() => handleRevert(m)}
-                        disabled={isActing}
-                        className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                        title="Undo this decision and move the upload back into Pending Quarantine"
-                      >
-                        {isActing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
-                        <span>Revert to Pending</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Collapsible Athlete Roster Preview */}
-              {isExpanded && (
-                <div className="p-4 border-t border-app-primary bg-app-tertiary space-y-2 text-xs">
-                  <div className="flex items-center justify-between text-app-secondary font-semibold uppercase text-[10px] tracking-wider pb-1 border-b border-app-primary">
-                    <span>Uploaded Athlete Roster Preview (First 50)</span>
-                    <span>Total: {m.athlete_count}</span>
-                  </div>
-
-                  <div className="max-h-60 overflow-y-auto space-y-1 pr-1 font-mono text-[11px]">
-                    {m.athletes_preview.length === 0 ? (
-                      <p className="text-app-tertiary dark:text-app-muted italic py-2">No athlete records found in file.</p>
-                    ) : (
-                      m.athletes_preview.map((ath, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between p-1.5 rounded bg-app-primary dark:bg-white/[0.03] border border-app-primary"
-                        >
-                          <span className="text-app-primary font-medium truncate">{ath.name}</span>
-                          <div className="flex items-center gap-3 text-app-secondary flex-shrink-0 text-[10px]">
-                            {ath.gender && <span>{ath.gender}</span>}
-                            {ath.category && <span className="text-sky-800 dark:text-sky-400">{ath.category}</span>}
-                            {ath.birthYear && <span>b. {ath.birthYear}</span>}
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
+function Comparison({ row, done }: { row: Review; done: (message: string) => void }) {
+  const [preview, setPreview] = useState<Preview>();
+  const [choices, setChoices] = useState<Record<string, Choice | undefined>>({});
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const key = useRef('');
+  const [metadata, setMetadata] = useState(true);
+  const [corrections, setCorrections] = useState(true);
+  const [add, setAdd] = useState(false);
+  const ready = preview && preview.ambiguousMatches.every(a => choices[a.proposedKey]) &&
+    (!add || preview.addedAthletes.every(a => choices[a.proposedKey]));
+  const applicable = preview && (
+    (metadata && preview.metadataBackfills.length > 0) ||
+    (corrections && (preview.resultCorrections.length > 0 || preview.ambiguousMatches.some(a => choices[a.proposedKey]?.mode === 'map_result'))) ||
+    (add && preview.addedAthletes.some(a => choices[a.proposedKey]?.mode === 'map_lifter'))
   );
+  async function run(action: string, message?: string) {
+    if (message && !window.confirm(message)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const base = { requestId: row.requestId, parentMeetId: row.parentMeetId };
+      if (action === 'preview') {
+        setPreview(undefined);
+        setChoices({});
+        setPreview(await api('/preview', base));
+        key.current = crypto.randomUUID();
+        return;
+      }
+      const result = await api('/action', {
+        ...base, action, decisionNotes: notes,
+        ...(['accept_enrich', 'accept_upload'].includes(action) && preview && {
+          expectedParentVersion: preview.parentVersion, expectedFileHash: preview.fileHash,
+          previewDigest: preview.previewDigest, idempotencyKey: key.current, resolutions: choices,
+          options: { applyMetadataBackfills: metadata, applyResultCorrections: corrections, applyAddedAthletes: add }
+        })
+      });
+      if (action === 'repair_storage' || result.created_meet_id) {
+        done(result.storageSyncPending ? 'Approval recorded. Retry archive synchronization from Approved requests.' :
+          action === 'repair_storage' ? 'Archive synchronized.' : 'Published separate competition #' + result.created_meet_id + '.');
+        return;
+      }
+      done((action === 'rollback' ? 'Revision rolled back.' : action.startsWith('reject') ? 'Request rejected.' :
+        'Approved. Profiles updated: ' + result.lifters_updated + '. Results updated: ' + result.results_updated +
+        '. Results added: ' + result.results_inserted + '.') +
+        (result.storageSyncPending ? ' Archive synchronization is pending. Check storage before retrying.' : ''));
+    } catch (e) {
+      if ((e as { code?: string }).code === 'STALE_PREVIEW') setPreview(undefined);
+      setError(e instanceof Error ? e.message : 'Review failed.');
+    } finally { setBusy(false); }
+  }
+  const latest = Boolean(row.createdMeetId) || row.appliedVersion === row.parent.revision_version;
+  if (row.status !== 'pending' && row.status !== 'approved') return null;
+  return <fieldset disabled={busy} className="min-w-0 space-y-3">
+    {row.status === 'pending' && <>
+      <button className={control} onClick={() => run('preview')}>{preview ? 'Refresh comparison' : 'Compare with published results'}</button>
+      {preview && <>
+        <p>Published version {preview.parentVersion}. Applying corrections updates the existing competition and retains omitted results.</p>
+        {(Object.keys(buckets) as (keyof typeof buckets)[]).map(bucket =>
+          <details key={bucket} className="rounded-lg border border-app-primary p-3">
+            <summary className="cursor-pointer font-semibold">{buckets[bucket]} ({preview[bucket].length})</summary>
+            <ul className="max-h-96 divide-y divide-app-primary overflow-auto">
+              {preview[bucket].map((entry, index) => {
+                const changes = entry.fields || entry.changes || (entry.resultCategoryBackfill ? { category: entry.resultCategoryBackfill } : {});
+                const select = (choice: Choice | undefined) => setChoices(old => ({ ...old, [entry.proposedKey]: choice }));
+                return <li key={index} className="space-y-1 py-3">
+                  <strong>{[entry.athleteName, entry.gender, entry.birthYear, entry.category, entry.total != null && entry.total + ' kg'].filter(Boolean).join(' / ')}</strong>
+                  {entry.totalInconsistentWithAttempts && <p className="text-amber-800 dark:text-amber-300">Reported total differs from recorded attempts.</p>}
+                  {Object.entries(changes).map(([name, change]) => <p key={name}>
+                    {name.replaceAll('_', ' ')}: {display(change.from)} &rarr; {display(change.to)}
+                  </p>)}
+                  {(entry.resultFields || entry.proposedResultFields) && <p className="text-xs text-app-secondary">
+                    {Object.entries(entry.resultFields || entry.proposedResultFields || {}).map(([name, value]) =>
+                      name.replaceAll('_', ' ') + ': ' + display(value)).join(' / ')}
+                  </p>}
+                  {entry.candidateResults && <select className={control} aria-label={'Result for ' + entry.athleteName}
+                    value={choices[entry.proposedKey]?.mode === 'skip' ? 'skip' : (choices[entry.proposedKey] as { resultId?: number })?.resultId ?? ''}
+                    onChange={e => select(!e.target.value ? undefined : e.target.value === 'skip' ? { mode: 'skip' } :
+                      { mode: 'map_result', resultId: Number(e.target.value) })}>
+                    <option value="">Select a result or skip</option><option value="skip">Skip</option>
+                    {entry.candidateResults.map(c => <option key={c.resultId} value={c.resultId} disabled={!corrections}>
+                      {c.athleteName} / profile #{c.lifterId} / {c.category} / {c.total} kg / result #{c.resultId}
+                    </option>)}
+                  </select>}
+                  {bucket === 'addedAthletes' && add && <ProfilePicker entry={entry} select={select} />}
+                </li>;
+              })}
+            </ul>
+          </details>)}
+        <label className="block"><input type="checkbox" checked={metadata} onChange={e => setMetadata(e.target.checked)} /> Fill missing details</label>
+        <label className="block"><input type="checkbox" checked={corrections} onChange={e => {
+          setCorrections(e.target.checked);
+          setChoices(old => Object.fromEntries(Object.entries(old).filter(([, value]) => value?.mode !== 'map_result')));
+        }} /> Apply result corrections and selected matches</label>
+        {preview.addedAthletes.length > 0 && <label className="block"><input type="checkbox" checked={add} onChange={e => {
+          setAdd(e.target.checked);
+          setChoices(old => Object.fromEntries(Object.entries(old).filter(([k]) => !preview.addedAthletes.some(a => a.proposedKey === k))));
+        }} /> Add selected athletes to the competition</label>}
+        {ready && !applicable && <p>No changes selected or available. Reject this request to close it without changing the published competition.</p>}
+        {!ready && <p className="text-amber-800 dark:text-amber-300">Choose a match or skip each ambiguous athlete and each enabled addition above.</p>}
+      </>}
+    </>}
+    {row.status === 'approved' && !row.archivePath &&
+      <button className={control} onClick={() => run('repair_storage')}>Retry archive synchronization{row.createdMeetId ? ' and publication' : ''}</button>}
+    <label className="block">{row.status === 'approved' ? 'Reason for rollback' : 'Decision notes'}
+      <textarea className={control + ' mt-1 block w-full'} value={notes} onChange={e => setNotes(e.target.value)} />
+    </label>
+    <div className="flex flex-wrap gap-2">
+      {row.status === 'approved' ? <button className={control} disabled={!latest || !notes.trim()}
+        onClick={() => run('rollback', row.createdMeetId ? 'Delete the separate competition #' + row.createdMeetId + ' and its results? The original competition will be retained.' : 'Restore previous values and remove results added by this revision?')}>
+        {row.createdMeetId ? 'Delete separate competition' : latest ? 'Roll back revision' : 'Undo newer revisions first'}</button> : <>
+        <button className={primary} disabled={!ready || !applicable} onClick={() => run('accept_enrich', 'Apply the selected changes to the published competition and advance its version?')}>Approve selected changes</button>
+        {row.requestKind === 'revision' && <button className={control} disabled={!preview}
+          onClick={() => run('accept_upload', 'Import the entire file as a separate competition? The original competition stays unchanged. Comparison selections do not apply.')}>
+          Publish as separate competition
+        </button>}
+        <button className={control} onClick={() => run('reject_delete', 'Reject this request and delete its submitted file?')}>Reject and delete file</button>
+        <button className={control} onClick={() => run('reject_keep', 'Reject this request and block future uploads of this file?')}>Reject and block file</button>
+      </>}
+    </div>
+    {busy && <p role="status">Processing request...</p>}
+    {error && <p role="alert" className="text-rose-800 dark:text-rose-300">{error}</p>}
+  </fieldset>;
 }
 
-export default QuarantineReviewQueue;
+export function QuarantineReviewQueue({ onCountChange }: { onCountChange?: (count: number) => void }) {
+  const [status, setStatus] = useState('pending');
+  const [page, setPage] = useState(0);
+  const [rows, setRows] = useState<Review[]>();
+  const [count, setCount] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const callback = useRef(onCountChange);
+  useEffect(() => { callback.current = onCountChange; }, [onCountChange]);
+  useEffect(() => {
+    let active = true;
+    setRows(undefined);
+    setError('');
+    api('?status=' + status + '&page=' + page).then(data => {
+      if (!active) return;
+      if (page && !data.requests.length) setPage(page - 1);
+      setRows(data.requests);
+      setCount(data.count);
+      callback.current?.(data.pendingCount);
+    }).catch(e => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [status, page, refresh]);
+  return <section className="space-y-4 text-sm text-app-primary">
+    <div className="flex flex-wrap gap-2">
+      {Object.entries(statuses).map(([value, label]) => <button key={value} aria-pressed={value === status}
+        className={value === status ? primary : control} onClick={() => { setStatus(value); setPage(0); setMessage(''); }}>{label}</button>)}
+      <button className={control} onClick={() => setRefresh(n => n + 1)}>Refresh</button>
+    </div>
+    {message && <p role="status">{message}</p>}
+    {error ? <p role="alert">{error}</p> : !rows ? <p>Loading requests...</p> : !rows.length ? <p>No matching review requests.</p> :
+      rows.map(row => <article key={row.requestId} className="space-y-3 break-words rounded-xl border border-app-primary bg-app-secondary p-4">
+        <h3 className="text-base font-semibold"><a href={'/meet/owlcms/' + row.parentMeetId} className="underline">{row.parent.meet_name}</a> / {row.parent.start_date} / {statuses[row.status as keyof typeof statuses]}</h3>
+        <p>{row.requestKind === 'revision' ? 'Possible revision: same competition name and start date, different file.' : 'Exact duplicate: the file matches the original upload. A separate competition cannot be created.'}</p>
+        <p className="text-app-secondary">{row.fileName} / {new Date(row.createdAt).toLocaleString()}</p>
+        <p>{row.submitterName} ({row.submitterEmail})</p>
+        <blockquote className="whitespace-pre-wrap border-l-2 border-indigo-400 pl-3">{row.explanation}</blockquote>
+        {row.createdMeetId && row.archivePath && <a className="underline" href={'/meet/owlcms/' + row.createdMeetId}>View separate competition #{row.createdMeetId}</a>}
+        {row.decisionNotes && <p>Decision notes: {row.decisionNotes}</p>}
+        {row.status === 'approved' && !row.archivePath && <p>Archive synchronization pending.</p>}
+        <Comparison row={row} done={text => { setMessage(text); setRefresh(n => n + 1); }} />
+      </article>)}
+    {count > 25 && <div className="flex gap-3">
+      <button className={control} disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
+      <button className={control} disabled={(page + 1) * 25 >= count} onClick={() => setPage(page + 1)}>Next</button>
+    </div>}
+  </section>;
+}

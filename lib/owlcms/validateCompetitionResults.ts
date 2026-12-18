@@ -1,7 +1,8 @@
 // Signed actual lift fields are the authoritative individual attempt evidence.
 const ACTUAL_LIFT_FIELDS = [
-  'snatch1ActualLift', 'snatch2ActualLift', 'snatch3ActualLift',
-  'cleanJerk1ActualLift', 'cleanJerk2ActualLift', 'cleanJerk3ActualLift'
+  ['snatch1ActualLift', 'snatch1'], ['snatch2ActualLift', 'snatch2'], ['snatch3ActualLift', 'snatch3'],
+  ['cleanJerk1ActualLift', 'cj1', 'cleanJerk1'], ['cleanJerk2ActualLift', 'cj2', 'cleanJerk2'],
+  ['cleanJerk3ActualLift', 'cj3', 'cleanJerk3']
 ] as const;
 
 function finiteLiftValue(value: unknown): number | null {
@@ -24,7 +25,9 @@ export function validateCompetitionResults(athletes: unknown[]) {
     let athleteMade = 0;
     let athleteFailed = 0;
 
-    for (const field of ACTUAL_LIFT_FIELDS) {
+    for (const aliases of ACTUAL_LIFT_FIELDS) {
+      const field = aliases.find(key => record[key] != null);
+      if (!field) continue;
       const lift = finiteLiftValue(record[field]);
       if (lift === null || lift === 0) continue;
       if (lift > 0) athleteMade++;
@@ -37,7 +40,7 @@ export function validateCompetitionResults(athletes: unknown[]) {
       failedAttempts += athleteFailed;
       if (athleteMade) athletesWithMadeLifts++;
       else athletesWithOnlyMisses++;
-    } else if (['bestSnatch', 'bestCleanJerk', 'total'].some(field => (finiteLiftValue(record[field]) ?? 0) > 0)) {
+    } else if (['bestSnatch', 'bestCleanJerk', 'bestCj', 'total'].some(field => (finiteLiftValue(record[field]) ?? 0) > 0)) {
       // A positive result summary establishes lifting activity without inventing individual attempts.
       athletesWithAttempts++;
       athletesWithMadeLifts++;

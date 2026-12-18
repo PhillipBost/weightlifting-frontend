@@ -66,6 +66,9 @@ export interface ImportSummary {
     bulk_insert_ms: number;
     total_ms: number;
   };
+  collisionType?: 'exact_duplicate' | 'revision';
+  existingMeet?: { meet_id: number; meet_name: string };
+  pendingReview?: boolean;
   isExactDuplicate?: boolean;
   isRevision?: boolean;
   skipped?: boolean;
@@ -261,7 +264,7 @@ function fileStatus(item: FileOutcome) {
       return item.dryRun
       ? (item.result?.validation?.has_results === true ? 'Results verified' : 'File accepted')
       : 'Imported';
-    case 'staged_revision': return item.dryRun ? 'Would need review' : 'Held for review';
+    case 'staged_revision': return item.result?.pendingReview ? 'Review pending' : 'Possible revision - not imported';
     case 'exact_duplicate': return 'Duplicate skipped';
     case 'error': return item.result?.code === 'NO_LIFTING_RESULTS' ? 'Rejected · No lifting results' : 'Failed';
   }
@@ -327,6 +330,11 @@ function CompletedFileResults({ queue }: { queue: BatchItem[] }) {
                         {!duplicate && (
                           <p className={`font-semibold ${style.text}`}>{fileStatus(outcome)}</p>
                         )}
+                        {outcome.result?.existingMeet && (
+                          <a href={`#${competitionCardId(item.id)}`} className="inline-block font-semibold underline">
+                            {item.result?.pendingReview ? 'Review pending' : 'View review options'}
+                          </a>
+                        )}
                         {validation && <LiftingResultsSummary validation={validation} />}
                         {outcome.errorMessage && <p className="text-rose-800 dark:text-rose-300">{outcome.errorMessage}</p>}
                         {timings && <p className="text-app-secondary">
@@ -343,6 +351,51 @@ function CompletedFileResults({ queue }: { queue: BatchItem[] }) {
         </div>
       )}
     </details>
+  );
+}
+
+function ReviewRequest({ item, onPending }: { item: BatchItem; onPending: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const meet = item.result?.existingMeet;
+  if (!meet) return null;
+  const field = 'mt-1 block w-full rounded-lg border border-app-primary bg-app-primary px-3 py-2 text-sm text-app-primary';
+  return (
+    <div className="space-y-2 text-sm">
+      {item.result?.collisionType === 'revision' && <p>
+        The name and start date match <a className="font-semibold underline" href={`/meet/owlcms/${meet.meet_id}`} target="_blank" rel="noreferrer">{meet.meet_name}</a>.
+      </p>}
+      {error && <p role="alert" className="text-rose-800 dark:text-rose-300">{error}</p>}
+      {item.result?.pendingReview ? <p role="status" className="font-semibold">Review pending for this file</p> :
+        <details>
+          <summary className="cursor-pointer font-semibold text-sky-800 underline dark:text-sky-300">Request administrative review</summary>
+          <form className="mt-3 max-w-xl space-y-3" onSubmit={async event => {
+            event.preventDefault();
+            const fields = Object.fromEntries(new FormData(event.currentTarget));
+            setBusy(true);
+            setError('');
+            try {
+              const response = await fetch('/api/owlcms/upload', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: 'request_review', payload: item.parsedData, fileName: item.fileName,
+                  parentMeetId: meet.meet_id, ...fields })
+              });
+              const data = await response.json();
+              if (data.pendingReview || data.code === 'DUPLICATE_PENDING_REQUEST') onPending();
+              if (!response.ok && data.code !== 'DUPLICATE_PENDING_REQUEST') setError(data.error || 'Could not submit the request.');
+            } catch { setError('Could not confirm submission. Retry to check for an existing request.'); }
+            finally { setBusy(false); }
+          }}>
+            <p>This separate request sends the file and your contact details for follow-up. It does not change published results.</p>
+            <label className="block">Submitter name<input className={field} name="submitterName" required minLength={2} /></label>
+            <label className="block">Contact email<input className={field} type="email" name="submitterEmail" required /></label>
+            <label className="block">What needs to be checked or corrected? (at least 10 characters)
+              <textarea className={field} name="explanation" required minLength={10} />
+            </label>
+            <button disabled={busy} className="rounded-lg bg-indigo-700 px-3 py-2 font-semibold text-white">{busy ? 'Submitting...' : 'Submit review request'}</button>
+          </form>
+        </details>}
+    </div>
   );
 }
 
@@ -441,7 +494,7 @@ function ImportProgress({ queue, batch, ready, dryRun, analyzing, requirements }
     detail = [
       skipped && `${skipped} exact ${skipped === 1 ? 'duplicate' : 'duplicates'} skipped`,
       imported && `${imported} ${batch?.dryRun ? 'accepted' : 'imported'}`,
-      review && `${review} ${batch?.dryRun ? 'would need review' : 'held for review'}`,
+      review && `${review} ${review === 1 ? 'possible revision' : 'possible revisions'} skipped`,
       errors.length && `${errors.length} failed`,
     ].filter(Boolean).join(' · ');
   }
@@ -1069,6 +1122,13 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
           data = { success: false, error: `Failed to parse response (${res.status})` };
         }
 
+        if (data.existingMeet && ['exact_duplicate', 'revision'].includes(data.collisionType)) {
+          recordOutcome(currentItem.id, {
+            status: data.collisionType === 'revision' ? 'staged_revision' : 'exact_duplicate',
+            dryRun: isDryRunMode, result: data
+          });
+          continue;
+        }
         if (!res.ok || !data.success) {
           recordOutcome(currentItem.id, {
             status: 'error',
@@ -1429,6 +1489,9 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
                     {item.errorMessage && (
                       <p className="break-words text-xs text-rose-800 dark:text-rose-300">{item.errorMessage}</p>
                     )}
+                    {item.result?.existingMeet && <ReviewRequest item={item} onPending={() =>
+                      setQueue(previous => previous.map(entry => entry.id === item.id && entry.result
+                        ? { ...entry, result: { ...entry.result, pendingReview: true } } : entry))} />}
                     {item.result?.validation && <LiftingResultsSummary validation={item.result.validation} />}
                     {!item.parseError && (
                       <>

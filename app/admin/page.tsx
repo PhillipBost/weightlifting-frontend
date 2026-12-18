@@ -144,7 +144,7 @@ function AdminDashboard() {
         <AdminCard
           href="/admin/review"
           title="Data Quality &amp; Review Suite"
-          description="Resolve athlete identity issues, review quarantined meets, and respond to support tickets."
+          description="Resolve athlete identity issues, review competition uploads, and respond to support tickets."
           action="Open Review Suite"
           icon={ClipboardCheck}
           accent="indigo"
@@ -157,7 +157,7 @@ function AdminDashboard() {
           )}
           {pendingMeetsCount > 0 && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 border border-amber-400/30 text-amber-800 dark:text-amber-300">
-              {pendingMeetsCount} Quarantined {pendingMeetsCount === 1 ? 'Meet' : 'Meets'}
+              {pendingMeetsCount} {pendingMeetsCount === 1 ? 'Meet Request' : 'Meet Requests'}
             </span>
           )}
           {openTicketsCount > 0 && (
