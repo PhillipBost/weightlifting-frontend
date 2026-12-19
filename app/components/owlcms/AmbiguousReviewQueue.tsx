@@ -394,7 +394,7 @@ export function AmbiguousReviewQueue({
                       3. Administrative Decision Impact
                     </span>
                     <p className="text-app-secondary leading-relaxed">
-                      <strong>Confirm Match</strong> inserts a pairwise edge into <code className="text-emerald-800 dark:text-emerald-400">athlete_aliases</code> (<code className="text-app-tertiary dark:text-app-muted">check_alias_type = 2</code>) and marks <code className="text-emerald-800 dark:text-emerald-400">MATCHED</code>. <strong>Reject &amp; Blacklist</strong> records candidate <code className="text-rose-800 dark:text-rose-400">#{cAth?.id}</code> in <code className="text-rose-800 dark:text-rose-400">rejected_candidate_ids</code> and marks <code className="text-app-tertiary dark:text-app-muted">VETTED_ISOLATED</code>.
+                      <strong>Confirm Match</strong> inserts a pairwise edge into <code className="text-emerald-800 dark:text-emerald-400">athlete_aliases</code> (<code className="text-app-tertiary dark:text-app-muted">check_alias_type = 2</code>) and marks <code className="text-emerald-800 dark:text-emerald-400">MATCHED</code>. <strong>Reject &amp; Blacklist</strong> inserts a bidirectional entry into <code className="text-rose-800 dark:text-rose-400">rejected_athlete_aliases</code>, records candidate <code className="text-rose-800 dark:text-rose-400">#{cAth?.id}</code> in <code className="text-rose-800 dark:text-rose-400">rejected_candidate_ids</code> (including any reverse row), and marks <code className="text-app-tertiary dark:text-app-muted">VETTED_ISOLATED</code>.
                     </p>
                   </div>
                 </div>
