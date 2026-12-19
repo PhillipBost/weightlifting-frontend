@@ -18,6 +18,7 @@ import {
   Sparkles,
   ClipboardList,
 } from 'lucide-react';
+import { analyticsEntries, uniqueScores } from '@/lib/owlcms/analytics';
 import { athleteCount, categoryPattern, competitionStats, divisionOf, type resolveMetadata } from '@/lib/owlcms/meetMetadata';
 import { CANONICAL_COUNTRY_NAMES, formatDefinedTeam } from '../../../../types/federation';
 import { ThemeSwitcher } from '../../../components/ThemeSwitcher';
@@ -810,19 +811,21 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
 
   // Filtered participation entries according to selected Division
   const filteredParticipationEntries = useMemo(() => {
+    if (viewMode === 'owlanalytics') return analyticsEntries(participationEntries, Number(meet?.start_date?.slice(0, 4)));
     return participationEntries.filter((e) => {
       if (selectedDivision !== 'ALL' && e.divisionCode !== selectedDivision) {
         return false;
       }
       return true;
     });
-  }, [participationEntries, selectedDivision]);
+  }, [participationEntries, selectedDivision, viewMode, meet?.start_date]);
 
   // Filtered unique results for OWLanalytics mode or Session mode
   const filteredUniqueResults = useMemo(() => {
+    if (viewMode === 'owlanalytics') return uniqueScores(results);
     const lifterIds = new Set(filteredParticipationEntries.map((e) => e.result.lifter_id));
     return results.filter((r) => lifterIds.has(r.lifter_id));
-  }, [results, filteredParticipationEntries]);
+  }, [results, filteredParticipationEntries, viewMode]);
 
   const toggleAthleteExpand = (lifterId: number) => {
     setExpandedAthletes((prev) => {
@@ -1438,7 +1441,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
         <tbody>
           {getSortedEntries(entries, divisionKey).map((entry, index) => {
             const result = entry.result;
-            const displayRank = entry.totalRank !== undefined && entry.totalRank !== null ? entry.totalRank : (groupBySession ? null : index + 1);
+            const displayRank = entry.totalRank !== undefined && entry.totalRank !== null ? entry.totalRank : (viewMode === 'owlanalytics' || groupBySession ? null : index + 1);
             const snatchRank = entry.snatchRank;
             const cjRank = entry.cleanJerkRank;
             const isExpanded = expandedAthletes.has(result.lifter_id);
@@ -1514,7 +1517,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                       {isReportingMode && (
                         <FlaggableRowPill selected={flagProps.isSelected} />
                       )}
-                      {groupBySession && entry.divisionLabel && (
+                      {viewMode === 'owlcms' && groupBySession && entry.divisionLabel && (
                         <span
                           className="px-1.5 py-0.5 bg-accent-secondary/20 text-accent-secondary rounded text-[10px] font-semibold"
                           title={`Division: ${entry.divisionLabel}`}
@@ -2069,7 +2072,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
             const isWcCollapsed = !expandedSubrows.has(wcKey);
 
             // Group entries by Division within this weight class
-            const divMap: Record<string, ParticipationEntry[]> = {};
+            const divMap: Record<string, ParticipationEntry[]> = Object.create(null);
             allWcEntries.forEach((e) => {
               const label = e.divisionLabel || 'Open';
               if (!divMap[label]) divMap[label] = [];
