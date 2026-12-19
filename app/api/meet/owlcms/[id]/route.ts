@@ -1,3 +1,5 @@
+import { loadOrganizations } from '@/lib/owlcms/meetOrganizations';
+import { competitionStats, resolveMetadata } from '@/lib/owlcms/meetMetadata';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchMeetShard } from '@/lib/utils/meetShard';
@@ -34,7 +36,31 @@ export async function GET(
 
     // 0. Static Meet Shard Lookup
     const shard = await fetchMeetShard('owlcms', meetId);
-    if (shard?.data) {
+    const supabase = getSupabaseAdmin();
+
+    if (shard?.data?.meet && Array.isArray(shard.data.results)) {
+      const { data: current, error } = await supabase.from('owlcms_meets')
+        .select('federation_id, organizer_federation_id, organizer, competition_scope, host_country_code, host_subdivision_code, host_subdivision_name, country, city, venue, latitude, longitude')
+        .eq('meet_id', meetId)
+        .single();
+      if (error) console.warn('Meet metadata refresh failed', error.message);
+      const meet = current || shard.data.meet;
+      const organizations = await loadOrganizations(supabase, [meet]);
+      const metadata = resolveMetadata({ ...meet, ...organizations(meet) });
+      const stats = competitionStats(shard.data.results);
+      Object.assign(shard.data.meet, {
+        metadata, venue: meet.venue ?? null, organizer: metadata.organizer ?? null,
+        latitude: meet.latitude ?? null, longitude: meet.longitude ?? null,
+        host_subdivision_code: meet.host_subdivision_code ?? null,
+        host_subdivision_name: meet.host_subdivision_name ?? null,
+        city: meet.city, country: meet.country, host_country_code: meet.host_country_code,
+        summary: {
+          ...shard.data.meet.summary,
+          total_athletes: stats.athletes,
+          total_participation_entries: stats.participationEntries,
+          categories: stats.categories
+        }
+      });
       return NextResponse.json(shard.data, {
         status: 200,
         headers: {
@@ -45,8 +71,6 @@ export async function GET(
         }
       });
     }
-
-    const supabase = getSupabaseAdmin();
 
     // 1. Fetch Meet Metadata
     const { data: meet, error: meetError } = await supabase
@@ -59,6 +83,8 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Meet not found' }, { status: 404 });
     }
 
+    const organizations = await loadOrganizations(supabase, [meet]);
+    const metadata = resolveMetadata({ ...meet, ...organizations(meet) });
     // 2. Fetch Meet Results joined with Lifter info
     const { data: results, error: resultsError } = await supabase
       .from('owlcms_meet_results')
@@ -136,12 +162,11 @@ export async function GET(
     let successfulAttempts = 0;
     const clubsSet = new Set<string>();
     const sessionsSet = new Set<string>();
-    const categoriesSet = new Set<string>();
+    const stats = competitionStats(enrichedResults);
 
     enrichedResults.forEach((r: any) => {
       if (r.club_name) clubsSet.add(r.club_name);
       if (r.session_name) sessionsSet.add(r.session_name);
-      if (r.category) categoriesSet.add(r.category);
 
       [r.snatch_1, r.snatch_2, r.snatch_3, r.cj_1, r.cj_2, r.cj_3].forEach((lift: any) => {
         if (lift !== null && lift !== undefined && lift !== 0) {
@@ -240,25 +265,29 @@ export async function GET(
           meet_name: meet.meet_name,
           start_date: meet.start_date,
           end_date: meet.end_date,
-          city: meet.city || rawComp.competitionCity || null,
+          city: meet.city ?? null,
           country: meet.country || null,
-          organizer: meet.organizer || rawComp.competitionOrganizer || null,
+          organizer: metadata.organizer ?? null,
           federation: federationDetails?.canonical_name || rawComp.federation || null,
           federation_details: federationDetails,
-          venue: rawComp.competitionSite || null,
+          metadata,
+          venue: meet.venue ?? null,
+          host_subdivision_code: meet.host_subdivision_code ?? null,
+          host_subdivision_name: meet.host_subdivision_name ?? null,
           latitude: meet.latitude ?? null,
           longitude: meet.longitude ?? null,
           host_country_code: meet.host_country_code ?? null,
           format_version: meet.format_version,
           raw_payload: meet.raw_payload || null,
           summary: {
-            total_athletes: enrichedResults.length,
+            total_athletes: stats.athletes,
+            total_participation_entries: stats.participationEntries,
             total_clubs: clubsSet.size,
             total_attempts: totalAttempts,
             successful_attempts: successfulAttempts,
             success_rate: successRate,
             sessions: Array.from(sessionsSet).sort(),
-            categories: Array.from(categoriesSet).sort()
+            categories: stats.categories
           }
         },
         results: enrichedResults

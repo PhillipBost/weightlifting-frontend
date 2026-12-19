@@ -40,6 +40,11 @@ export interface Meet {
     meetType?: string;
     athleteCount?: number;
     elevation?: number; // For USAW meets
+    national?: string;
+    international?: string;
+    continental?: string;
+    organizer?: string;
+    city?: string;
     wso?: string; // stored as wso_geography in DB
     state?: string;
     country?: string;
@@ -50,6 +55,7 @@ interface FilterState {
     searchTerm: string;
     selectedSources: string[]; // 'USAW', 'IWF'
     selectedYears: number[];
+    metadata: Partial<Record<typeof extraKeys[number], string[]>>;
     selectedWSO: string[];
     selectedStates: string[];
     selectedCountries: string[];
@@ -64,6 +70,7 @@ const DEFAULT_FILTERS: FilterState = {
     searchTerm: '',
     selectedSources: [],
     selectedYears: [],
+    metadata: {},
     selectedWSO: [],
     selectedStates: [],
     selectedCountries: [],
@@ -72,11 +79,23 @@ const DEFAULT_FILTERS: FilterState = {
     endDate: ''
 };
 
+const extraColumns = [
+    { key: 'national', label: 'National Federation' },
+    { key: 'international', label: 'International Federation' },
+    { key: 'continental', label: 'Continental Federation' },
+    { key: 'organizer', label: 'Event Organizer' },
+    { key: 'city', label: 'City' }
+] as const;
+const extraKeys = extraColumns.map(column => column.key);
+const extraDefaults = { national: true, international: false, continental: false, organizer: false, city: false, country: false };
+const metadataColumns = [...extraColumns, { key: 'country', label: 'Country' } as const];
+
 const DEFAULT_VISIBLE_COLUMNS = {
     date: true,
     name: true,
     location: true,
     federation: true,
+    ...extraDefaults,
     state: true,
     wso: true,
     level: true,
@@ -85,6 +104,8 @@ const DEFAULT_VISIBLE_COLUMNS = {
 };
 
 const ARCHIVE_URL_KEYS = [
+    ...extraKeys,
+    'organization',
     'q',
     'sources',
     'years',
@@ -105,6 +126,8 @@ const VALID_SORT_KEYS = new Set<keyof Meet>([
     'date',
     'name',
     'location',
+    ...extraKeys,
+    'country',
     'federation',
     'state',
     'wso',
@@ -130,6 +153,10 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [meets, setMeets] = useState<Meet[]>(initialMeets);
+
+    const metadataOptions = useMemo(() => Object.fromEntries(extraKeys.map(key => [
+        key, Array.from(new Set(meets.flatMap(meet => meet[key] ? [meet[key]] : []))).sort()
+    ])), [meets]);
 
     // Filter Options
     const [wsoOptions, setWsoOptions] = useState<string[]>([]);
@@ -190,7 +217,8 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                 searchTerm: params.get('q') || '',
                 selectedSources: parseCsvList(params.get('sources')),
                 selectedYears: parsedYears,
-                selectedWSO: parseCsvList(params.get('wso')),
+                metadata: Object.fromEntries(extraKeys.map(key => [key, params.getAll(key)])),
+                selectedWSO: params.has('organization') ? params.getAll('organization') : parseCsvList(params.get('wso')),
                 selectedStates: parseCsvList(params.get('states')),
                 selectedCountries: parseCsvList(params.get('countries')),
                 selectedLevels: parseCsvList(params.get('levels')),
@@ -285,7 +313,10 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
         if (filters.searchTerm.trim()) params.set('q', filters.searchTerm.trim());
         if (filters.selectedSources.length > 0) params.set('sources', filters.selectedSources.join(','));
         if (filters.selectedYears.length > 0) params.set('years', filters.selectedYears.join(','));
-        if (filters.selectedWSO.length > 0) params.set('wso', filters.selectedWSO.join(','));
+        for (const key of extraKeys) {
+            for (const value of filters.metadata[key] || []) params.append(key, value);
+        }
+        for (const value of filters.selectedWSO) params.append('organization', value);
         if (filters.selectedStates.length > 0) params.set('states', filters.selectedStates.join(','));
         if (filters.selectedCountries.length > 0) params.set('countries', filters.selectedCountries.join(','));
         if (filters.selectedLevels.length > 0) params.set('levels', filters.selectedLevels.join(','));
@@ -309,7 +340,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
     useEffect(() => {
         if (!meets.length) return;
 
-        // Extract WSO / PSO Options
+        // Extract State / Provincial Organization Options
         const wsos = Array.from(new Set(
             meets
                 .filter(m => m.federation === 'USAW' || m.federation === 'OWLCMS')
@@ -344,7 +375,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
             const newState = { ...prev, [key]: value };
             // Interaction logic
             if (key === 'selectedSources') {
-                if (value.includes('IWF') && !value.includes('USAW')) {
+                if (value.length === 1 && value.includes('IWF')) {
                     newState.selectedWSO = [];
                 }
             }
@@ -364,7 +395,8 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
             // 1. Search Term
             if (filters.searchTerm) {
                 const term = filters.searchTerm.toLowerCase();
-                if (!meet.name.toLowerCase().includes(term) && !meet.location.toLowerCase().includes(term)) {
+                const fields = [meet.name, meet.location, meet.wso, meet.state, meet.country, ...extraKeys.map(key => meet[key])];
+                if (!fields.some(value => value?.toLowerCase().includes(term))) {
                     return false;
                 }
             }
@@ -392,7 +424,12 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                 if (!filters.selectedYears.includes(meetYear)) return false;
             }
 
-            // 4. WSO / PSO
+            for (const key of extraKeys) {
+                const values = filters.metadata[key];
+                if (values?.length && !values.includes(meet[key] || '')) return false;
+            }
+
+            // 4. State / Provincial Organization
             if (filters.selectedWSO.length > 0) {
                 if (!meet.wso || !filters.selectedWSO.includes(meet.wso)) return false;
             }
@@ -509,6 +546,10 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                     </span>
                                 )}
 
+                                {[...extraColumns, { key: 'wso', label: 'State / Provincial Organization' } as const].map(({ key, label }) => {
+                                    const values = key === 'wso' ? filters.selectedWSO : filters.metadata[key];
+                                    return values?.length ? <span key={key} className="text-app-secondary">{label}: {values.join(', ')}</span> : null;
+                                })}
                                 {filters.selectedLevels.length > 0 && (
                                     <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-app-tertiary text-app-secondary">
                                         Level: {filters.selectedLevels.join(", ")}
@@ -521,12 +562,11 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                     </span>
                                 )}
 
-                                {(filters.selectedCountries.length > 0 || filters.selectedStates.length > 0 || filters.selectedWSO.length > 0) && (
+                                {(filters.selectedCountries.length > 0 || filters.selectedStates.length > 0) && (
                                     <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-app-tertiary text-app-secondary">
                                         Location: {[
                                             ...filters.selectedCountries,
-                                            ...filters.selectedStates,
-                                            ...filters.selectedWSO
+                                            ...filters.selectedStates
                                         ].join(", ")}
                                     </span>
                                 )}
@@ -537,7 +577,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                             sortConfig.key === 'location' ? 'Location' :
                                                 sortConfig.key === 'federation' ? 'Source' :
                                                     sortConfig.key === 'athleteCount' ? 'Athlete Count' :
-                                                        sortConfig.key} ({sortConfig.direction === 'asc' ? 'Asc' : 'Desc'})
+                                                        (metadataColumns.find(c => c.key === sortConfig.key)?.label || (sortConfig.key === 'wso' ? 'State / Provincial Organization' : sortConfig.key))} ({sortConfig.direction === 'asc' ? 'Asc' : 'Desc'})
                                 </span>
 
                                 <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-app-tertiary text-app-muted">
@@ -571,16 +611,16 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                         <div className="flex items-center justify-between mb-2">
                                             <span className="text-xs font-semibold text-gray-300">Column Visibility</span>
                                             <button
+                                                onClick={() => setVisibleColumns(DEFAULT_VISIBLE_COLUMNS)}
+                                                className="text-xs text-blue-400 hover:text-blue-300"
+                                            >
+                                                Reset Columns
+                                            </button>
+                                            <button
                                                 onClick={() => setVisibleColumns({
-                                                    date: true,
-                                                    name: true,
-                                                    location: true,
-                                                    federation: true,
-                                                    state: true,
-                                                    wso: true,
-                                                    level: true,
-                                                    athleteCount: true,
-                                                    link: true
+                                                    ...DEFAULT_VISIBLE_COLUMNS,
+                                                    international: true, continental: true, organizer: true,
+                                                    city: true, country: true, link: true
                                                 })}
                                                 className="text-xs text-blue-400 hover:text-blue-300"
                                             >
@@ -592,10 +632,11 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                             { key: 'name', label: 'Meet Name' },
                                             { key: 'location', label: 'Location' },
                                             { key: 'federation', label: 'Source' },
+                                            ...metadataColumns,
                                             { key: 'state', label: 'State / Province' },
-                                            { key: 'wso', label: 'WSO / PSO' },
-                                            { key: 'level', label: 'Level' },
-                                            { key: 'athleteCount', label: 'Participants' },
+                                            { key: 'wso', label: 'State / Provincial Organization' },
+                                            { key: 'level', label: 'Competition Level' },
+                                            { key: 'athleteCount', label: 'Athletes' },
                                             { key: 'link', label: 'Ext. Link' },
                                         ].map(({ key, label }) => (
                                             <label key={key} className="flex items-center space-x-2 py-1.5 hover:bg-gray-700/50 px-2 rounded cursor-pointer">
@@ -655,8 +696,8 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                             {/* Level */}
                             <div>
                                 <SearchableDropdown
-                                    label="Level"
-                                    options={['Local', 'State/Provincial', 'National', 'International']}
+                                    label="Competition Level"
+                                    options={['Local', 'State/Provincial', 'Provincial', 'Regional', 'National', 'Continental', 'International']}
                                     selected={filters.selectedLevels}
                                     onSelect={(s: string[]) => handleFilterChange('selectedLevels', s)}
                                     placeholder="All Levels"
@@ -783,10 +824,21 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                     getLabel={(opt: string) => opt}
                                 />
                             </div>
-                            {/* WSO */}
+                            {extraColumns.map(({ key, label }) => (
+                                <SearchableDropdown
+                                    key={key}
+                                    label={label}
+                                    options={metadataOptions[key]}
+                                    selected={filters.metadata[key] || []}
+                                    onSelect={(values: string[]) => handleFilterChange('metadata', { ...filters.metadata, [key]: values })}
+                                    placeholder="All"
+                                    getValue={(value: string) => value}
+                                    getLabel={(value: string) => value}
+                                />
+                            ))}
                             <div>
                                 <SearchableDropdown
-                                    label="WSO / PSO"
+                                    label="State / Provincial Organization"
                                     options={wsoOptions}
                                     selected={filters.selectedWSO}
                                     onSelect={(s: string[]) => handleFilterChange('selectedWSO', s)}
@@ -825,49 +877,54 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                 <thead className="bg-gray-300 dark:!bg-gray-700 dark:!text-gray-200">
                                     <tr>
                                         {visibleColumns.date && (
-                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-nowrap" onClick={() => handleSort('date')}>
+                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-normal" onClick={() => handleSort('date')}>
                                                 Date {getSortIcon('date')}
                                             </th>
                                         )}
                                         {visibleColumns.name && (
-                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group min-w-[200px]" onClick={() => handleSort('name')}>
+                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-normal" onClick={() => handleSort('name')}>
                                                 Meet Name {getSortIcon('name')}
                                             </th>
                                         )}
                                         {visibleColumns.location && (
-                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-nowrap" onClick={() => handleSort('location')}>
+                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-normal" onClick={() => handleSort('location')}>
                                                 Location {getSortIcon('location')}
                                             </th>
                                         )}
                                         {visibleColumns.federation && (
-                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-nowrap" onClick={() => handleSort('federation')}>
+                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-normal" onClick={() => handleSort('federation')}>
                                                 SOURCE {getSortIcon('federation')}
                                             </th>
                                         )}
                                         {/* State - Hidden if IWF selected AND no USAW */}
                                         {visibleColumns.state && !(filters.selectedSources.length === 1 && filters.selectedSources[0] === 'IWF') && (
-                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-nowrap" onClick={() => handleSort('state')}>
+                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-normal" onClick={() => handleSort('state')}>
                                                 State / Province {getSortIcon('state')}
                                             </th>
                                         )}
-                                        {/* WSO - Hidden if IWF selected AND no USAW */}
+                                        {/* Regional organization - Hidden if IWF selected AND no USAW */}
                                         {visibleColumns.wso && !(filters.selectedSources.length === 1 && filters.selectedSources[0] === 'IWF') && (
-                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-nowrap" onClick={() => handleSort('wso')}>
-                                                WSO / PSO {getSortIcon('wso')}
+                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-normal" onClick={() => handleSort('wso')}>
+                                                State / Provincial Organization {getSortIcon('wso')}
                                             </th>
                                         )}
+                                        {metadataColumns.map(({ key, label }) => visibleColumns[key] && (
+                                            <th key={key} className="px-2 py-1 text-left text-xs font-medium uppercase tracking-wider cursor-pointer whitespace-normal" onClick={() => handleSort(key)}>
+                                                {label} {getSortIcon(key)}
+                                            </th>
+                                        ))}
                                         {visibleColumns.level && (
-                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-nowrap" onClick={() => handleSort('level')}>
-                                                Level {getSortIcon('level')}
+                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-normal" onClick={() => handleSort('level')}>
+                                                Competition Level {getSortIcon('level')}
                                             </th>
                                         )}
                                         {visibleColumns.athleteCount && (
-                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-nowrap" onClick={() => handleSort('athleteCount')}>
-                                                Participants {getSortIcon('athleteCount')}
+                                            <th className="px-2 py-1 text-left text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none group whitespace-normal" onClick={() => handleSort('athleteCount')}>
+                                                Athletes {getSortIcon('athleteCount')}
                                             </th>
                                         )}
                                         {visibleColumns.link && (
-                                            <th className="px-2 py-1 text-right text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider whitespace-nowrap">
+                                            <th className="px-2 py-1 text-right text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider whitespace-normal">
                                                 Ext. Link
                                             </th>
                                         )}
@@ -930,23 +987,28 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                                         {meet.state || '-'}
                                                     </td>
                                                 )}
-                                                {/* WSO - Hidden if IWF selected AND no USAW */}
+                                                {/* Regional organization - Hidden if IWF selected AND no USAW */}
                                                 {visibleColumns.wso && !(filters.selectedSources.length === 1 && filters.selectedSources[0] === 'IWF') && (
-                                                    <td className="px-2 py-1 text-xs max-w-[200px] leading-snug" title={meet.wso || undefined}>
+                                                    <td className="px-2 py-1 text-xs max-w-[180px] truncate" title={meet.wso || undefined}>
                                                         {meet.wso ? (
                                                             meet.federation === 'USAW' ? (
                                                                 <Link
                                                                     href={`/WSO/${meet.wso.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').trim()}`}
-                                                                    className="text-blue-400 hover:text-blue-300 hover:underline break-words"
+                                                                    className="text-blue-400 hover:text-blue-300 hover:underline"
                                                                 >
                                                                     {meet.wso}
                                                                 </Link>
                                                             ) : (
-                                                                <span className="break-words">{meet.wso}</span>
+                                                                meet.wso
                                                             )
                                                         ) : '-'}
                                                     </td>
                                                 )}
+                                                {metadataColumns.map(({ key }) => visibleColumns[key] && (
+                                                    <td key={key} className="px-2 py-1 text-xs max-w-[180px] truncate" title={meet[key]}>
+                                                        {meet[key] || '—'}
+                                                    </td>
+                                                ))}
                                                 {visibleColumns.level && (
                                                     <td className="px-2 py-1 text-xs whitespace-nowrap">
                                                         {meet.level || '-'}
@@ -954,7 +1016,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                                 )}
                                                 {visibleColumns.athleteCount && (
                                                     <td className="px-2 py-1 text-xs">
-                                                        {meet.athleteCount ? meet.athleteCount.toLocaleString() : '-'}
+                                                        {meet.athleteCount?.toLocaleString() ?? '—'}
                                                     </td>
                                                 )}
                                                 {visibleColumns.link && (

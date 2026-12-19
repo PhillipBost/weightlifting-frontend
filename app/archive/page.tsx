@@ -1,3 +1,5 @@
+import { loadOrganizations } from '@/lib/owlcms/meetOrganizations';
+import { athleteCount, resolveMetadata } from '@/lib/owlcms/meetMetadata';
 import React from "react";
 import { ResultsArchiveContent, Meet } from "./components/ResultsArchiveContent";
 import { createClient } from '@supabase/supabase-js';
@@ -55,16 +57,12 @@ async function getArchiveData(): Promise<Meet[]> {
                 country,
                 venue,
                 host_country_code,
+                host_subdivision_code,
+                host_subdivision_name,
                 competition_scope,
-                federation_id,
-                federation:federation_registry!federation_id (
-                    id,
-                    canonical_name,
-                    short_code,
-                    level,
-                    country_code
-                ),
-                owlcms_meet_results(count)
+                organizer,
+                federation_id, organizer_federation_id,
+                owlcms_meet_results(lifter_id)
             `)
             .order('start_date', { ascending: false });
 
@@ -127,6 +125,8 @@ async function getArchiveData(): Promise<Meet[]> {
                 date: m.Date,
                 location: loc || 'Unknown Location',
                 federation: 'USAW',
+                national: 'USA Weightlifting (USAW)',
+                city: m.city || undefined,
                 url: m.URL,
                 elevation: m.elevation_meters,
                 wso: m.wso_geography,
@@ -155,6 +155,8 @@ async function getArchiveData(): Promise<Meet[]> {
                 date: m.date,
                 location: loc || 'Unknown Location',
                 federation: 'IWF',
+                international: 'International Weightlifting Federation (IWF)',
+                city: locData?.city || undefined,
                 url: m.url,
                 athleteCount: m.results || 0,
                 country: locData?.country || 'International',
@@ -165,70 +167,10 @@ async function getArchiveData(): Promise<Meet[]> {
         });
 
         // Map OWLCMS to unified interface
+        const organizations = await loadOrganizations(supabase, owlcmsData || []);
         const owlcmsMeets: Meet[] = (owlcmsData || []).map((m: any) => {
-            const fed = m.federation;
-            const fedLevel = (fed?.level || '').toLowerCase();
-            const scope = (m.competition_scope || '').toLowerCase();
-
-            // Determine canonical Level from competition scope and registered federation tier
-            let level = 'Local';
-            if (
-                scope === 'international' ||
-                scope === 'continental' ||
-                fedLevel === 'continental' ||
-                fedLevel === 'global_international' ||
-                fedLevel === 'international' ||
-                fedLevel === 'intercontinental_regional'
-            ) {
-                level = 'International';
-            } else if (scope === 'national' || fedLevel === 'national') {
-                level = 'National';
-            } else if (scope === 'state_provincial' || scope === 'regional' || fedLevel === 'regional_state_wso') {
-                level = 'State/Provincial';
-            }
-
-            // Derive authentic Country
-            const countryCode = m.host_country_code || fed?.country_code || 'CAN';
-            const countryName = CANONICAL_COUNTRY_NAMES[countryCode] || countryCode;
-
-            // Derive State / Province (conforming to Defined Acronym Standard)
-            let state: string | undefined = undefined;
-            const cityLower = (m.city || '').toLowerCase();
-            const venueLower = (m.venue || m.country || '').toLowerCase();
-            const fedName = fed?.canonical_name || '';
-
-            if (cityLower.includes('québec') || cityLower.includes('quebec') || venueLower.includes('québec') || venueLower.includes('quebec') || fedName.includes('Québec')) {
-                state = 'Québec (QC)';
-            } else if (cityLower.includes('ontario') || venueLower.includes('ontario') || fedName.includes('Ontario')) {
-                state = 'Ontario (ON)';
-            } else if (cityLower.includes('columbia') || fedName.includes('Columbia')) {
-                state = 'British Columbia (BC)';
-            } else if (cityLower.includes('alberta') || fedName.includes('Alberta')) {
-                state = 'Alberta (AB)';
-            }
-
-            // Derive WSO / PSO (State / Provincial Governing Body)
-            let wso: string | undefined = undefined;
-            if (fedLevel === 'regional_state_wso') {
-                if (fed?.canonical_name) {
-                    const acronym = fed.short_code || (fed.canonical_name.includes('Québec') ? 'FHQ' : undefined);
-                    wso = acronym ? `${fed.canonical_name} (${acronym})` : fed.canonical_name;
-                }
-            }
-
-            // Clean up Location string
-            let locCity = (m.city || '').trim();
-            if (locCity.toLowerCase() === 'ecuador' && m.country?.toLowerCase() === 'guayaquil') {
-                locCity = 'Guayaquil';
-            }
-            let loc = locCity;
-            if (countryName && !loc.includes(countryName)) {
-                loc = loc ? `${loc}, ${countryName}` : countryName;
-            }
-
-            const countItem = Array.isArray(m.owlcms_meet_results) ? m.owlcms_meet_results[0] : m.owlcms_meet_results;
-            const athleteCount = countItem?.count || 0;
-
+            const countryName = CANONICAL_COUNTRY_NAMES[m.host_country_code] || m.country || undefined;
+            const loc = [m.city?.trim(), countryName].filter(Boolean).join(', ');
             return {
                 id: `owlcms_${m.meet_id}`,
                 datasetId: m.meet_id,
@@ -236,11 +178,10 @@ async function getArchiveData(): Promise<Meet[]> {
                 date: m.start_date,
                 location: loc || 'Unknown Location',
                 federation: 'OWLCMS',
-                athleteCount,
+                athleteCount: athleteCount(m.owlcms_meet_results || []),
                 country: countryName,
-                level,
-                state,
-                wso
+                city: m.city || undefined,
+                ...resolveMetadata({ ...m, ...organizations(m) })
             };
         });
 

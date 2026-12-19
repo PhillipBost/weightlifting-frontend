@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   Calendar,
   MapPin,
-  Trophy,
   Users,
   ExternalLink,
   ChevronDown,
@@ -18,8 +17,8 @@ import {
   Layers,
   Sparkles,
   ClipboardList,
-  Building
 } from 'lucide-react';
+import { athleteCount, categoryPattern, competitionStats, divisionOf, type resolveMetadata } from '@/lib/owlcms/meetMetadata';
 import { CANONICAL_COUNTRY_NAMES, formatDefinedTeam } from '../../../../types/federation';
 import { ThemeSwitcher } from '../../../components/ThemeSwitcher';
 import { GamxMeetColumnTooltip, GamxMeetHeading } from '../../../components/GamxMeetTooltips';
@@ -164,8 +163,6 @@ interface ParticipationEntry {
   categoryCode: string;
   divisionCode: string;
   divisionLabel: string;
-  federationCode: string;
-  federationLabel: string;
   gender: 'M' | 'F';
   weightClass: string;
   totalRank: number | null;
@@ -189,6 +186,7 @@ interface MeetData {
   end_date: string | null;
   city: string | null;
   country: string | null;
+  metadata?: ReturnType<typeof resolveMetadata>;
   organizer: string | null;
   federation: string | null;
   federation_details?: FederationDetails | null;
@@ -242,7 +240,8 @@ function getDelegationLabel(clubName?: string | null, countryCode?: string | nul
 function getDivisionLabel(code: string): string {
   const p = code.toUpperCase();
   if (p === 'JR' || p === 'JNR') return 'Junior';
-  if (p === 'SR' || p === 'OPEN') return 'Senior / Open';
+  if (p === 'SR') return 'Senior';
+  if (p === 'OPEN') return 'Open';
   if (p === 'YTH') return 'Youth';
   if (p === 'PSR') return 'Pan American Senior';
   if (p === 'P17') return 'Pan American U17';
@@ -254,17 +253,6 @@ function getDivisionLabel(code: string): string {
   if (p.startsWith('M') && !isNaN(Number(p.slice(1)))) return `Masters (${p.slice(1)})`;
   if (p.startsWith('U') && !isNaN(Number(p.slice(1)))) return `Under ${p.slice(1)}`;
   return code;
-}
-
-function getFederationInfo(divCode: string): { code: string; label: string } {
-  const c = divCode.toUpperCase();
-  if (c.startsWith('P')) {
-    return { code: 'PAWF', label: 'Pan American (PAWF)' };
-  }
-  if (c.startsWith('S') && !c.startsWith('SR')) {
-    return { code: 'CSLP', label: 'South American (CSLP)' };
-  }
-  return { code: 'NATIONAL', label: 'National / Regional' };
 }
 
 const SortIcon = ({
@@ -305,7 +293,6 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
   const [viewMode, setViewMode] = useState<'owlcms' | 'owlanalytics'>('owlcms');
 
   // Multi-Division & Federation Filters
-  const [selectedFederation, setSelectedFederation] = useState<string>('ALL');
   const [selectedDivision, setSelectedDivision] = useState<string>('ALL');
   const [groupBySession, setGroupBySession] = useState<boolean>(true);
   const [expandedAthletes, setExpandedAthletes] = useState<Set<number>>(new Set());
@@ -529,10 +516,10 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
           ];
 
           allCodes.forEach((code) => {
-            const match = code?.match(/^([A-Za-z0-9]+)_([MF])(\d+|\+\d+)$/i);
+            const match = code?.match(categoryPattern);
             if (match) {
               const prefix = `${match[1].toUpperCase()}_${match[2].toUpperCase()}`;
-              const num = parseInt(match[3], 10);
+              const num = /^[+>]/.test(match[3]) ? NaN : Number(match[3]);
               if (!isNaN(num) && num < 900) {
                 if (!prefixMaxMap[prefix] || num > prefixMaxMap[prefix]) {
                   prefixMaxMap[prefix] = num;
@@ -550,7 +537,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
           let parsedDivision = 'Open';
           let parsedWeightClass = 'Open';
 
-          const match = r.category?.match(/^([A-Za-z0-9]+)_([MF])(\d+|\+\d+)$/i);
+          const match = r.category?.match(categoryPattern);
           if (match) {
             const ageCode = match[1].toUpperCase();
             const gCode = match[2].toUpperCase();
@@ -625,7 +612,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
   const [mapError, setMapError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!meet?.latitude || !meet?.longitude || results.length === 0) {
+    if (meet?.latitude == null || meet.longitude == null || results.length === 0) {
       setMapSpokes([]);
       return;
     }
@@ -647,7 +634,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
           )
         );
 
-        const hostCountry = meet?.host_country_code?.toUpperCase() || distinctCountries[0];
+        const hostCountry = meet?.host_country_code?.toUpperCase();
         const isDomesticSingleCountry = distinctCountries.length <= 1;
 
         // Domestic Single-Country Mode with Sub-national Delegations (e.g. Canadian Provinces or Australian States)
@@ -740,7 +727,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
     };
 
     fetchCountryCenters();
-  }, [meet?.latitude, meet?.longitude, results]);
+  }, [meet?.latitude, meet?.longitude, meet?.host_country_code, results]);
 
   // Participation-Aware Architecture: Expand all participations into distinct competitive entries
   const participationEntries = useMemo<ParticipationEntry[]>(() => {
@@ -759,7 +746,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
           }];
 
       parts.forEach((p) => {
-        const match = p.categoryCode?.match(/^([A-Za-z0-9]+)_([MF])(\d+|\+\d+)$/i);
+        const match = p.categoryCode?.match(categoryPattern);
         let divCode = 'OPEN';
         let gCode: 'M' | 'F' = (r.gender?.toUpperCase() === 'F' || r.category?.includes('_F')) ? 'F' : 'M';
         let rawWc = 'Open';
@@ -786,7 +773,6 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
           wcLabel = `${rawWc}kg`;
         }
 
-        const fed = getFederationInfo(divCode);
 
         entries.push({
           id: `${r.result_id}-${p.categoryCode}`,
@@ -794,8 +780,6 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
           categoryCode: p.categoryCode,
           divisionCode: divCode,
           divisionLabel: getDivisionLabel(divCode),
-          federationCode: fed.code,
-          federationLabel: fed.label,
           gender: gCode,
           weightClass: wcLabel,
           totalRank: p.totalRank,
@@ -809,53 +793,30 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
     return entries;
   }, [results, categoryPrefixMaxWc]);
 
-  // Extract distinct federations
-  const availableFederations = useMemo(() => {
-    const map = new Map<string, { code: string; label: string; count: number }>();
-    participationEntries.forEach((e) => {
-      if (!map.has(e.federationCode)) {
-        map.set(e.federationCode, {
-          code: e.federationCode,
-          label: e.federationLabel,
-          count: 0
-        });
-      }
-      map.get(e.federationCode)!.count++;
-    });
-    return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [participationEntries]);
-
-  // Extract distinct divisions filtered by selected federation
   const availableDivisions = useMemo(() => {
-    const map = new Map<string, { code: string; label: string; count: number }>();
+    const map = new Map<string, { code: string; label: string; athletes: Set<number> }>();
     participationEntries.forEach((e) => {
-      if (selectedFederation !== 'ALL' && e.federationCode !== selectedFederation) {
-        return;
-      }
       if (!map.has(e.divisionCode)) {
         map.set(e.divisionCode, {
           code: e.divisionCode,
           label: e.divisionLabel,
-          count: 0
+          athletes: new Set<number>()
         });
       }
-      map.get(e.divisionCode)!.count++;
+      map.get(e.divisionCode)!.athletes.add(e.result.lifter_id);
     });
-    return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [participationEntries, selectedFederation]);
+    return Array.from(map.values()).sort((a, b) => b.athletes.size - a.athletes.size);
+  }, [participationEntries]);
 
-  // Filtered participation entries according to selected federation and division
+  // Filtered participation entries according to selected Division
   const filteredParticipationEntries = useMemo(() => {
     return participationEntries.filter((e) => {
-      if (selectedFederation !== 'ALL' && e.federationCode !== selectedFederation) {
-        return false;
-      }
       if (selectedDivision !== 'ALL' && e.divisionCode !== selectedDivision) {
         return false;
       }
       return true;
     });
-  }, [participationEntries, selectedFederation, selectedDivision]);
+  }, [participationEntries, selectedDivision]);
 
   // Filtered unique results for OWLanalytics mode or Session mode
   const filteredUniqueResults = useMemo(() => {
@@ -1111,7 +1072,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
           >
             {show ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
             <h2 className="text-2xl font-bold">{title}</h2>
-            <span className="text-sm text-app-muted ml-2">({data.length} athletes)</span>
+            <span className="text-sm text-app-muted ml-2">({athleteCount(data)} athletes)</span>
           </button>
         </div>
 
@@ -1775,12 +1736,11 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                           <div>
                             <h5 className="text-xs font-bold text-app-primary mb-1.5 flex items-center gap-1">
                               <ClipboardList className="h-3.5 w-3.5 text-accent-primary" />
-                              <span>Categories & Official Placings ({result.participations.length}):</span>
+                              <span>Categories & Official Placings ({competitionStats([result]).categories.length}):</span>
                             </h5>
                             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                               {result.participations.map((p, pIdx) => {
-                                const match = p.categoryCode?.match(/^([A-Za-z0-9]+)_/);
-                                const prefix = match ? match[1].toUpperCase() : p.categoryCode;
+                                const prefix = divisionOf(p.categoryCode) || '';
                                 return (
                                   <div
                                     key={pIdx}
@@ -1901,16 +1861,15 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
           const activeFilter = sessionDivisionFilters[sessKey] || 'ALL';
 
           // Discover all unique divisions present in this session
-          const sessionDivisionsMap = new Map<string, { code: string; label: string; count: number }>();
+          const sessionDivisionsMap = new Map<string, { code: string; label: string; athletes: Set<number> }>();
           sessResults.forEach((r) => {
             (r.participations || []).forEach((p) => {
-              const match = p.categoryCode?.match(/^([A-Za-z0-9]+)_/);
-              const prefix = match ? match[1].toUpperCase() : p.categoryCode;
+              const prefix = divisionOf(p.categoryCode) || '';
               if (prefix) {
                 if (!sessionDivisionsMap.has(prefix)) {
-                  sessionDivisionsMap.set(prefix, { code: prefix, label: getDivisionLabel(prefix), count: 0 });
+                  sessionDivisionsMap.set(prefix, { code: prefix, label: getDivisionLabel(prefix), athletes: new Set<number>() });
                 }
-                sessionDivisionsMap.get(prefix)!.count++;
+                sessionDivisionsMap.get(prefix)!.athletes.add(r.lifter_id);
               }
             });
           });
@@ -1956,8 +1915,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
             const matchingPart = activeFilter !== 'ALL'
               ? r.participations?.find(
                   (p) =>
-                    p.categoryCode?.toUpperCase().startsWith(activeFilter + '_') ||
-                    p.categoryCode?.toUpperCase() === activeFilter
+                    divisionOf(p.categoryCode) === activeFilter
                 )
               : undefined;
             const isEligible = Boolean(matchingPart);
@@ -1979,8 +1937,6 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
               categoryCode: matchingPart?.categoryCode || r.category,
               divisionCode: activeFilter,
               divisionLabel: activeDivisionBadge,
-              federationCode: 'SESSION',
-              federationLabel: 'Session',
               gender: (r.parsedGender || 'M') as 'M' | 'F',
               weightClass: r.parsedWeightClass || 'Open',
               totalRank,
@@ -2026,7 +1982,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                       )}
                     </div>
                 </div>
-                <span className="text-sm text-app-muted shrink-0">({sessResults.length} athletes)</span>
+                <span className="text-sm text-app-muted shrink-0">({athleteCount(sessResults)} athletes)</span>
               </div>
               {!isCollapsed && sessionDivisions.length > 1 && (
                 <div className="px-4 py-2.5 bg-app-surface/60 border-t border-b border-app-primary/20 flex items-center gap-2 flex-wrap text-xs">
@@ -2043,7 +1999,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                         : 'bg-app-card text-app-secondary hover:text-app-primary hover:bg-app-hover border border-app-primary/20'
                     }`}
                   >
-                    All Athletes ({sessResults.length})
+                    All Athletes ({athleteCount(sessResults)})
                   </button>
                   {sessionDivisions.map((div) => (
                     <button
@@ -2059,7 +2015,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                           : 'bg-app-card text-app-secondary hover:text-app-primary hover:bg-app-hover border border-app-primary/20'
                       }`}
                     >
-                      {div.label} ({div.count})
+                      {div.label} ({div.athletes.size})
                     </button>
                   ))}
                 </div>
@@ -2121,7 +2077,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
             });
 
             // De-duplicated unique athletes in this weight class
-            const uniqueAthletesCount = new Set(allWcEntries.map((e) => e.result.lifter_id)).size;
+            const uniqueAthletesCount = athleteCount(allWcEntries.map(e => e.result));
 
             return (
               <div key={wcKey} className="card-primary p-0 mb-3 w-full">
@@ -2205,13 +2161,18 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
     );
   }
 
-  const locationParts = [meet.venue, meet.city, meet.country].filter(Boolean);
-  const locationStr = locationParts.length > 0 ? locationParts.join(', ') : 'Location TBD';
-  const federationName =
-    meet.federation_details?.canonical_name ||
-    meet.federation ||
-    meet.organizer ||
-    'owlcms Competition';
+  const info = meet.metadata;
+  const country = CANONICAL_COUNTRY_NAMES[meet.host_country_code || ''] || meet.country;
+  const locationStr = [meet.venue, meet.city, info?.state, country].filter(Boolean).join(', ') || 'Location unavailable';
+  const stats = competitionStats(results);
+  const details = [
+    ['International Federation', info?.international],
+    ['Continental Federation', info?.continental],
+    ['National Federation', info?.national],
+    [meet.host_country_code === 'CAN' ? 'Provincial Organization' : 'State / Provincial Organization', info?.wso],
+    ['Event Organizer', info?.organizer],
+    ['Competition Level', info?.level]
+  ];
 
   return (
     <div className="min-h-screen bg-app-gradient">
@@ -2244,7 +2205,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                   meet_name: meet.meet_name,
                   start_date: meet.start_date,
                   location: locationStr,
-                  federation: federationName,
+                  federation: meet.federation,
                 },
                 issue_category: 'incorrect_result_data',
               }}
@@ -2274,14 +2235,18 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                     <span>{locationStr}</span>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <Trophy className="h-4 w-4" />
-                    <span>{federationName}</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
                     <Users className="h-4 w-4" />
-                    <span>{results.length} Athletes ({participationEntries.length} Categories)</span>
+                    <span>{stats.athletes} {stats.athletes === 1 ? 'Athlete' : 'Athletes'} · {stats.divisions} {stats.divisions === 1 ? 'Division' : 'Divisions'} · {stats.categories.length} {stats.categories.length === 1 ? 'Category' : 'Categories'}</span>
                   </div>
                 </div>
+                <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                  {details.map(([label, value]) => value && (
+                    <div key={label}>
+                      <dt className="text-xs font-medium text-app-muted">{label}</dt>
+                      <dd className="text-sm text-app-primary">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
             </FlaggableTarget>
 
@@ -2315,7 +2280,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
         <PublicAnnotationBanner banners={pageBanners} className="mb-6" />
 
         {/* Hub and Spoke Map */}
-        {meet.latitude && meet.longitude && (
+        {meet.latitude != null && meet.longitude != null && (
           <div className="card-primary mb-8">
             <MeetHubSpokeMap
               meetLat={meet.latitude}
@@ -2331,45 +2296,6 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
         {/* owlcms Filter & Grouping Control Bar */}
         {viewMode === 'owlcms' && (
           <div ref={controlBarRef} className="card-primary mb-6 p-4 space-y-3">
-            {/* Federation Filter Row (when multiple federations present) */}
-            {availableFederations.length > 1 && (
-              <div className="flex items-center gap-2 flex-wrap border-b border-app-primary/40 pb-2.5">
-                <span className="text-xs font-semibold text-app-muted uppercase flex items-center gap-1">
-                  <Building className="h-3.5 w-3.5" />
-                  Federation:
-                </span>
-                <button
-                  onClick={() => {
-                    setSelectedFederation('ALL');
-                    setSelectedDivision('ALL');
-                  }}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition ${
-                    selectedFederation === 'ALL'
-                      ? 'bg-accent-primary text-white shadow-sm'
-                      : 'bg-app-surface text-app-secondary hover:text-app-primary border border-app-primary/30'
-                  }`}
-                >
-                  All Federations ({participationEntries.length})
-                </button>
-                {availableFederations.map((fed) => (
-                  <button
-                    key={fed.code}
-                    onClick={() => {
-                      setSelectedFederation((prev) => (prev === fed.code ? 'ALL' : fed.code));
-                      setSelectedDivision('ALL');
-                    }}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium transition ${
-                      selectedFederation === fed.code
-                        ? 'bg-accent-primary text-white shadow-sm'
-                        : 'bg-app-surface text-app-secondary hover:text-app-primary border border-app-primary/30'
-                    }`}
-                  >
-                    {fed.label} ({fed.count})
-                  </button>
-                ))}
-              </div>
-            )}
-
             {/* Division Filter & Session Grouping Row */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-center gap-2 flex-wrap">
@@ -2385,7 +2311,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                       : 'bg-app-surface text-app-secondary hover:text-app-primary border border-app-primary/30'
                   }`}
                 >
-                  All Divisions ({filteredParticipationEntries.length})
+                  All Divisions ({stats.athletes})
                 </button>
                 {availableDivisions.map((div) => (
                   <button
@@ -2397,7 +2323,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                         : 'bg-app-surface text-app-secondary hover:text-app-primary border border-app-primary/30'
                     }`}
                   >
-                    {div.label} ({div.count})
+                    {div.label} ({div.athletes.size})
                   </button>
                 ))}
               </div>
@@ -2510,7 +2436,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                     >
                       {showGamxSummary ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
                       <h2 className="text-2xl font-bold"><GamxMeetHeading /></h2>
-                      <span className="text-sm text-app-muted ml-2">({sortedGamx.length} athletes ranked)</span>
+                      <span className="text-sm text-app-muted ml-2">({athleteCount(sortedGamx)} athletes ranked)</span>
                     </button>
                   </div>
 
