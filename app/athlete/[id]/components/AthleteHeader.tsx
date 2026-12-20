@@ -391,6 +391,13 @@ export function AthleteHeader({
           : [];
 
     const displayNameKey = normalizeNameKey(athlete?.displayName);
+    const suppressedNameKeys = new Set<string>(
+      Array.isArray(athlete?.name_overrides?.suppressed_names)
+        ? athlete.name_overrides.suppressed_names
+            .map((s: unknown) => (typeof s === 'string' ? normalizeNameKey(s) : ''))
+            .filter(Boolean)
+        : []
+    );
     const activeSource = (pageDataSource || 'usaw').toLowerCase();
     const isUsawVisible = (!forceIwfMode && !forceOwlcmsMode) || Boolean(showUsawResults);
     const isIwfVisible = Boolean(forceIwfMode) || Boolean(showIwfResults);
@@ -412,7 +419,7 @@ export function AthleteHeader({
       const name = typeof entry?.name === 'string' ? entry.name.trim() : '';
       if (!name) continue;
       const nameKey = normalizeNameKey(name);
-      if (!nameKey || nameKey === displayNameKey) continue;
+      if (!nameKey || nameKey === displayNameKey || suppressedNameKeys.has(nameKey)) continue;
 
       const src =
         typeof entry.source === 'string' && entry.source.trim()
@@ -477,6 +484,7 @@ export function AthleteHeader({
     athlete?.historical_names,
     athlete?.former_names,
     athlete?.displayName,
+    athlete?.name_overrides?.suppressed_names,
     pageDataSource,
     forceIwfMode,
     forceOwlcmsMode,

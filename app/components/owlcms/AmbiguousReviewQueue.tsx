@@ -52,6 +52,16 @@ export interface LinkingEvaluationItem {
   updatedAt: string;
 }
 
+interface RejectedConflict {
+  federation_a: string;
+  entity_id_a: number;
+  federation_b: string;
+  entity_id_b: number;
+  review_id?: string | null;
+  reason?: string | null;
+  is_direct_pair: boolean;
+}
+
 interface AmbiguousReviewQueueProps {
   searchQuery?: string;
   selectedStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'RESOLVED' | 'ALL';
@@ -106,11 +116,14 @@ export function AmbiguousReviewQueue({
   const [targetFedFilter, setTargetFedFilter] = useState<string>('');
 
   const [actingId, setActingId] = useState<number | null>(null);
-  const [notice, setNotice] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; type: 'success' | 'warning' | 'error' } | null>(null);
   const [notesDraftMap, setNotesDraftMap] = useState<Record<number, string>>({});
   const [openNotesId, setOpenNotesId] = useState<number | null>(null);
   const [namePolicyMap, setNamePolicyMap] = useState<
     Record<number, { canonicalDisplayName: string; suppressAlternateName: boolean }>
+  >({});
+  const [conflictMap, setConflictMap] = useState<
+    Record<number, { error: string; conflicts: RejectedConflict[] }>
   >({});
 
   const getDefaultNamePolicy = (item: LinkingEvaluationItem) => {
@@ -171,7 +184,8 @@ export function AmbiguousReviewQueue({
 
   const handleAction = async (
     item: LinkingEvaluationItem,
-    action: 'CONFIRM_MATCH' | 'REJECT_BLACKLIST' | 'DISMISS_ISOLATED' | 'REOPEN_REVIEW'
+    action: 'CONFIRM_MATCH' | 'REJECT_BLACKLIST' | 'DISMISS_ISOLATED' | 'REOPEN_REVIEW',
+    options?: { allowOverrideRejected?: boolean }
   ) => {
     setActingId(item.evaluationId);
     setNotice(null);
@@ -187,11 +201,13 @@ export function AmbiguousReviewQueue({
               ).trim(),
               suppressAlternateName:
                 savedPolicy?.suppressAlternateName ?? defaults.suppressAlternateName,
+              allowOverrideRejected: Boolean(options?.allowOverrideRejected),
             }
           : action === 'CONFIRM_MATCH'
           ? {
               canonicalDisplayName: null,
               suppressAlternateName: false,
+              allowOverrideRejected: Boolean(options?.allowOverrideRejected),
             }
           : {};
 
@@ -206,14 +222,67 @@ export function AmbiguousReviewQueue({
         })
       });
       const data = await res.json();
+
+      if (res.status === 409 && data?.blockedByRejection) {
+        setConflictMap((prev) => ({
+          ...prev,
+          [item.evaluationId]: {
+            error:
+              data.error ||
+              'Merge conflicts with rejected_athlete_aliases entries in the target cluster.',
+            conflicts: Array.isArray(data.rejectedConflicts) ? data.rejectedConflicts : [],
+          },
+        }));
+        setNotice({
+          text: `Confirmation paused for evaluation #${item.evaluationId}: cluster rejection conflict(s) detected. Review the warning on the card below to override or cancel.`,
+          type: 'warning',
+        });
+        return;
+      }
+
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to execute review action');
       }
 
-      // Optimistic in-place removal so remaining cards do not flash or unmount
-      setItems((prev) => prev.filter((i) => i.evaluationId !== item.evaluationId));
-      setTotalItems((prev) => Math.max(0, prev - 1));
-      setNotice({ text: data.message || 'Review decision recorded.', type: 'success' });
+      setConflictMap((prev) => {
+        if (!(item.evaluationId in prev)) return prev;
+        const next = { ...prev };
+        delete next[item.evaluationId];
+        return next;
+      });
+
+      const closedIds = new Set<number>([item.evaluationId]);
+      if (Array.isArray(data.closedReverseEvaluationIds)) {
+        data.closedReverseEvaluationIds.forEach((id: any) => closedIds.add(Number(id)));
+      }
+      if (Array.isArray(data.closedTransitiveEvaluationIds)) {
+        data.closedTransitiveEvaluationIds.forEach((id: any) => closedIds.add(Number(id)));
+      }
+
+      // Optimistic in-place removal of target + auto-closed reverse/transitive rows
+      const removedCount = items.filter((i) => closedIds.has(i.evaluationId)).length;
+      setItems((prev) => prev.filter((i) => !closedIds.has(i.evaluationId)));
+      setTotalItems((prev) => Math.max(0, prev - Math.max(1, removedCount)));
+
+      const remainingConflicts: RejectedConflict[] = Array.isArray(data.rejectedConflicts)
+        ? data.rejectedConflicts
+        : [];
+      if (remainingConflicts.length > 0) {
+        const conflictSummary = remainingConflicts
+          .map(
+            (c) =>
+              `${c.federation_a.toUpperCase()} #${c.entity_id_a} ↔ ${c.federation_b.toUpperCase()} #${c.entity_id_b}${
+                c.reason ? ` (${c.reason})` : ''
+              }`
+          )
+          .join('; ');
+        setNotice({
+          text: `${data.message || 'Review decision recorded.'} Note: ${remainingConflicts.length} indirect cluster rejection conflict(s) remain recorded: ${conflictSummary}.`,
+          type: 'warning',
+        });
+      } else {
+        setNotice({ text: data.message || 'Review decision recorded.', type: 'success' });
+      }
       if (onActionComplete) onActionComplete();
     } catch (err: any) {
       setNotice({ text: err?.message || 'Action failed', type: 'error' });
@@ -277,11 +346,15 @@ export function AmbiguousReviewQueue({
           className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 ${
             notice.type === 'success'
               ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+              : notice.type === 'warning'
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300'
               : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
           }`}
         >
           {notice.type === 'success' ? (
             <CheckCircle2 className="w-4 h-4 text-emerald-800 dark:text-emerald-400 shrink-0" />
+          ) : notice.type === 'warning' ? (
+            <AlertTriangle className="w-4 h-4 text-amber-800 dark:text-amber-400 shrink-0" />
           ) : (
             <AlertTriangle className="w-4 h-4 text-rose-800 dark:text-rose-400 shrink-0" />
           )}
@@ -394,7 +467,7 @@ export function AmbiguousReviewQueue({
                       3. Administrative Decision Impact
                     </span>
                     <p className="text-app-secondary leading-relaxed">
-                      <strong>Confirm Match</strong> inserts a pairwise edge into <code className="text-emerald-800 dark:text-emerald-400">athlete_aliases</code> (<code className="text-app-tertiary dark:text-app-muted">check_alias_type = 2</code>) and marks <code className="text-emerald-800 dark:text-emerald-400">MATCHED</code>. <strong>Reject &amp; Blacklist</strong> inserts a bidirectional entry into <code className="text-rose-800 dark:text-rose-400">rejected_athlete_aliases</code>, records candidate <code className="text-rose-800 dark:text-rose-400">#{cAth?.id}</code> in <code className="text-rose-800 dark:text-rose-400">rejected_candidate_ids</code> (including any reverse row), and marks <code className="text-app-tertiary dark:text-app-muted">VETTED_ISOLATED</code>.
+                      <strong>Confirm Match</strong> atomically runs <code className="text-emerald-800 dark:text-emerald-400">confirm_athlete_match</code>: inserts a sparse pairwise edge in <code className="text-emerald-800 dark:text-emerald-400">athlete_aliases</code> (<code className="text-app-tertiary dark:text-app-muted">check_alias_type = 2</code>), auto-closes reverse and redundant transitive evaluations across the connected component, queues all cluster nodes in <code className="text-emerald-800 dark:text-emerald-400">athlete_shard_queue</code>, and checks <code className="text-amber-800 dark:text-amber-300">rejected_athlete_aliases</code> for conflicts. <strong>Reject &amp; Blacklist</strong> inserts a bidirectional entry into <code className="text-rose-800 dark:text-rose-400">rejected_athlete_aliases</code>, records candidate <code className="text-rose-800 dark:text-rose-400">#{cAth?.id}</code> in <code className="text-rose-800 dark:text-rose-400">rejected_candidate_ids</code> (including any reverse row), and marks <code className="text-app-tertiary dark:text-app-muted">VETTED_ISOLATED</code>.
                     </p>
                   </div>
                 </div>
@@ -711,6 +784,94 @@ export function AmbiguousReviewQueue({
                             </label>
                           </div>
                         </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Cluster Rejection Conflict Warning */}
+                {(() => {
+                  const conflictState = conflictMap[item.evaluationId];
+                  if (!conflictState) return null;
+                  return (
+                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/40 space-y-2.5 text-xs">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-800 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <div className="space-y-1 flex-1 min-w-0">
+                          <div className="font-semibold text-amber-900 dark:text-amber-200">
+                            Cluster Rejection Conflict Detected
+                          </div>
+                          <p className="text-app-secondary">{conflictState.error}</p>
+                        </div>
+                      </div>
+
+                      {conflictState.conflicts.length > 0 && (
+                        <ul className="space-y-1.5 pl-6">
+                          {conflictState.conflicts.map((conflict, idx) => (
+                            <li
+                              key={`${conflict.federation_a}-${conflict.entity_id_a}-${conflict.federation_b}-${conflict.entity_id_b}-${idx}`}
+                              className="flex items-center gap-2 flex-wrap"
+                            >
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                                  conflict.is_direct_pair
+                                    ? 'bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-500/40'
+                                    : 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40'
+                                }`}
+                              >
+                                {conflict.is_direct_pair
+                                  ? 'Direct Pair Conflict'
+                                  : 'Indirect Cluster Conflict'}
+                              </span>
+                              <code className="text-[11px] text-app-primary">
+                                {conflict.federation_a.toUpperCase()} #{conflict.entity_id_a} ↔{' '}
+                                {conflict.federation_b.toUpperCase()} #{conflict.entity_id_b}
+                              </code>
+                              {conflict.review_id && (
+                                <code className="text-[10px] text-app-tertiary dark:text-app-muted">
+                                  ({conflict.review_id})
+                                </code>
+                              )}
+                              {conflict.reason && (
+                                <span className="text-[11px] text-app-secondary">
+                                  — {conflict.reason}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <div className="flex items-center gap-2 justify-end pt-1">
+                        <button
+                          type="button"
+                          disabled={isActing}
+                          onClick={() =>
+                            setConflictMap((prev) => {
+                              const next = { ...prev };
+                              delete next[item.evaluationId];
+                              return next;
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium border border-app-primary bg-app-secondary hover:bg-app-surface text-app-secondary hover:text-app-primary transition disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isActing}
+                          onClick={() =>
+                            handleAction(item, 'CONFIRM_MATCH', { allowOverrideRejected: true })
+                          }
+                          className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow disabled:opacity-50"
+                        >
+                          {isActing ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                          )}
+                          <span>Override &amp; Confirm Link</span>
+                        </button>
                       </div>
                     </div>
                   );

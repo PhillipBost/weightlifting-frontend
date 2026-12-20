@@ -220,36 +220,94 @@ async function enrichWithFormerNames(data: any, cleanId: string, usawId?: number
       });
 
       if (activeFormerNames.length > 0) {
-        if (!data.historical_names || data.historical_names.length === 0) {
-          data.historical_names = activeFormerNames.map((item: any) => {
+        const normalizeNameKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+        let suppressedList: string[] = Array.isArray(data.name_overrides?.suppressed_names)
+          ? data.name_overrides.suppressed_names
+          : [];
+
+        if (!Array.isArray(data.name_overrides?.suppressed_names)) {
+          let targetLifterId: number | null =
+            Number.isInteger(Number(data.lifter_id)) && Number(data.lifter_id) > 0
+              ? Number(data.lifter_id)
+              : null;
+          if (!targetLifterId && cleanId) {
+            const { data: lifterRow } = await supabaseAdmin
+              .from('usaw_lifters')
+              .select('lifter_id')
+              .eq('membership_number', cleanId)
+              .order('lifter_id', { ascending: true })
+              .limit(1)
+              .maybeSingle();
+            if (lifterRow?.lifter_id) targetLifterId = Number(lifterRow.lifter_id);
+          }
+          if (targetLifterId) {
+            const { data: overrideRow } = await supabaseAdmin
+              .from('athlete_name_overrides')
+              .select('canonical_display_name, suppressed_names, manual_former_names')
+              .eq('entity_type', 'usaw_lifters')
+              .eq('entity_id', targetLifterId)
+              .maybeSingle();
+            if (overrideRow) {
+              suppressedList = Array.isArray(overrideRow.suppressed_names)
+                ? overrideRow.suppressed_names
+                : [];
+              data.name_overrides = {
+                canonical_display_name: overrideRow.canonical_display_name ?? null,
+                suppressed_names: suppressedList,
+                manual_former_names: Array.isArray(overrideRow.manual_former_names)
+                  ? overrideRow.manual_former_names
+                  : [],
+              };
+            }
+          }
+        }
+
+        const suppressedKeys = new Set(
+          suppressedList
+            .filter((s): s is string => typeof s === 'string')
+            .map((s) => normalizeNameKey(s))
+            .filter(Boolean)
+        );
+
+        const visibleFormerNames = activeFormerNames.filter((item: any) => {
+          const titleMatch = item.title?.match(/Name Change:\s*"([^"]+)"/);
+          const candidateName = item.evidence?.former_name || item.evidence?.primary_name || titleMatch?.[1] || '';
+          const key = candidateName ? normalizeNameKey(String(candidateName)) : '';
+          return Boolean(key) && !suppressedKeys.has(key);
+        });
+
+        if (visibleFormerNames.length > 0) {
+          if (!data.historical_names || data.historical_names.length === 0) {
+            data.historical_names = visibleFormerNames.map((item: any) => {
+              const titleMatch = item.title?.match(/Name Change:\s*"([^"]+)"/);
+              const name = item.evidence?.former_name || item.evidence?.primary_name || titleMatch?.[1];
+              const timeline = item.evidence?.timeline;
+              const rawStart = timeline?.start_year ?? (item.resolved_at ? new Date(item.resolved_at).getFullYear() : null);
+              const rawEnd = timeline?.end_year ?? (item.resolved_at ? new Date(item.resolved_at).getFullYear() : null);
+              const startYear = rawStart !== null && rawEnd !== null ? Math.min(rawStart, rawEnd) : rawStart;
+              const endYear = rawStart !== null && rawEnd !== null ? Math.max(rawStart, rawEnd) : rawEnd;
+              return {
+                name,
+                source: 'usaw',
+                kind: 'former',
+                start_year: startYear,
+                end_year: endYear,
+                first_seen: timeline?.first_seen ?? null,
+                last_seen: timeline?.last_seen ?? null,
+                meet_count: timeline?.meet_count ?? 0
+              };
+            });
+          }
+          data.former_names = visibleFormerNames.map((item: any) => {
             const titleMatch = item.title?.match(/Name Change:\s*"([^"]+)"/);
-            const name = item.evidence?.former_name || item.evidence?.primary_name || titleMatch?.[1];
-            const timeline = item.evidence?.timeline;
-            const rawStart = timeline?.start_year ?? (item.resolved_at ? new Date(item.resolved_at).getFullYear() : null);
-            const rawEnd = timeline?.end_year ?? (item.resolved_at ? new Date(item.resolved_at).getFullYear() : null);
-            const startYear = rawStart !== null && rawEnd !== null ? Math.min(rawStart, rawEnd) : rawStart;
-            const endYear = rawStart !== null && rawEnd !== null ? Math.max(rawStart, rawEnd) : rawEnd;
             return {
-              name,
+              name: item.evidence?.former_name || item.evidence?.primary_name || titleMatch?.[1],
               source: 'usaw',
               kind: 'former',
-              start_year: startYear,
-              end_year: endYear,
-              first_seen: timeline?.first_seen ?? null,
-              last_seen: timeline?.last_seen ?? null,
-              meet_count: timeline?.meet_count ?? 0
+              updated_year: item.resolved_at ? new Date(item.resolved_at).getFullYear() : null
             };
           });
         }
-        data.former_names = activeFormerNames.map((item: any) => {
-          const titleMatch = item.title?.match(/Name Change:\s*"([^"]+)"/);
-          return {
-            name: item.evidence?.former_name || item.evidence?.primary_name || titleMatch?.[1],
-            source: 'usaw',
-            kind: 'former',
-            updated_year: item.resolved_at ? new Date(item.resolved_at).getFullYear() : null
-          };
-        });
       }
     }
   } catch (err) {

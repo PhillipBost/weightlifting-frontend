@@ -40,7 +40,14 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { evaluationId, action, notes, canonicalDisplayName, suppressAlternateName } = body;
+    const {
+      evaluationId,
+      action,
+      notes,
+      canonicalDisplayName,
+      suppressAlternateName,
+      allowOverrideRejected
+    } = body;
 
     if (!evaluationId || !['CONFIRM_MATCH', 'REJECT_BLACKLIST', 'DISMISS_ISOLATED', 'REOPEN_REVIEW'].includes(action)) {
       return NextResponse.json(
@@ -108,87 +115,129 @@ export async function POST(request: Request) {
       const normalizedSuppressAlternate: boolean =
         normalizedCanonicalName !== null ? Boolean(suppressAlternateName) : false;
 
-      // Build pairwise payload adhering strictly to check_alias_type = 2
-      const aliasPayload: Record<string, any> = {
-        match_confidence: evalRow.confidence_score ? Math.round(Number(evalRow.confidence_score)) : 100,
-        manual_override: true,
-        canonical_display_name: normalizedCanonicalName,
-        suppress_alternate_name: normalizedSuppressAlternate,
-        updated_at: nowIso
-      };
+      const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('confirm_athlete_match', {
+        p_evaluation_id: Number(evaluationId),
+        p_actor_id: user.id,
+        p_notes: resolvedNotes || null,
+        p_allow_override_rejected: Boolean(allowOverrideRejected)
+      });
 
-      if (sCode === 'IWF' && tCode === 'USAW') {
-        aliasPayload.iwf_db_lifter_id = sourceId;
-        aliasPayload.usaw_lifter_id = targetId;
-      } else if (sCode === 'USAW' && tCode === 'IWF') {
-        aliasPayload.usaw_lifter_id = sourceId;
-        aliasPayload.iwf_db_lifter_id = targetId;
-      } else if (sCode === 'USAW' && tCode === 'OWLCMS') {
-        aliasPayload.usaw_lifter_id = sourceId;
-        aliasPayload.owlcms_lifter_id = targetId;
-      } else if (sCode === 'OWLCMS' && tCode === 'USAW') {
-        aliasPayload.owlcms_lifter_id = sourceId;
-        aliasPayload.usaw_lifter_id = targetId;
-      } else if (sCode === 'IWF' && tCode === 'OWLCMS') {
-        aliasPayload.iwf_db_lifter_id = sourceId;
-        aliasPayload.owlcms_lifter_id = targetId;
-      } else if (sCode === 'OWLCMS' && tCode === 'IWF') {
-        aliasPayload.owlcms_lifter_id = sourceId;
-        aliasPayload.iwf_db_lifter_id = targetId;
-      } else if (sCode === 'IWF' && tCode === 'IWF') {
-        aliasPayload.iwf_db_lifter_id = Math.min(sourceId, targetId);
-        aliasPayload.iwf_db_lifter_id_2 = Math.max(sourceId, targetId);
-      } else if (sCode === 'OWLCMS' && tCode === 'OWLCMS') {
-        aliasPayload.owlcms_lifter_id = Math.min(sourceId, targetId);
-        aliasPayload.owlcms_lifter_id_2 = Math.max(sourceId, targetId);
-      } else {
+      if (rpcErr) {
         return NextResponse.json(
-          { success: false, error: `Unsupported federation pairing for athlete_aliases: ${sCode} ↔ ${tCode}` },
-          { status: 400 }
-        );
-      }
-
-      const { error: aliasErr } = await supabaseAdmin
-        .from('athlete_aliases')
-        .insert(aliasPayload);
-
-      if (aliasErr && aliasErr.code !== '23505') {
-        return NextResponse.json(
-          { success: false, error: `Failed to insert pairwise alias: ${aliasErr.message}` },
+          { success: false, error: `confirm_athlete_match RPC failed: ${rpcErr.message}` },
           { status: 500 }
         );
       }
 
-      const { error: updErr } = await supabaseAdmin
-        .from('athlete_linking_evaluations')
-        .update({
-          status: 'MATCHED',
-          target_athlete_id: targetId,
-          is_blacklisted: false,
-          reviewer_notes: resolvedNotes || null,
-          evaluated_at: nowIso,
-          evidence_breakdown: {
-            ...currentEb,
-            admin_resolution: {
-              action: 'CONFIRM_MATCH',
-              canonical_display_name: normalizedCanonicalName,
-              suppress_alternate_name: normalizedSuppressAlternate,
-              resolved_by: user.email || user.id,
-              resolved_at: nowIso
-            }
-          }
-        })
-        .eq('evaluation_id', Number(evaluationId));
-
-      if (updErr) {
-        return NextResponse.json({ success: false, error: updErr.message }, { status: 500 });
+      if (!rpcData || typeof rpcData !== 'object') {
+        return NextResponse.json(
+          { success: false, error: 'confirm_athlete_match RPC returned an empty response.' },
+          { status: 500 }
+        );
       }
+
+      if (rpcData.blocked_by_rejection === true) {
+        return NextResponse.json(
+          {
+            success: false,
+            alreadyMatched: false,
+            blockedByRejection: true,
+            error:
+              rpcData.error ||
+              'Merge conflicts with rejected_athlete_aliases entries in the target cluster.',
+            rejectedConflicts: Array.isArray(rpcData.rejected_conflicts)
+              ? rpcData.rejected_conflicts
+              : []
+          },
+          { status: 409 }
+        );
+      }
+
+      if (!rpcData.success) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: rpcData.error || 'Failed to confirm cross-federation match.'
+          },
+          { status: 400 }
+        );
+      }
+
+      // Preserve existing same-federation Display Name & Alternate Spelling policy on the alias row
+      const aliasId: string | null = rpcData.alias_id ?? null;
+      if (normalizedCanonicalName !== null && aliasId) {
+        const { error: namePolicyErr } = await supabaseAdmin
+          .from('athlete_aliases')
+          .update({
+            canonical_display_name: normalizedCanonicalName,
+            suppress_alternate_name: normalizedSuppressAlternate,
+            updated_at: nowIso
+          })
+          .eq('id', aliasId);
+
+        if (namePolicyErr) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Match confirmed, but failed to persist display name policy: ${namePolicyErr.message}`
+            },
+            { status: 500 }
+          );
+        }
+      }
+
+      const closedReverseIds: number[] = Array.isArray(rpcData.closed_reverse_evaluation_ids)
+        ? rpcData.closed_reverse_evaluation_ids.map((id: any) => Number(id)).filter(Boolean)
+        : [];
+      const closedTransitiveIds: number[] = Array.isArray(rpcData.closed_transitive_evaluation_ids)
+        ? rpcData.closed_transitive_evaluation_ids.map((id: any) => Number(id)).filter(Boolean)
+        : [];
+      const rejectedConflicts: any[] = Array.isArray(rpcData.rejected_conflicts)
+        ? rpcData.rejected_conflicts
+        : [];
+      const clusterSize = Number(rpcData.cluster_size ?? 0);
+      const shardsEnqueued = Number(rpcData.shards_enqueued ?? 0);
+      const alreadyMatched = Boolean(rpcData.already_matched);
+
+      const detailParts: string[] = [];
+      if (closedReverseIds.length > 0) {
+        detailParts.push(
+          `auto-closed ${closedReverseIds.length} reverse evaluation(s): #${closedReverseIds.join(', #')}`
+        );
+      }
+      if (closedTransitiveIds.length > 0) {
+        detailParts.push(
+          `auto-closed ${closedTransitiveIds.length} redundant transitive evaluation(s): #${closedTransitiveIds.join(', #')}`
+        );
+      }
+      if (clusterSize > 0) {
+        detailParts.push(`cluster size: ${clusterSize}`);
+      }
+      if (shardsEnqueued > 0) {
+        detailParts.push(`${shardsEnqueued} shard(s) queued`);
+      }
+
+      const baseMsg = alreadyMatched
+        ? `Evaluation #${evaluationId} was already matched (${sCode} #${sourceId} ↔ ${tCode} #${targetId}); cleanup ran`
+        : `Confirmed cross-federation link (${sCode} #${sourceId} ↔ ${tCode} #${targetId}) in athlete_aliases`;
+
+      const message =
+        detailParts.length > 0 ? `${baseMsg} (${detailParts.join('; ')}).` : `${baseMsg}.`;
 
       return NextResponse.json({
         success: true,
         evaluationId: Number(evaluationId),
         newStatus: 'MATCHED',
-        message: `Confirmed cross-federation link (${sCode} #${sourceId} ↔ ${tCode} #${targetId}) in athlete_aliases.`
+        alreadyMatched,
+        blockedByRejection: false,
+        aliasId,
+        closedReverseEvaluationIds: closedReverseIds,
+        closedTransitiveEvaluationIds: closedTransitiveIds,
+        clusterSize,
+        clusterNodes: Array.isArray(rpcData.cluster_nodes) ? rpcData.cluster_nodes : [],
+        rejectedConflicts,
+        shardsEnqueued,
+        message
       });
     }
 
