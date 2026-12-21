@@ -21,8 +21,9 @@ import {
 import { useMeetAnnotations } from '../../hooks/usePublicAnnotations';
 import { PublicAnnotationBanner } from '../../components/reporting/PublicAnnotationBanner';
 import { PublicAnnotationBadge } from '../../components/reporting/PublicAnnotationBadge';
-import type { LinkedOwlcmsMeet, OwlcmsResultEnrichment } from '../../../lib/utils/meetShard';
+import type { LinkedFederationMeet, LinkedOwlcmsMeet, OwlcmsResultEnrichment } from '../../../lib/utils/meetShard';
 import {
+  LinkedFederationMeetLinks,
   LinkedOwlcmsMeetLinks,
   MeetEnrichmentViewMode,
   OwlcmsEnrichmentDrawer,
@@ -118,6 +119,7 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
   const [meet, setMeet] = useState<Meet | null>(null);
   const [results, setResults] = useState<MeetResult[]>([]);
   const [linkedOwlcmsMeets, setLinkedOwlcmsMeets] = useState<LinkedOwlcmsMeet[]>([]);
+  const [linkedFederationMeets, setLinkedFederationMeets] = useState<LinkedFederationMeet[]>([]);
   const [enrichmentViewMode, setEnrichmentViewMode] = useState<MeetEnrichmentViewMode>('standard');
   const [expandedEnrichedRows, setExpandedEnrichedRows] = useState<Set<number>>(new Set());
   const { isReportingMode, getRowProps } = useFlaggableRowProps();
@@ -195,8 +197,14 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
           throw new Error(errorData.error || `Failed to fetch meet data (Status: ${res.status})`);
         }
 
-        const { meet: meetData, results: resultsData, linked_owlcms_meets: linkedOwlcmsData } = await res.json();
+        const {
+          meet: meetData,
+          results: resultsData,
+          linked_owlcms_meets: linkedOwlcmsData,
+          linked_federation_meets: linkedFederationData,
+        } = await res.json();
         setLinkedOwlcmsMeets(Array.isArray(linkedOwlcmsData) ? linkedOwlcmsData : []);
+        setLinkedFederationMeets(Array.isArray(linkedFederationData) ? linkedFederationData : []);
 
         // Build location string with priority: Listings Granular > Meet Granular > Raw Address
         const listing = meetData.listings?.[0];
@@ -996,34 +1004,48 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
             {/* Internal Links, External Link & Admin Re-Import Shortcut */}
             {(meet.URL ||
               (user?.role === ROLES.ADMIN && resolvedParams?.id) ||
+              linkedFederationMeets.some(
+                l => l.relationship_type === 'full_1_to_1' || l.relationship_type === 'subset_overlap'
+              ) ||
               linkedOwlcmsMeets.some(
                 l => l.relationship_type === 'full_1_to_1' || l.relationship_type === 'subset_overlap'
               )) && (
               <div className="flex flex-col sm:flex-row items-start gap-6 shrink-0 lg:ml-auto">
-                <LinkedOwlcmsMeetLinks links={linkedOwlcmsMeets} />
+                {linkedFederationMeets.length > 0 ? (
+                  <LinkedFederationMeetLinks links={linkedFederationMeets} />
+                ) : (
+                  <LinkedOwlcmsMeetLinks links={linkedOwlcmsMeets} />
+                )}
                 {(meet.URL || (user?.role === ROLES.ADMIN && resolvedParams?.id)) && (
-                  <div className="flex flex-col items-start lg:items-end gap-2">
-                    {meet.URL && (
-                      <a
-                        href={meet.URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors"
-                      >
-                        <ExternalLink className="h-4 w-4" />
-                        <span>Official Results</span>
-                      </a>
-                    )}
-                    {user?.role === ROLES.ADMIN && resolvedParams?.id && (
-                      <Link
-                        href={`/admin/importers?tab=usaw&mode=reimport&meetIds=${encodeURIComponent(resolvedParams.id)}`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 border border-indigo-500/30 transition-colors"
-                        title={`Open USAW Meet Re-Import pre-filled for database meet_id ${resolvedParams.id}`}
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        <span>Re-Import Meet</span>
-                      </Link>
-                    )}
+                  <div className="flex flex-col shrink-0 lg:items-end">
+                    <div className="flex flex-col gap-2 items-start lg:items-end">
+                      {meet.URL && (
+                        <>
+                          <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch lg:text-right whitespace-nowrap">
+                            External Links
+                          </p>
+                          <a
+                            href={meet.URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm whitespace-nowrap"
+                          >
+                            <ExternalLink className="h-4 w-4" />
+                            <span>USAW Official Results</span>
+                          </a>
+                        </>
+                      )}
+                      {user?.role === ROLES.ADMIN && resolvedParams?.id && (
+                        <Link
+                          href={`/admin/importers?tab=usaw&mode=reimport&meetIds=${encodeURIComponent(resolvedParams.id)}`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 border border-indigo-500/30 transition-colors"
+                          title={`Open USAW Meet Re-Import pre-filled for database meet_id ${resolvedParams.id}`}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span>Re-Import Meet</span>
+                        </Link>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

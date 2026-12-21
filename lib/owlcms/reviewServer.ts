@@ -11,16 +11,31 @@ export function fail(status: number, code: string, error: string, details = {}):
 }
 
 export async function adminReview(run: (db: DB, actor: string) => Promise<unknown>) {
+  let isAdminAuthorized = false;
   try {
     const { data: { user }, error } = await (await createClient()).auth.getUser();
     if (!user || error) fail(401, 'UNAUTHORIZED', 'Sign in to review requests.');
     const db = getSupabaseAdmin();
     const profile = await db.from('profiles').select('role').eq('id', user.id).single();
     if (profile.data?.role !== 'admin') fail(403, 'FORBIDDEN', 'Administrator access required.');
+    isAdminAuthorized = true;
     return Response.json(await run(db, user.id), { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (error instanceof Response) return error;
     console.error('Review operation failed', error);
+    if (isAdminAuthorized && error && typeof error === 'object') {
+      const errObj = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown };
+      const code = typeof errObj.code === 'string' ? errObj.code : undefined;
+      const message = typeof errObj.message === 'string' ? errObj.message : 'Unexpected review service error.';
+      const hint = typeof errObj.hint === 'string' ? errObj.hint : undefined;
+      const diagnostic = [code ? `[${code}]` : null, message, hint ? `(${hint})` : null]
+        .filter(Boolean)
+        .join(' ');
+      return Response.json(
+        { success: false, code: code || 'REVIEW_SERVICE_ERROR', error: diagnostic },
+        { status: 500 }
+      );
+    }
     return Response.json({ success: false, error: 'Review service unavailable. Please retry.' }, { status: 503 });
   }
 }

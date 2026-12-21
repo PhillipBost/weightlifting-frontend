@@ -16,13 +16,14 @@ export interface LinkedOwlcmsMeet {
 }
 
 export interface LinkedFederationMeet {
-  federation: 'usaw' | 'iwf';
+  federation: 'owlcms' | 'usaw' | 'iwf';
   meet_id: number | string;
-  meet_name: string;
-  start_date: string;
+  meet_name: string | null;
+  start_date: string | null;
   relationship_type: 'full_1_to_1' | 'subset_overlap' | 'single_athlete_overlap';
   date_delta_days: number | null;
   exact_snatch_cj_matches: number;
+  hop_distance?: number;
 }
 
 export interface OwlcmsResultEnrichment {
@@ -113,7 +114,8 @@ const NUMERIC_LINKED_OWLCMS_MEET_FIELDS = [
 
 const NUMERIC_LINKED_FEDERATION_MEET_FIELDS = [
   'date_delta_days',
-  'exact_snatch_cj_matches'
+  'exact_snatch_cj_matches',
+  'hop_distance'
 ] as const;
 
 const NUMERIC_OWLCMS_ENRICHMENT_FIELDS = [

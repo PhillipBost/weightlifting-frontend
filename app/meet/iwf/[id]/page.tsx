@@ -20,8 +20,9 @@ import {
 import { useMeetAnnotations } from '../../../hooks/usePublicAnnotations';
 import { PublicAnnotationBanner } from '../../../components/reporting/PublicAnnotationBanner';
 import { PublicAnnotationBadge } from '../../../components/reporting/PublicAnnotationBadge';
-import type { LinkedOwlcmsMeet, OwlcmsResultEnrichment } from '../../../../lib/utils/meetShard';
+import type { LinkedFederationMeet, LinkedOwlcmsMeet, OwlcmsResultEnrichment } from '../../../../lib/utils/meetShard';
 import {
+  LinkedFederationMeetLinks,
   LinkedOwlcmsMeetLinks,
   MeetEnrichmentViewMode,
   OwlcmsEnrichmentDrawer,
@@ -245,6 +246,7 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
   const [meet, setMeet] = useState<Meet | null>(null);
   const [results, setResults] = useState<MeetResult[]>([]);
   const [linkedOwlcmsMeets, setLinkedOwlcmsMeets] = useState<LinkedOwlcmsMeet[]>([]);
+  const [linkedFederationMeets, setLinkedFederationMeets] = useState<LinkedFederationMeet[]>([]);
   const [enrichmentViewMode, setEnrichmentViewMode] = useState<MeetEnrichmentViewMode>('standard');
   const [expandedEnrichedRows, setExpandedEnrichedRows] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -318,8 +320,15 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
           throw new Error(errorData.error || `Failed to fetch international meet data (Status: ${res.status})`);
         }
 
-        const { meet: meetData, locations: locationData, results: rawIWFResults, linked_owlcms_meets: linkedOwlcmsData } = await res.json();
+        const {
+          meet: meetData,
+          locations: locationData,
+          results: rawIWFResults,
+          linked_owlcms_meets: linkedOwlcmsData,
+          linked_federation_meets: linkedFederationData,
+        } = await res.json();
         setLinkedOwlcmsMeets(Array.isArray(linkedOwlcmsData) ? linkedOwlcmsData : []);
+        setLinkedFederationMeets(Array.isArray(linkedFederationData) ? linkedFederationData : []);
 
         // Build location string from available data
         let locationStr = 'Location TBD';
@@ -1418,22 +1427,34 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
 
             {/* Internal & External Links */}
             {(meet.iwf_url ||
+              linkedFederationMeets.some(
+                l => l.relationship_type === 'full_1_to_1' || l.relationship_type === 'subset_overlap'
+              ) ||
               linkedOwlcmsMeets.some(
                 l => l.relationship_type === 'full_1_to_1' || l.relationship_type === 'subset_overlap'
               )) && (
               <div className="flex flex-col sm:flex-row items-start gap-6 shrink-0 lg:ml-auto">
-                <LinkedOwlcmsMeetLinks links={linkedOwlcmsMeets} />
+                {linkedFederationMeets.length > 0 ? (
+                  <LinkedFederationMeetLinks links={linkedFederationMeets} />
+                ) : (
+                  <LinkedOwlcmsMeetLinks links={linkedOwlcmsMeets} />
+                )}
                 {meet.iwf_url && (
-                  <div className="flex flex-col gap-2">
-                    <a
-                      href={meet.iwf_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                      <span>IWF Results</span>
-                    </a>
+                  <div className="flex flex-col shrink-0 lg:items-end">
+                    <div className="flex flex-col gap-2 items-start lg:items-end">
+                      <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch lg:text-right whitespace-nowrap">
+                        External Links
+                      </p>
+                      <a
+                        href={meet.iwf_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm whitespace-nowrap"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                        <span>IWF Official Results</span>
+                      </a>
+                    </div>
                   </div>
                 )}
               </div>

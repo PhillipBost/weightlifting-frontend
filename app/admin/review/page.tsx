@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Shield, Users, ShieldAlert, Flag } from 'lucide-react';
+import { ArrowLeft, Shield, Users, ShieldAlert, Flag, Link2 } from 'lucide-react';
 import { AuthGuard } from '../../components/AuthGuard';
 import { ROLES } from '../../../lib/roles';
 import {
@@ -11,6 +11,7 @@ import {
   type ReviewStatus,
 } from '../../components/owlcms/AthleteReviewQueue';
 import { QuarantineReviewQueue } from '../../components/owlcms/QuarantineReviewQueue';
+import { CrossFederationMeetLinkReview } from '../../components/owlcms/CrossFederationMeetLinkReview';
 import { IssueTicketsQueue } from '../../components/reporting/IssueTicketsQueue';
 
 const VALID_REVIEW_CATEGORIES = new Set<string>([
@@ -34,9 +35,10 @@ const VALID_REVIEW_STATUSES = new Set<string>([
 ]);
 
 export default function AdminReviewSuitePage() {
-  const [activeTab, setActiveTab] = useState<'athlete_review' | 'meet_review' | 'issue_tickets'>('athlete_review');
+  const [activeTab, setActiveTab] = useState<'athlete_review' | 'meet_review' | 'meet_links' | 'issue_tickets'>('athlete_review');
   const [athleteReviewCount, setAthleteReviewCount] = useState<number>(0);
   const [meetReviewCount, setMeetReviewCount] = useState<number>(0);
+  const [meetLinksCount, setMeetLinksCount] = useState<number>(0);
   const [issueTicketsCount, setIssueTicketsCount] = useState<number>(0);
   const [reviewNavTarget, setReviewNavTarget] = useState<{
     category: ReviewCategory;
@@ -51,9 +53,10 @@ export default function AdminReviewSuitePage() {
 
   const fetchCounts = async () => {
     try {
-      const [reviewRes, meetRes, ticketsRes] = await Promise.all([
+      const [reviewRes, meetRes, meetLinksRes, ticketsRes] = await Promise.all([
         fetch('/api/admin/review-queue?limit=1'),
         fetch('/api/owlcms/pending-count'),
+        fetch('/api/admin/meet-links?counts_only=true'),
         fetch('/api/admin/tickets?counts_only=true'),
       ]);
 
@@ -65,6 +68,11 @@ export default function AdminReviewSuitePage() {
       const meetData = await meetRes.json();
       if (meetData.success && typeof meetData.count === 'number') {
         setMeetReviewCount(meetData.count);
+      }
+
+      const meetLinksData = await meetLinksRes.json();
+      if (meetLinksData.success && typeof meetLinksData.counts?.detected === 'number') {
+        setMeetLinksCount(meetLinksData.counts.detected);
       }
 
       const ticketsData = await ticketsRes.json();
@@ -86,6 +94,8 @@ export default function AdminReviewSuitePage() {
 
       if (tab === 'meet_review' || tab === 'meets') {
         setActiveTab('meet_review');
+      } else if (tab === 'meet_links' || tab === 'cross_federation_meets') {
+        setActiveTab('meet_links');
       } else if (tab === 'issue_tickets' || tab === 'tickets') {
         setActiveTab('issue_tickets');
         if (searchParam) {
@@ -183,10 +193,28 @@ export default function AdminReviewSuitePage() {
                   }`}
                 >
                   <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>Meet Collision Review</span>
+                  <span>OWLCMS Upload Conflicts</span>
                   {meetReviewCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-400 text-amber-950 animate-pulse">
                       {meetReviewCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('meet_links')}
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    activeTab === 'meet_links'
+                      ? 'bg-sky-700 dark:bg-sky-600 text-white shadow'
+                      : 'text-app-secondary dark:text-slate-300 hover:text-app-primary dark:hover:text-white hover:bg-app-surface dark:hover:bg-slate-800/80'
+                  }`}
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>Cross-Federation Meet Links</span>
+                  {meetLinksCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 dark:bg-sky-300 text-sky-950 animate-pulse">
+                      {meetLinksCount}
                     </span>
                   )}
                 </button>
@@ -226,6 +254,11 @@ export default function AdminReviewSuitePage() {
             <div className={activeTab === 'meet_review' ? 'block' : 'hidden'}>
               <QuarantineReviewQueue
                 onCountChange={(newCount) => setMeetReviewCount(newCount)}
+              />
+            </div>
+            <div className={activeTab === 'meet_links' ? 'block' : 'hidden'}>
+              <CrossFederationMeetLinkReview
+                onCountChange={(newCount) => setMeetLinksCount(newCount)}
               />
             </div>
             <div className={activeTab === 'issue_tickets' ? 'block' : 'hidden'}>

@@ -153,18 +153,28 @@ export function LinkedFederationMeetLinks({
           OWLanalytics Internal Links
         </p>
         {internalLinks.map((link) => {
+          const isOwlcms = link.federation === 'owlcms';
           const isIwf = link.federation === 'iwf';
-          const href = isIwf ? `/meet/iwf/${link.meet_id}` : `/meet/${link.meet_id}`;
-          const label = isIwf ? 'IWF Meet' : 'USAW Meet';
+          const href = isOwlcms
+            ? `/meet/owlcms/${link.meet_id}`
+            : isIwf
+            ? `/meet/iwf/${link.meet_id}`
+            : `/meet/${link.meet_id}`;
+          const label = isOwlcms ? 'owlcms Meet' : isIwf ? 'IWF Meet' : 'USAW Meet';
           const deltaLabel = formatDateDelta(link.date_delta_days);
           const matchLabel = `${link.exact_snatch_cj_matches} matched ${link.exact_snatch_cj_matches === 1 ? 'result' : 'results'}`;
-          const dateLabel = formatDateRange(link.start_date, null);
+          const dateLabel = link.start_date ? formatDateRange(link.start_date, null) : null;
+          const hopLabel =
+            typeof link.hop_distance === 'number' && link.hop_distance >= 2
+              ? `Transitive link (${link.hop_distance} hops)`
+              : null;
           const tooltipParts = [
-            link.meet_name,
+            link.meet_name || label,
             dateLabel,
             link.relationship_type === 'subset_overlap'
               ? `Subset overlap • ${matchLabel}`
               : matchLabel,
+            hopLabel,
             deltaLabel ? `Start date ${deltaLabel}` : null,
           ].filter(Boolean);
 
@@ -175,7 +185,13 @@ export function LinkedFederationMeetLinks({
               title={tooltipParts.join('\n')}
               className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
             >
-              {isIwf ? <Globe className="h-3.5 w-3.5" /> : <Trophy className="h-3.5 w-3.5" />}
+              {isOwlcms ? (
+                <ClipboardList className="h-3.5 w-3.5" />
+              ) : isIwf ? (
+                <Globe className="h-3.5 w-3.5" />
+              ) : (
+                <Trophy className="h-3.5 w-3.5" />
+              )}
               <span>{label}</span>
             </Link>
           );
