@@ -211,35 +211,37 @@ export function LinkedOwlcmsMeetLinks({
   if (internalLinks.length === 0) return null;
 
   return (
-    <div className="flex flex-col shrink-0">
-      <div className="flex flex-col gap-2 items-start lg:items-end">
+    <div className="flex flex-col w-full lg:w-auto lg:shrink-0">
+      <div className="flex flex-col gap-2 w-full lg:w-auto lg:items-end">
         <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch lg:text-right whitespace-nowrap">
           OWLanalytics Internal Links
         </p>
-        {internalLinks.map((link) => {
-          const isPartial = link.relationship_type === 'subset_overlap';
-          const deltaLabel = formatDateDelta(link.date_delta_days);
-          const matchLabel = `${link.exact_snatch_cj_matches} matched ${link.exact_snatch_cj_matches === 1 ? 'result' : 'results'}`;
-          const dateRange = formatDateRange(link.start_date, link.end_date);
-          const tooltipParts = [
-            link.meet_name,
-            dateRange,
-            isPartial ? `Subset of linked OWLCMS meet • ${matchLabel}` : matchLabel,
-            deltaLabel ? `Start date ${deltaLabel}` : null,
-          ].filter(Boolean);
+        <div className="flex flex-wrap gap-2 lg:flex-col lg:items-end">
+          {internalLinks.map((link) => {
+            const isPartial = link.relationship_type === 'subset_overlap';
+            const deltaLabel = formatDateDelta(link.date_delta_days);
+            const matchLabel = `${link.exact_snatch_cj_matches} matched ${link.exact_snatch_cj_matches === 1 ? 'result' : 'results'}`;
+            const dateRange = formatDateRange(link.start_date, link.end_date);
+            const tooltipParts = [
+              link.meet_name,
+              dateRange,
+              isPartial ? `Subset of linked OWLCMS meet • ${matchLabel}` : matchLabel,
+              deltaLabel ? `Start date ${deltaLabel}` : null,
+            ].filter(Boolean);
 
-          return (
-            <Link
-              key={link.owlcms_meet_id}
-              href={`/meet/owlcms/${link.owlcms_meet_id}`}
-              title={tooltipParts.join('\n')}
-              className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
-            >
-              <ClipboardList className="h-3.5 w-3.5" />
-              <span>owlcms Meet</span>
-            </Link>
-          );
-        })}
+            return (
+              <Link
+                key={link.owlcms_meet_id}
+                href={`/meet/owlcms/${link.owlcms_meet_id}`}
+                title={tooltipParts.join('\n')}
+                className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+              >
+                <ClipboardList className="h-3.5 w-3.5 shrink-0" />
+                <span>owlcms Meet</span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -257,55 +259,57 @@ export function LinkedFederationMeetLinks({
   if (internalLinks.length === 0) return null;
 
   return (
-    <div className="flex flex-col shrink-0">
-      <div className="flex flex-col gap-2 items-start lg:items-end">
+    <div className="flex flex-col w-full lg:w-auto lg:shrink-0">
+      <div className="flex flex-col gap-2 w-full lg:w-auto lg:items-end">
         <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch lg:text-right whitespace-nowrap">
           OWLanalytics Internal Links
         </p>
-        {internalLinks.map((link) => {
-          const isOwlcms = link.federation === 'owlcms';
-          const isIwf = link.federation === 'iwf';
-          const href = isOwlcms
-            ? `/meet/owlcms/${link.meet_id}`
-            : isIwf
-            ? `/meet/iwf/${link.meet_id}`
-            : `/meet/${link.meet_id}`;
-          const label = isOwlcms ? 'owlcms Meet' : isIwf ? 'IWF Meet' : 'USAW Meet';
-          const deltaLabel = formatDateDelta(link.date_delta_days);
-          const matchLabel = `${link.exact_snatch_cj_matches} matched ${link.exact_snatch_cj_matches === 1 ? 'result' : 'results'}`;
-          const dateLabel = link.start_date ? formatDateRange(link.start_date, null) : null;
-          const hopLabel =
-            typeof link.hop_distance === 'number' && link.hop_distance >= 2
-              ? `Transitive link (${link.hop_distance} hops)`
-              : null;
-          const tooltipParts = [
-            link.meet_name || label,
-            dateLabel,
-            link.relationship_type === 'subset_overlap'
-              ? `Subset overlap • ${matchLabel}`
-              : matchLabel,
-            hopLabel,
-            deltaLabel ? `Start date ${deltaLabel}` : null,
-          ].filter(Boolean);
+        <div className="flex flex-wrap gap-2 lg:flex-col lg:items-end">
+          {internalLinks.map((link) => {
+            const isOwlcms = link.federation === 'owlcms';
+            const isIwf = link.federation === 'iwf';
+            const href = isOwlcms
+              ? `/meet/owlcms/${link.meet_id}`
+              : isIwf
+              ? `/meet/iwf/${link.meet_id}`
+              : `/meet/${link.meet_id}`;
+            const label = isOwlcms ? 'owlcms Meet' : isIwf ? 'IWF Meet' : 'USAW Meet';
+            const deltaLabel = formatDateDelta(link.date_delta_days);
+            const matchLabel = `${link.exact_snatch_cj_matches} matched ${link.exact_snatch_cj_matches === 1 ? 'result' : 'results'}`;
+            const dateLabel = link.start_date ? formatDateRange(link.start_date, null) : null;
+            const hopLabel =
+              typeof link.hop_distance === 'number' && link.hop_distance >= 2
+                ? `Transitive link (${link.hop_distance} hops)`
+                : null;
+            const tooltipParts = [
+              link.meet_name || label,
+              dateLabel,
+              link.relationship_type === 'subset_overlap'
+                ? `Subset overlap • ${matchLabel}`
+                : matchLabel,
+              hopLabel,
+              deltaLabel ? `Start date ${deltaLabel}` : null,
+            ].filter(Boolean);
 
-          return (
-            <Link
-              key={`${link.federation}-${link.meet_id}`}
-              href={href}
-              title={tooltipParts.join('\n')}
-              className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
-            >
-              {isOwlcms ? (
-                <ClipboardList className="h-3.5 w-3.5" />
-              ) : isIwf ? (
-                <Globe className="h-3.5 w-3.5" />
-              ) : (
-                <Trophy className="h-3.5 w-3.5" />
-              )}
-              <span>{label}</span>
-            </Link>
-          );
-        })}
+            return (
+              <Link
+                key={`${link.federation}-${link.meet_id}`}
+                href={href}
+                title={tooltipParts.join('\n')}
+                className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+              >
+                {isOwlcms ? (
+                  <ClipboardList className="h-3.5 w-3.5 shrink-0" />
+                ) : isIwf ? (
+                  <Globe className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <Trophy className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

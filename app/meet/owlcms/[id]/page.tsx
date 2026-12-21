@@ -2200,7 +2200,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
 
         {/* Meet Header Card */}
         <div className="card-primary mb-6">
-          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+          <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
             <FlaggableTarget
               target={{
                 key: `meet_metadata:owlcms:${meet.meet_id}`,
@@ -2225,11 +2225,11 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                     owlcms Meet
                   </span>
                 </div>
-                <h1 className="text-3xl font-bold text-app-primary mb-2">{meet.meet_name}</h1>
-                <div className="flex flex-wrap gap-4 text-sm text-app-secondary">
+                <h1 className="text-2xl sm:text-3xl font-bold text-app-primary mb-2 leading-tight">{meet.meet_name}</h1>
+                <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-app-secondary">
                   {meet.start_date && (
                     <div className="flex items-center space-x-2">
-                      <Calendar className="h-4 w-4" />
+                      <Calendar className="h-4 w-4 shrink-0" />
                       <span>
                         {new Date(meet.start_date).toLocaleDateString('en-US', {
                           year: 'numeric',
@@ -2240,11 +2240,11 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
                     </div>
                   )}
                   <div className="flex items-center space-x-2">
-                    <MapPin className="h-4 w-4" />
+                    <MapPin className="h-4 w-4 shrink-0" />
                     <span>{locationStr}</span>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <Users className="h-4 w-4" />
+                    <Users className="h-4 w-4 shrink-0" />
                     <span>{stats.athletes} {stats.athletes === 1 ? 'Athlete' : 'Athletes'} · {stats.divisions} {stats.divisions === 1 ? 'Division' : 'Divisions'} · {stats.categories.length} {stats.categories.length === 1 ? 'Category' : 'Categories'}</span>
                   </div>
                 </div>
@@ -2260,29 +2260,29 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
             </FlaggableTarget>
 
             {/* Linked Federation Meets & View Mode Segmented Switch */}
-            <div className="flex flex-col items-start lg:items-end gap-4 shrink-0">
+            <div className="flex flex-col items-start lg:items-end gap-4 w-full lg:w-auto lg:shrink-0 pt-4 border-t border-app-secondary/40 lg:pt-0 lg:border-t-0">
               <LinkedFederationMeetLinks links={linkedFederationMeets} />
-              <div className="flex items-center p-1 bg-app-surface/90 border border-app-primary rounded-xl self-start lg:self-end">
+              <div className="flex items-center p-1 bg-app-surface/90 border border-app-primary rounded-xl w-full lg:w-auto self-stretch lg:self-end">
                 <button
                   onClick={() => setViewMode('owlcms')}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition text-center ${
                     viewMode === 'owlcms'
                       ? 'bg-accent-primary text-white shadow-sm'
                       : 'text-app-muted hover:text-app-primary'
                   }`}
                 >
-                  <ClipboardList className="h-3.5 w-3.5" />
+                  <ClipboardList className="h-3.5 w-3.5 shrink-0" />
                   <span>owlcms Results & Rankings</span>
                 </button>
                 <button
                   onClick={() => setViewMode('owlanalytics')}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition text-center ${
                     viewMode === 'owlanalytics'
                       ? 'bg-accent-primary text-white shadow-sm'
                       : 'text-app-muted hover:text-app-primary'
                   }`}
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
                   <span>Custom Analytics</span>
                 </button>
               </div>

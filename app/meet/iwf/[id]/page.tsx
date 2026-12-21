@@ -1375,7 +1375,7 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Meet Header */}
         <div className="card-primary mb-8">
-          <div className="flex items-start justify-between mb-6 gap-4 flex-wrap">
+          <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 lg:flex-wrap">
             <FlaggableTarget
               target={{
                 key: `meet_metadata:iwf:${resolvedParams?.id || ''}`,
@@ -1395,12 +1395,12 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
               }}
             >
               <div>
-                <h1 className="text-3xl font-bold text-app-primary mb-2">
+                <h1 className="text-2xl sm:text-3xl font-bold text-app-primary mb-2 leading-tight">
                   {meet.meet_name}
                 </h1>
-                <div className="flex flex-wrap gap-4 text-sm text-app-secondary">
+                <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-app-secondary">
                   <div className="flex items-center space-x-2">
-                    <Calendar className="h-4 w-4" />
+                    <Calendar className="h-4 w-4 shrink-0" />
                     <span>{new Date(meet.date).toLocaleDateString('en-US', {
                       year: 'numeric',
                       month: 'long',
@@ -1408,21 +1408,21 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                     })}</span>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <MapPin className="h-4 w-4" />
+                    <MapPin className="h-4 w-4 shrink-0" />
                     <span>{meet.location}</span>
                   </div>
                   {meet.elevation && (
                     <div className="flex items-center space-x-2">
-                      <Mountain className="h-4 w-4" />
+                      <Mountain className="h-4 w-4 shrink-0" />
                       <span>{meet.elevation.toLocaleString()}m elevation</span>
                     </div>
                   )}
                   <div className="flex items-center space-x-2">
-                    <Trophy className="h-4 w-4" />
+                    <Trophy className="h-4 w-4 shrink-0" />
                     <span>{meet.level}</span>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <Users className="h-4 w-4" />
+                    <Users className="h-4 w-4 shrink-0" />
                     <span>{results.length} Athletes</span>
                   </div>
                 </div>
@@ -1443,27 +1443,29 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
               linkedOwlcmsMeets.some(
                 l => l.relationship_type === 'full_1_to_1' || l.relationship_type === 'subset_overlap'
               )) && (
-              <div className="flex flex-col sm:flex-row items-start gap-6 shrink-0 lg:ml-auto">
+              <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-6 w-full lg:w-auto lg:shrink-0 lg:ml-auto pt-4 border-t border-app-secondary/40 lg:pt-0 lg:border-t-0">
                 {linkedFederationMeets.length > 0 ? (
                   <LinkedFederationMeetLinks links={linkedFederationMeets} />
                 ) : (
                   <LinkedOwlcmsMeetLinks links={linkedOwlcmsMeets} />
                 )}
                 {meet.iwf_url && (
-                  <div className="flex flex-col shrink-0 lg:items-end">
-                    <div className="flex flex-col gap-2 items-start lg:items-end">
+                  <div className="flex flex-col w-full lg:w-auto lg:shrink-0 lg:items-end">
+                    <div className="flex flex-col gap-2 w-full lg:w-auto lg:items-end">
                       <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch lg:text-right whitespace-nowrap">
                         External Links
                       </p>
-                      <a
-                        href={meet.iwf_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm whitespace-nowrap"
-                      >
-                        <ExternalLink className="h-4 w-4" />
-                        <span>IWF Official Results</span>
-                      </a>
+                      <div className="flex flex-wrap gap-2 lg:flex-col lg:items-end">
+                        <a
+                          href={meet.iwf_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center space-x-2 px-3 py-1.5 lg:px-0 lg:py-0 border border-app-secondary lg:border-0 rounded-md lg:rounded-none hover:bg-app-tertiary lg:hover:bg-transparent text-app-secondary lg:text-app-tertiary hover:text-app-primary lg:hover:text-accent-primary transition-colors text-sm whitespace-nowrap"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5 lg:h-4 lg:w-4 shrink-0" />
+                          <span>IWF Official Results</span>
+                        </a>
+                      </div>
                     </div>
                   </div>
                 )}

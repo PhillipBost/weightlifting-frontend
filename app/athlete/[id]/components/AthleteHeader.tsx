@@ -509,10 +509,10 @@ export function AthleteHeader({
         href={`https://usaweightlifting.sport80.com/public/rankings/member/${internalId}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm"
+        className="inline-flex items-center space-x-2 px-3 py-1.5 lg:px-0 lg:py-0 border border-app-secondary lg:border-0 rounded-md lg:rounded-none hover:bg-app-tertiary lg:hover:bg-transparent text-app-secondary lg:text-app-tertiary hover:text-app-primary lg:hover:text-accent-primary transition-colors text-sm max-w-full"
       >
-        <ExternalLink className="h-4 w-4" />
-        <span>{label}</span>
+        <ExternalLink className="h-3.5 w-3.5 lg:h-4 lg:w-4 shrink-0" />
+        <span className="truncate">{label}</span>
       </a>
     );
     if (pageDataSource !== 'usaw' || !athlete.lifter_id) {
@@ -676,9 +676,9 @@ export function AthleteHeader({
         {/* Left Group: Column 1 (Identity & Toggles) + Column 2 (Demographics) kept proximate */}
         <div className="flex flex-col md:flex-row md:items-start gap-6 md:gap-8 min-w-0">
           {/* Column 1: Athlete Identity, Alias Slot & Dataset Toggles */}
-          <div className="flex items-start space-x-4 shrink-0 md:w-[380px]">
-            <div className="bg-app-tertiary rounded-full p-4 flex-shrink-0">
-              <User className="h-12 w-12 text-app-secondary" />
+          <div className="flex items-start gap-3 sm:gap-4 w-full md:w-[380px] md:shrink-0 min-w-0">
+            <div className="bg-app-tertiary rounded-full p-2.5 sm:p-4 flex-shrink-0">
+              <User className="h-8 w-8 sm:h-12 sm:w-12 text-app-secondary" />
             </div>
             <div className="flex flex-col min-w-0">
               <FlaggableTarget
@@ -700,7 +700,7 @@ export function AthleteHeader({
                 }}
               >
                 <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                  <h1 className="text-3xl font-bold text-app-primary">{athlete.displayName}</h1>
+                  <h1 className="text-2xl sm:text-3xl font-bold text-app-primary leading-tight break-words">{athlete.displayName}</h1>
                   {canInlineEditName && (
                     <>
                       <button
@@ -926,73 +926,76 @@ export function AthleteHeader({
 
         {/* Column 3 & 4: OWLanalytics Internal Links (when available) + Right-Aligned External Links */}
         {(hasInternalLinks || hasExternalLinks) && (
-          <div className="flex flex-col sm:flex-row items-start gap-6 shrink-0 lg:ml-auto">
+          <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-6 w-full lg:w-auto lg:shrink-0 lg:ml-auto pt-4 border-t border-app-secondary/40 lg:pt-0 lg:border-t-0">
             {hasInternalLinks && (
-              <div className="flex flex-col shrink-0">
-                <div className="flex flex-col gap-2 items-start lg:items-end">
+              <div className="flex flex-col w-full lg:w-auto lg:shrink-0">
+                <div className="flex flex-col gap-2 w-full lg:w-auto lg:items-end">
                   <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch lg:text-right whitespace-nowrap">
                     OWLanalytics Internal Links
                   </p>
-                  {hasUsawInternalLink && (
-                    <Link
-                      href={`/athlete/${athlete.membership_number || `u-${athlete.linked_usaw_id}`}`}
-                      className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
-                    >
-                      <User className="h-3.5 w-3.5" />
-                      <span>USAW Profile</span>
-                    </Link>
-                  )}
+                  <div className="flex flex-wrap gap-2 lg:flex-col lg:items-end">
+                    {hasUsawInternalLink && (
+                      <Link
+                        href={`/athlete/${athlete.membership_number || `u-${athlete.linked_usaw_id}`}`}
+                        className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+                      >
+                        <User className="h-3.5 w-3.5 shrink-0" />
+                        <span>USAW Profile</span>
+                      </Link>
+                    )}
 
-                  {hasIwfInternalLink && (
-                    <Link
-                      href={`/athlete/iwf/${athlete.linked_iwf_id}`}
-                      className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
-                    >
-                      <Globe className="h-3.5 w-3.5" />
-                      <span>IWF Profile</span>
-                    </Link>
-                  )}
+                    {hasIwfInternalLink && (
+                      <Link
+                        href={`/athlete/iwf/${athlete.linked_iwf_id}`}
+                        className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+                      >
+                        <Globe className="h-3.5 w-3.5 shrink-0" />
+                        <span>IWF Profile</span>
+                      </Link>
+                    )}
 
-                  {legacyIwfProfileLinks.map((p) => (
-                    <Link
-                      key={p.id}
-                      href={`/athlete/iwf/${p.id}`}
-                      className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
-                    >
-                      <User className="h-3.5 w-3.5" />
-                      <span>IWF Results{iwfProfiles.length > 1 ? ` (${p.id})` : ''}</span>
-                    </Link>
-                  ))}
+                    {legacyIwfProfileLinks.map((p) => (
+                      <Link
+                        key={p.id}
+                        href={`/athlete/iwf/${p.id}`}
+                        className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+                      >
+                        <User className="h-3.5 w-3.5 shrink-0" />
+                        <span>IWF Results{iwfProfiles.length > 1 ? ` (${p.id})` : ''}</span>
+                      </Link>
+                    ))}
 
-                  {hasFallbackIwfInternalLink && (
-                    <Link
-                      href={`/athlete/iwf/${iwfResults[0].iwf_lifter_id}`}
-                      className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
-                    >
-                      <User className="h-3.5 w-3.5" />
-                      <span>IWF Results</span>
-                    </Link>
-                  )}
+                    {hasFallbackIwfInternalLink && (
+                      <Link
+                        href={`/athlete/iwf/${iwfResults[0].iwf_lifter_id}`}
+                        className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+                      >
+                        <User className="h-3.5 w-3.5 shrink-0" />
+                        <span>IWF Results</span>
+                      </Link>
+                    )}
 
-                  {hasOwlcmsInternalLink && (
-                    <Link
-                      href={`/athlete/owlcms/${linkedOwlcmsId}`}
-                      className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
-                    >
-                      <Dumbbell className="h-3.5 w-3.5" />
-                      <span>OWLCMS Profile</span>
-                    </Link>
-                  )}
+                    {hasOwlcmsInternalLink && (
+                      <Link
+                        href={`/athlete/owlcms/${linkedOwlcmsId}`}
+                        className="inline-flex items-center space-x-2 px-3 py-1.5 bg-transparent hover:bg-app-tertiary border border-app-secondary hover:border-app-primary rounded-md text-app-secondary hover:text-app-primary transition-colors text-sm whitespace-nowrap"
+                      >
+                        <Dumbbell className="h-3.5 w-3.5 shrink-0" />
+                        <span>OWLCMS Profile</span>
+                      </Link>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
 
             {hasExternalLinks && (
-              <div className="flex flex-col shrink-0 lg:items-end">
-                <div className="flex flex-col gap-2 items-start lg:items-end">
+              <div className="flex flex-col w-full lg:w-auto lg:shrink-0 lg:items-end">
+                <div className="flex flex-col gap-2 w-full lg:w-auto lg:items-end">
                   <p className="text-xs font-semibold text-app-secondary border-b border-app-secondary pb-0.5 mb-1 self-stretch lg:text-right whitespace-nowrap">
                     External Links
                   </p>
+                  <div className="flex flex-wrap gap-2 lg:flex-col lg:items-end">
             {validExternalLinks.length > 0 ? (
               validExternalLinks.map((link, idx) => {
                 const isUsawLink = link.type === 'usaw';
@@ -1034,10 +1037,10 @@ export function AthleteHeader({
                     href={link.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm"
+                    className="inline-flex items-center space-x-2 px-3 py-1.5 lg:px-0 lg:py-0 border border-app-secondary lg:border-0 rounded-md lg:rounded-none hover:bg-app-tertiary lg:hover:bg-transparent text-app-secondary lg:text-app-tertiary hover:text-app-primary lg:hover:text-accent-primary transition-colors text-sm max-w-full"
                   >
-                    <ExternalLink className="h-4 w-4" />
-                    <span>{renderedLabel}</span>
+                    <ExternalLink className="h-3.5 w-3.5 lg:h-4 lg:w-4 shrink-0" />
+                    <span className="truncate">{renderedLabel}</span>
                   </a>
                 );
 
@@ -1094,10 +1097,10 @@ export function AthleteHeader({
                     href={`https://iwf.sport/weightlifting_/athletes-bios/?athlete_id=${athlete.linked_iwf_id}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm"
+                    className="inline-flex items-center space-x-2 px-3 py-1.5 lg:px-0 lg:py-0 border border-app-secondary lg:border-0 rounded-md lg:rounded-none hover:bg-app-tertiary lg:hover:bg-transparent text-app-secondary lg:text-app-tertiary hover:text-app-primary lg:hover:text-accent-primary transition-colors text-sm max-w-full"
                   >
-                    <ExternalLink className="h-4 w-4" />
-                    <span>IWF Official Profile</span>
+                    <ExternalLink className="h-3.5 w-3.5 lg:h-4 lg:w-4 shrink-0" />
+                    <span className="truncate">IWF Official Profile</span>
                   </a>
                 )}
                 {!athlete.linked_iwf_id && iwfProfiles.map((p) => p.url && (
@@ -1106,14 +1109,15 @@ export function AthleteHeader({
                     href={p.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors text-sm"
+                    className="inline-flex items-center space-x-2 px-3 py-1.5 lg:px-0 lg:py-0 border border-app-secondary lg:border-0 rounded-md lg:rounded-none hover:bg-app-tertiary lg:hover:bg-transparent text-app-secondary lg:text-app-tertiary hover:text-app-primary lg:hover:text-accent-primary transition-colors text-sm max-w-full"
                   >
-                    <ExternalLink className="h-4 w-4" />
-                    <span>IWF Official Profile{iwfProfiles.filter(x => x.url).length > 1 ? ` (${p.id})` : ''}</span>
+                    <ExternalLink className="h-3.5 w-3.5 lg:h-4 lg:w-4 shrink-0" />
+                    <span className="truncate">IWF Official Profile{iwfProfiles.filter(x => x.url).length > 1 ? ` (${p.id})` : ''}</span>
                   </a>
                 ))}
               </>
             )}
+                  </div>
                 </div>
               </div>
             )}
