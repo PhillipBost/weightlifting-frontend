@@ -27,6 +27,12 @@ import type {
   OwlcmsSessionsMap,
 } from '../../../../lib/utils/meetShard';
 import {
+  buildOwlcmsParticipationGroups,
+  getLinkedMeetCoordinates,
+  hasOwlcmsParticipations,
+  type OwlcmsRankedResultFields,
+} from '../../../../lib/owlcms/meetMetadata';
+import {
   LinkedFederationMeetLinks,
   LinkedOwlcmsMeetLinks,
   MeetEnrichmentViewMode,
@@ -102,7 +108,7 @@ const AnaFlag: React.FC<{ style?: React.CSSProperties; year?: number }> = ({ sty
   );
 };
 
-interface MeetResult {
+interface MeetResult extends OwlcmsRankedResultFields {
   result_id: number;
   lifter_name: string;
   lifter_id: number;
@@ -1017,9 +1023,21 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
       let bValue: any;
 
       if (sortConfig.key === 'place') {
-        // Calculate place based on position in division array (ignore database rank which may be incorrect)
-        aValue = divisionResults.indexOf(a) + 1;
-        bValue = divisionResults.indexOf(b) + 1;
+        const aOfficial = a._officialTotalRank;
+        const bOfficial = b._officialTotalRank;
+        if (
+          typeof aOfficial === 'number' &&
+          aOfficial > 0 &&
+          typeof bOfficial === 'number' &&
+          bOfficial > 0
+        ) {
+          aValue = aOfficial;
+          bValue = bOfficial;
+        } else {
+          // Calculate place based on position in division array (ignore database rank which may be incorrect)
+          aValue = divisionResults.indexOf(a) + 1;
+          bValue = divisionResults.indexOf(b) + 1;
+        }
       } else if (sortConfig.key === 'lifter_name') {
         aValue = a.lifter_name.toLowerCase();
         bValue = b.lifter_name.toLowerCase();
@@ -1366,8 +1384,15 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
     );
   };
 
-  const groupedResults = groupResultsByDivision(results);
-  const genderGroupedResults = groupResultsByGenderAndDivision(groupedResults);
+  const hasLinkedOwlcmsDivisions = hasOwlcmsParticipations(results);
+  const groupedResults = hasLinkedOwlcmsDivisions ? {} : groupResultsByDivision(results);
+  const genderGroupedResults = hasLinkedOwlcmsDivisions
+    ? buildOwlcmsParticipationGroups(results)
+    : groupResultsByGenderAndDivision(groupedResults);
+  const { latitude: mapLatitude, longitude: mapLongitude } = getLinkedMeetCoordinates(
+    meet,
+    linkedOwlcmsMeets
+  );
 
   return (
 
@@ -1475,11 +1500,11 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
         </div>
         <PublicAnnotationBanner banners={pageBanners} className="mb-8" />
         {/* Hub and Spoke Map */}
-        {meet.latitude && meet.longitude && (
+        {mapLatitude !== null && mapLongitude !== null && (
           <div className="card-primary mb-8">
             <MeetHubSpokeMap
-              meetLat={meet.latitude}
-              meetLng={meet.longitude}
+              meetLat={mapLatitude}
+              meetLng={mapLongitude}
               spokes={spokes}
               type="country"
               loading={mapLoading}
@@ -1751,8 +1776,15 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                 return m ? parseInt(m[1]) : 99;
               };
               const children = divisions
-                .filter(({ div }) => isAgeSpecific(div))
-                .map(({ div, results }) => ({ label: cleanSubLabel(div, wc), divKey: div, results }))
+                .filter(({ div }) => hasLinkedOwlcmsDivisions || isAgeSpecific(div))
+                .map(({ div, results }) => ({
+                  label:
+                    hasLinkedOwlcmsDivisions && results[0]?._officialDivisionLabel
+                      ? results[0]._officialDivisionLabel
+                      : cleanSubLabel(div, wc),
+                  divKey: div,
+                  results,
+                }))
                 .sort((a, b) => sortSubcategory(a.label) - sortSubcategory(b.label));
 
               wcGroups.push({ wcKey: `${genderSection}-${wc}`, wcLabel: wc, allAgesResults, children });
@@ -1815,8 +1847,11 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                 </thead>
                 <tbody>
                   {getSortedResults(divResults, divKey).map((result) => {
-                    // Keep each athlete's finish place fixed to their division ranking when re-sorting
-                    const displayPlace = divResults.indexOf(result) + 1;
+                    // Prefer authoritative full-field rank from linked OWLCMS participation when available
+                    const displayPlace =
+                      typeof result._officialTotalRank === 'number' && result._officialTotalRank > 0
+                        ? result._officialTotalRank
+                        : divResults.indexOf(result) + 1;
                     const rowBadges = resultBadges[`iwf:${result.result_id}`];
                     const enrichment = result.owlcms_enrichment;
                     const sessionMeta =
@@ -1932,7 +1967,12 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                         </td>
                         <td></td>
                         <td className="px-2 py-1 whitespace-nowrap text-sm text-left" style={{ color: 'var(--chart-snatch)' }}>
-                          <div className="font-medium">{result.best_snatch ? `${result.best_snatch}kg` : '-'}</div>
+                          <div className="font-medium">
+                            {result.best_snatch ? `${result.best_snatch}kg` : '-'}
+                            {typeof result._officialSnatchRank === 'number' && result._officialSnatchRank > 0 && (
+                              <span className="text-[11px] font-normal text-app-muted ml-1">(#{result._officialSnatchRank})</span>
+                            )}
+                          </div>
                           <div className="text-xs text-app-muted">
                             {[result.snatch_lift_1, result.snatch_lift_2, result.snatch_lift_3].filter(a => a && a !== '0').map((attempt, i) => {
                               const w = parseInt(attempt!);
@@ -1941,7 +1981,12 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                           </div>
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap text-sm text-left" style={{ color: 'var(--chart-cleanjerk)' }}>
-                          <div className="font-medium">{result.best_cj ? `${result.best_cj}kg` : '-'}</div>
+                          <div className="font-medium">
+                            {result.best_cj ? `${result.best_cj}kg` : '-'}
+                            {typeof result._officialCleanJerkRank === 'number' && result._officialCleanJerkRank > 0 && (
+                              <span className="text-[11px] font-normal text-app-muted ml-1">(#{result._officialCleanJerkRank})</span>
+                            )}
+                          </div>
                           <div className="text-xs text-app-muted">
                             {[result.cj_lift_1, result.cj_lift_2, result.cj_lift_3].filter(a => a && a !== '0').map((attempt, i) => {
                               const w = parseInt(attempt!);
@@ -2017,6 +2062,7 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                     {!isWcCollapsed && (
                       <div className="border-t border-app-primary px-3 pb-3">
                         <div className="mt-4 mb-2 space-y-2">
+                          {!hasLinkedOwlcmsDivisions && (
                           <div className="ml-8 border-l-4 border-accent-secondary rounded-r-lg mr-2">
                             <div onClick={() => { setExpandedSubrows(prev => { const n = new Set(prev); n.has(allAgesKey) ? n.delete(allAgesKey) : n.add(allAgesKey); return n; }); }} className="cursor-pointer hover:bg-app-hover transition-colors rounded-tr-lg">
                               <h4 className="text-base font-bold p-2 flex items-center text-app-primary">
@@ -2029,16 +2075,28 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                             </div>
                             {!isAllAgesCollapsed && renderDivisionTable(allAgesResults, `${wcKey}-all-ages`)}
                           </div>
+                          )}
                           {children.map(({ label, divKey, results: childResults }) => {
                             const childKey = `${wcKey}-${label}`;
                             const isChildCollapsed = !expandedSubrows.has(childKey);
+                            const officialOwlcmsMeetId = childResults[0]?._officialOwlcmsMeetId;
                             return (
                               <div key={label} className="ml-8 border-l-4 border-accent-primary rounded-r-lg mr-2">
                                 <div onClick={() => { setExpandedSubrows(prev => { const n = new Set(prev); n.has(childKey) ? n.delete(childKey) : n.add(childKey); return n; }); }} className="cursor-pointer hover:bg-app-hover transition-colors rounded-tr-lg">
-                                  <h4 className="text-base font-bold p-2 flex items-center text-app-primary">
-                                    {isChildCollapsed ? <ChevronRight className="h-4 w-4 mr-2 text-gray-400" /> : <ChevronDown className="h-4 w-4 mr-2 text-gray-400" />}
-                                    <span className="mr-2 text-app-muted">↳</span>
+                                  <h4 className="text-base font-bold p-2 flex flex-wrap items-center gap-x-2 text-app-primary">
+                                    {isChildCollapsed ? <ChevronRight className="h-4 w-4 text-gray-400" /> : <ChevronDown className="h-4 w-4 text-gray-400" />}
+                                    <span className="text-app-muted">↳</span>
                                     <span>{label}</span>
+                                    {hasLinkedOwlcmsDivisions && officialOwlcmsMeetId != null && (
+                                      <Link
+                                        href={`/meet/owlcms/${officialOwlcmsMeetId}`}
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="text-xs font-normal text-accent-primary hover:underline"
+                                        title="View full competition field and official rankings across all delegations"
+                                      >
+                                        IWF athletes only • Full field →
+                                      </Link>
+                                    )}
                                     <span className="ml-auto text-sm text-app-muted">{childResults.length} athletes</span>
                                   </h4>
                                 </div>

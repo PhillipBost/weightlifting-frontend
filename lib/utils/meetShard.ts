@@ -13,6 +13,12 @@ export interface LinkedOwlcmsMeet {
   relationship_type: 'full_1_to_1' | 'subset_overlap' | 'single_athlete_overlap';
   date_delta_days: number | null;
   exact_snatch_cj_matches: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  city?: string | null;
+  country?: string | null;
+  venue?: string | null;
+  host_country_code?: string | null;
 }
 
 export interface LinkedFederationMeet {
@@ -37,9 +43,20 @@ export interface OwlcmsSessionMetadata {
 
 export type OwlcmsSessionsMap = Record<string, Record<string, OwlcmsSessionMetadata>>;
 
+export interface OwlcmsParticipation {
+  categoryCode: string;
+  championshipType?: string | null;
+  totalRank: number | null;
+  snatchRank: number | null;
+  cleanJerkRank: number | null;
+  teamMember?: boolean;
+}
+
 export interface OwlcmsResultEnrichment {
   owlcms_meet_id: number;
   owlcms_result_id: number;
+  category?: string | null;
+  participations?: OwlcmsParticipation[];
   snatch_1_time: string | null;
   snatch_2_time: string | null;
   snatch_3_time: string | null;
@@ -121,7 +138,15 @@ const NUMERIC_RESULT_FIELDS = [
 const NUMERIC_LINKED_OWLCMS_MEET_FIELDS = [
   'owlcms_meet_id',
   'date_delta_days',
-  'exact_snatch_cj_matches'
+  'exact_snatch_cj_matches',
+  'latitude',
+  'longitude'
+] as const;
+
+const NUMERIC_OWLCMS_PARTICIPATION_FIELDS = [
+  'totalRank',
+  'snatchRank',
+  'cleanJerkRank'
 ] as const;
 
 const NUMERIC_LINKED_FEDERATION_MEET_FIELDS = [
@@ -206,6 +231,13 @@ function normalizeMeetShardPayload<T>(payload: T): T {
         coerceNumericFields(row, NUMERIC_RESULT_FIELDS);
         if (row.owlcms_enrichment && typeof row.owlcms_enrichment === 'object') {
           coerceNumericFields(row.owlcms_enrichment, NUMERIC_OWLCMS_ENRICHMENT_FIELDS);
+          if (Array.isArray(row.owlcms_enrichment.participations)) {
+            for (const part of row.owlcms_enrichment.participations) {
+              if (part && typeof part === 'object') {
+                coerceNumericFields(part, NUMERIC_OWLCMS_PARTICIPATION_FIELDS);
+              }
+            }
+          }
         }
       }
     }
