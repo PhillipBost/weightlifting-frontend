@@ -3,9 +3,119 @@
 import React from 'react';
 import Link from 'next/link';
 import { ClipboardList, Globe, Link2, Trophy } from 'lucide-react';
-import type { LinkedFederationMeet, LinkedOwlcmsMeet, OwlcmsResultEnrichment } from '../../../lib/utils/meetShard';
+import type {
+  LinkedFederationMeet,
+  LinkedOwlcmsMeet,
+  OwlcmsResultEnrichment,
+  OwlcmsSessionMetadata,
+} from '../../../lib/utils/meetShard';
 
 export type MeetEnrichmentViewMode = 'standard' | 'enriched';
+
+function parseLocalDateComponents(raw: string | null | undefined) {
+  if (!raw) return null;
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (match) {
+    const year = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10) - 1;
+    const day = parseInt(match[3], 10);
+    const hours = parseInt(match[4], 10);
+    const minutes = parseInt(match[5], 10);
+    const seconds = match[6] ? parseInt(match[6], 10) : 0;
+    const date = new Date(Date.UTC(year, month, day, hours, minutes, seconds));
+    return { date, year, month, day, hours, minutes, seconds };
+  }
+  const d = new Date(raw);
+  if (!Number.isNaN(d.getTime())) {
+    return {
+      date: d,
+      year: d.getUTCFullYear(),
+      month: d.getUTCMonth(),
+      day: d.getUTCDate(),
+      hours: d.getUTCHours(),
+      minutes: d.getUTCMinutes(),
+      seconds: d.getUTCSeconds(),
+    };
+  }
+  return null;
+}
+
+function formatClockTime(hours: number, minutes: number): string {
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const displayHours = hours % 12 === 0 ? 12 : hours % 12;
+  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+}
+
+export function formatOwlcmsSessionDisplay(
+  sessionName: string | null | undefined,
+  sessionMeta?: OwlcmsSessionMetadata | null
+): {
+  descriptor: string | null;
+  weighInTimeStr: string | null;
+  scheduledTimeStr: string | null;
+  actualWindowStr: string | null;
+} {
+  if (!sessionName && !sessionMeta) {
+    return { descriptor: null, weighInTimeStr: null, scheduledTimeStr: null, actualWindowStr: null };
+  }
+
+  const sName = sessionName?.trim() || (sessionMeta?.session_number != null ? `Session ${sessionMeta.session_number}` : '');
+  const platform = sessionMeta?.platform_name ? `Platform ${sessionMeta.platform_name}` : null;
+  const isPureNumber = /^\d+$/.test(sName);
+
+  let descriptor: string | null = null;
+  if (sessionMeta?.session_number != null) {
+    if (platform) {
+      descriptor = isPureNumber
+        ? `Session ${sName} - ${platform}`
+        : `Session ${sessionMeta.session_number} - ${platform} (${sName})`;
+    } else {
+      descriptor = isPureNumber
+        ? `Session ${sName}`
+        : `Session ${sessionMeta.session_number} (${sName})`;
+    }
+  } else if (platform && sName) {
+    descriptor = `${platform} (${sName})`;
+  } else {
+    descriptor = sName || null;
+  }
+
+  const compParsed = parseLocalDateComponents(sessionMeta?.competition_time);
+  const weighParsed =
+    parseLocalDateComponents(sessionMeta?.weigh_in_time) ||
+    (compParsed
+      ? parseLocalDateComponents(new Date(compParsed.date.getTime() - 2 * 3600 * 1000).toISOString())
+      : null);
+  const startParsed = parseLocalDateComponents(sessionMeta?.first_snatch_time);
+  const endParsed = parseLocalDateComponents(sessionMeta?.last_cj_decision_time);
+
+  let scheduledTimeStr: string | null = null;
+  if (compParsed) {
+    const dateStr = compParsed.date.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+    scheduledTimeStr = `${dateStr} • ${formatClockTime(compParsed.hours, compParsed.minutes)}`;
+  }
+
+  const weighInTimeStr = weighParsed ? formatClockTime(weighParsed.hours, weighParsed.minutes) : null;
+
+  let actualWindowStr: string | null = null;
+  if (startParsed && endParsed) {
+    const diffMs = endParsed.date.getTime() - startParsed.date.getTime();
+    if (diffMs > 0 && diffMs < 24 * 3600 * 1000) {
+      const totalMinutes = Math.round(diffMs / 60000);
+      const hrs = Math.floor(totalMinutes / 60);
+      const mins = totalMinutes % 60;
+      const durationStr = hrs > 0 ? `${hrs}h ${mins.toString().padStart(2, '0')}m` : `${mins}m`;
+      actualWindowStr = `${formatClockTime(startParsed.hours, startParsed.minutes)} – ${formatClockTime(endParsed.hours, endParsed.minutes)} (${durationStr})`;
+    }
+  }
+
+  return { descriptor, weighInTimeStr, scheduledTimeStr, actualWindowStr };
+}
 
 export function formatAttemptTime(iso: string | null | undefined): string | null {
   if (!iso) return null;
@@ -221,19 +331,22 @@ export function OwlcmsSingleAthleteBadge({
 
 export function OwlcmsInlineMetadata({
   enrichment,
+  sessionMeta,
 }: {
   enrichment: OwlcmsResultEnrichment;
+  sessionMeta?: OwlcmsSessionMetadata | null;
 }) {
   const parts: React.ReactNode[] = [];
+  const { descriptor } = formatOwlcmsSessionDisplay(enrichment.session_name, sessionMeta);
 
-  if (enrichment.session_name) {
+  if (descriptor) {
     parts.push(
       <span
         key="session"
         className="font-medium text-app-secondary"
-        title={`Platform Competition Session: ${enrichment.session_name}`}
+        title={`Platform Competition Session: ${descriptor}`}
       >
-        {enrichment.session_name}
+        {descriptor}
       </span>
     );
   }
@@ -400,6 +513,7 @@ export function OwlcmsEnrichmentDrawer({
   snatchAttempts,
   cjAttempts,
   enrichment,
+  sessionMeta,
 }: {
   athleteName: string;
   bodyWeightKg: string | number | null | undefined;
@@ -408,9 +522,12 @@ export function OwlcmsEnrichmentDrawer({
   snatchAttempts: [string | number | null | undefined, string | number | null | undefined, string | number | null | undefined];
   cjAttempts: [string | number | null | undefined, string | number | null | undefined, string | number | null | undefined];
   enrichment: OwlcmsResultEnrichment;
+  sessionMeta?: OwlcmsSessionMetadata | null;
 }) {
   const prog = enrichment.attempt_progression ?? {};
   const entryTotal = toFiniteNumber(enrichment.entry_total);
+  const officialBodyWeight = enrichment.body_weight_kg ?? bodyWeightKg;
+  const sessionDisplay = formatOwlcmsSessionDisplay(enrichment.session_name, sessionMeta);
 
   return (
     <div className="space-y-4 max-w-5xl">
@@ -439,19 +556,28 @@ export function OwlcmsEnrichmentDrawer({
               </span>
             </>
           )}
-          {enrichment.session_name && (
+          {sessionDisplay.descriptor && (
             <>
               <span>•</span>
               <span title="Official competition platform and session assignment">
-                Session: {enrichment.session_name}
+                Session: {sessionDisplay.descriptor}
+                {sessionDisplay.weighInTimeStr && <> • Weigh-in: {sessionDisplay.weighInTimeStr}</>}
+                {sessionDisplay.scheduledTimeStr && (
+                  <> • Session Start Scheduled: {sessionDisplay.scheduledTimeStr}</>
+                )}
+                {sessionDisplay.actualWindowStr && (
+                  <> • Actual Session Time: {sessionDisplay.actualWindowStr}</>
+                )}
               </span>
             </>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {bodyWeightKg !== null && bodyWeightKg !== undefined && String(bodyWeightKg).trim() !== '' && (
+          {officialBodyWeight !== null &&
+            officialBodyWeight !== undefined &&
+            String(officialBodyWeight).trim() !== '' && (
             <span title="Official bodyweight recorded at technical weigh-in">
-              Official Bodyweight: <strong className="text-app-primary">{bodyWeightKg}kg</strong>
+              Official Bodyweight: <strong className="text-app-primary">{officialBodyWeight}kg</strong>
             </span>
           )}
           {enrichment.scale_weight_kg !== null && enrichment.scale_weight_kg !== undefined && (

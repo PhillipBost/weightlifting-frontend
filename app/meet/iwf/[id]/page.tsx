@@ -20,7 +20,12 @@ import {
 import { useMeetAnnotations } from '../../../hooks/usePublicAnnotations';
 import { PublicAnnotationBanner } from '../../../components/reporting/PublicAnnotationBanner';
 import { PublicAnnotationBadge } from '../../../components/reporting/PublicAnnotationBadge';
-import type { LinkedFederationMeet, LinkedOwlcmsMeet, OwlcmsResultEnrichment } from '../../../../lib/utils/meetShard';
+import type {
+  LinkedFederationMeet,
+  LinkedOwlcmsMeet,
+  OwlcmsResultEnrichment,
+  OwlcmsSessionsMap,
+} from '../../../../lib/utils/meetShard';
 import {
   LinkedFederationMeetLinks,
   LinkedOwlcmsMeetLinks,
@@ -247,6 +252,7 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
   const [results, setResults] = useState<MeetResult[]>([]);
   const [linkedOwlcmsMeets, setLinkedOwlcmsMeets] = useState<LinkedOwlcmsMeet[]>([]);
   const [linkedFederationMeets, setLinkedFederationMeets] = useState<LinkedFederationMeet[]>([]);
+  const [owlcmsSessions, setOwlcmsSessions] = useState<OwlcmsSessionsMap>({});
   const [enrichmentViewMode, setEnrichmentViewMode] = useState<MeetEnrichmentViewMode>('standard');
   const [expandedEnrichedRows, setExpandedEnrichedRows] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -326,9 +332,13 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
           results: rawIWFResults,
           linked_owlcms_meets: linkedOwlcmsData,
           linked_federation_meets: linkedFederationData,
+          owlcms_sessions: owlcmsSessionsData,
         } = await res.json();
         setLinkedOwlcmsMeets(Array.isArray(linkedOwlcmsData) ? linkedOwlcmsData : []);
         setLinkedFederationMeets(Array.isArray(linkedFederationData) ? linkedFederationData : []);
+        setOwlcmsSessions(
+          owlcmsSessionsData && typeof owlcmsSessionsData === 'object' ? owlcmsSessionsData : {}
+        );
 
         // Build location string from available data
         let locationStr = 'Location TBD';
@@ -1802,11 +1812,15 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                   </tr>
                 </thead>
                 <tbody>
-                  {getSortedResults(divResults, divKey).map((result, index) => {
-                    // Use the index in the CURRENT sorted view for display rank
-                    const displayPlace = index + 1;
+                  {getSortedResults(divResults, divKey).map((result) => {
+                    // Keep each athlete's finish place fixed to their division ranking when re-sorting
+                    const displayPlace = divResults.indexOf(result) + 1;
                     const rowBadges = resultBadges[`iwf:${result.result_id}`];
                     const enrichment = result.owlcms_enrichment;
+                    const sessionMeta =
+                      enrichment?.owlcms_meet_id != null && enrichment?.session_name
+                        ? owlcmsSessions[String(enrichment.owlcms_meet_id)]?.[enrichment.session_name] ?? null
+                        : null;
                     const isSingleOverlapRow = Boolean(
                       enrichment && singleAthleteOwlcmsMeetIds.has(enrichment.owlcms_meet_id)
                     );
@@ -1883,7 +1897,7 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                             {result.iwf_lifter_id && `#${result.iwf_lifter_id}`}
                           </div>
                           {showEnrichedDetails && enrichment && (
-                            <OwlcmsInlineMetadata enrichment={enrichment} />
+                            <OwlcmsInlineMetadata enrichment={enrichment} sessionMeta={sessionMeta} />
                           )}
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap text-sm text-app-secondary">
@@ -1959,6 +1973,7 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                               snatchAttempts={[result.snatch_lift_1, result.snatch_lift_2, result.snatch_lift_3]}
                               cjAttempts={[result.cj_lift_1, result.cj_lift_2, result.cj_lift_3]}
                               enrichment={enrichment}
+                              sessionMeta={sessionMeta}
                             />
                           </td>
                         </tr>

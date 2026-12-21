@@ -26,6 +26,17 @@ export interface LinkedFederationMeet {
   hop_distance?: number;
 }
 
+export interface OwlcmsSessionMetadata {
+  session_number: number | null;
+  platform_name: string | null;
+  weigh_in_time: string | null;
+  competition_time: string | null;
+  first_snatch_time: string | null;
+  last_cj_decision_time: string | null;
+}
+
+export type OwlcmsSessionsMap = Record<string, Record<string, OwlcmsSessionMetadata>>;
+
 export interface OwlcmsResultEnrichment {
   owlcms_meet_id: number;
   owlcms_result_id: number;
@@ -38,6 +49,7 @@ export interface OwlcmsResultEnrichment {
   session_name: string | null;
   lot_number: number | null;
   start_number: number | null;
+  body_weight_kg?: number | null;
   scale_weight_kg: number | null;
   exact_birth_date: string | null;
   entry_total?: number | null;
@@ -123,8 +135,13 @@ const NUMERIC_OWLCMS_ENRICHMENT_FIELDS = [
   'owlcms_result_id',
   'lot_number',
   'start_number',
+  'body_weight_kg',
   'scale_weight_kg',
   'entry_total'
+] as const;
+
+const NUMERIC_OWLCMS_SESSION_FIELDS = [
+  'session_number'
 ] as const;
 
 function coerceNumericFields(record: Record<string, any>, fields: readonly string[]): void {
@@ -169,6 +186,17 @@ function normalizeMeetShardPayload<T>(payload: T): T {
     for (const link of obj.linked_federation_meets) {
       if (link && typeof link === 'object') {
         coerceNumericFields(link, NUMERIC_LINKED_FEDERATION_MEET_FIELDS);
+      }
+    }
+  }
+  if (obj.owlcms_sessions && typeof obj.owlcms_sessions === 'object') {
+    for (const meetSessions of Object.values(obj.owlcms_sessions)) {
+      if (meetSessions && typeof meetSessions === 'object') {
+        for (const sessionMeta of Object.values(meetSessions as Record<string, any>)) {
+          if (sessionMeta && typeof sessionMeta === 'object') {
+            coerceNumericFields(sessionMeta, NUMERIC_OWLCMS_SESSION_FIELDS);
+          }
+        }
       }
     }
   }
