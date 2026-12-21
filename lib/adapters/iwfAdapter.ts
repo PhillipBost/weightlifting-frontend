@@ -6,6 +6,7 @@
  */
 
 import type { IWFLifter, IWFMeetResult, IWFResultWithMeetData } from '../supabaseIWF';
+import type { OwlcmsResultEnrichment } from '../utils/meetShard';
 
 // ============================================================================
 // Type Definitions for Adapted Data
@@ -103,6 +104,9 @@ export interface AdaptedResult {
   iwf_lifter_id?: number | null;
   competition_group?: string | null;
   rank?: number | null;
+
+  // Optional confirmed OWLCMS enrichment
+  owlcms_enrichment?: OwlcmsResultEnrichment;
 }
 
 // ============================================================================
@@ -226,6 +230,9 @@ export function adaptIWFResult(iwfResult: IWFMeetResult): AdaptedResult {
     iwf_lifter_id: iwfResult.iwf_lifters?.iwf_lifter_id ?? null,
     competition_group: iwfResult.competition_group ?? undefined,
     rank: iwfResult.rank ?? undefined,
+
+    // Preserve optional confirmed OWLCMS enrichment without overwriting IWF fields
+    ...(iwfResult.owlcms_enrichment ? { owlcms_enrichment: iwfResult.owlcms_enrichment } : {}),
   };
 }
 

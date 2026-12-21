@@ -23,6 +23,8 @@ import { athleteCount, categoryPattern, competitionStats, divisionOf, type resol
 import { CANONICAL_COUNTRY_NAMES, formatDefinedTeam } from '../../../../types/federation';
 import { ThemeSwitcher } from '../../../components/ThemeSwitcher';
 import { GamxMeetColumnTooltip, GamxMeetHeading } from '../../../components/GamxMeetTooltips';
+import type { LinkedFederationMeet } from '@/lib/utils/meetShard';
+import { LinkedFederationMeetLinks } from '../../../components/owlcms/OwlcmsEnrichment';
 import { useRegisterReportingPage } from '../../../components/reporting/ReportingModeProvider';
 import {
   FlaggableTarget,
@@ -287,6 +289,7 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
   const [resolvedParams, setResolvedParams] = useState<{ id: string } | null>(null);
   const [meet, setMeet] = useState<MeetData | null>(null);
   const [results, setResults] = useState<LifterResult[]>([]);
+  const [linkedFederationMeets, setLinkedFederationMeets] = useState<LinkedFederationMeet[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -569,6 +572,9 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
 
         setMeet(data.meet);
         setResults(enrichedResults);
+        setLinkedFederationMeets(
+          Array.isArray(data.linked_federation_meets) ? data.linked_federation_meets : []
+        );
 
         // Initial sort for GAMX summary
         if (enrichedResults.length > 0) {
@@ -2253,30 +2259,33 @@ export default function OwlcmsMeetPage({ params }: { params: Promise<{ id: strin
               </div>
             </FlaggableTarget>
 
-            {/* View Mode Segmented Switch */}
-            <div className="flex items-center p-1 bg-app-surface/90 border border-app-primary rounded-xl self-start">
-              <button
-                onClick={() => setViewMode('owlcms')}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                  viewMode === 'owlcms'
-                    ? 'bg-accent-primary text-white shadow-sm'
-                    : 'text-app-muted hover:text-app-primary'
-                }`}
-              >
-                <ClipboardList className="h-3.5 w-3.5" />
-                <span>owlcms Results & Rankings</span>
-              </button>
-              <button
-                onClick={() => setViewMode('owlanalytics')}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                  viewMode === 'owlanalytics'
-                    ? 'bg-accent-primary text-white shadow-sm'
-                    : 'text-app-muted hover:text-app-primary'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>Custom Analytics</span>
-              </button>
+            {/* Linked Federation Meets & View Mode Segmented Switch */}
+            <div className="flex flex-col items-start lg:items-end gap-4 shrink-0">
+              <LinkedFederationMeetLinks links={linkedFederationMeets} />
+              <div className="flex items-center p-1 bg-app-surface/90 border border-app-primary rounded-xl self-start lg:self-end">
+                <button
+                  onClick={() => setViewMode('owlcms')}
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    viewMode === 'owlcms'
+                      ? 'bg-accent-primary text-white shadow-sm'
+                      : 'text-app-muted hover:text-app-primary'
+                  }`}
+                >
+                  <ClipboardList className="h-3.5 w-3.5" />
+                  <span>owlcms Results & Rankings</span>
+                </button>
+                <button
+                  onClick={() => setViewMode('owlanalytics')}
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    viewMode === 'owlanalytics'
+                      ? 'bg-accent-primary text-white shadow-sm'
+                      : 'text-app-muted hover:text-app-primary'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Custom Analytics</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -21,6 +21,15 @@ import {
 import { useMeetAnnotations } from '../../hooks/usePublicAnnotations';
 import { PublicAnnotationBanner } from '../../components/reporting/PublicAnnotationBanner';
 import { PublicAnnotationBadge } from '../../components/reporting/PublicAnnotationBadge';
+import type { LinkedOwlcmsMeet, OwlcmsResultEnrichment } from '../../../lib/utils/meetShard';
+import {
+  LinkedOwlcmsMeetLinks,
+  MeetEnrichmentViewMode,
+  OwlcmsEnrichmentDrawer,
+  OwlcmsInlineMetadata,
+  OwlcmsSingleAthleteBadge,
+  OwlcmsViewToggle,
+} from '../../components/owlcms/OwlcmsEnrichment';
 import dynamic from 'next/dynamic';
 
 const MeetHubSpokeMap = dynamic(() => import('../../components/MeetHubSpokeMap'), { ssr: false });
@@ -64,6 +73,7 @@ interface MeetResult {
   }[];
   isDuplicateForAge?: boolean; // Flag for age-appropriate grouping
   ageAppropriateDivisionName?: string; // Name of the age-appropriate division
+  owlcms_enrichment?: OwlcmsResultEnrichment;
 }
 
 interface Meet {
@@ -107,6 +117,9 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
   const supabase = createClient();
   const [meet, setMeet] = useState<Meet | null>(null);
   const [results, setResults] = useState<MeetResult[]>([]);
+  const [linkedOwlcmsMeets, setLinkedOwlcmsMeets] = useState<LinkedOwlcmsMeet[]>([]);
+  const [enrichmentViewMode, setEnrichmentViewMode] = useState<MeetEnrichmentViewMode>('standard');
+  const [expandedEnrichedRows, setExpandedEnrichedRows] = useState<Set<number>>(new Set());
   const { isReportingMode, getRowProps } = useFlaggableRowProps();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -182,7 +195,8 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
           throw new Error(errorData.error || `Failed to fetch meet data (Status: ${res.status})`);
         }
 
-        const { meet: meetData, results: resultsData } = await res.json();
+        const { meet: meetData, results: resultsData, linked_owlcms_meets: linkedOwlcmsData } = await res.json();
+        setLinkedOwlcmsMeets(Array.isArray(linkedOwlcmsData) ? linkedOwlcmsData : []);
 
         // Build location string with priority: Listings Granular > Meet Granular > Raw Address
         const listing = meetData.listings?.[0];
@@ -970,32 +984,47 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                     <span>{results.length} Athletes</span>
                   </div>
                 </div>
+                {results.some(r => Boolean(r.owlcms_enrichment)) && (
+                  <OwlcmsViewToggle
+                    viewMode={enrichmentViewMode}
+                    onChange={setEnrichmentViewMode}
+                  />
+                )}
               </div>
             </FlaggableTarget>
 
-            {/* External Link & Admin Re-Import Shortcut */}
-            {(meet.URL || (user?.role === ROLES.ADMIN && resolvedParams?.id)) && (
-              <div className="flex flex-col items-end gap-2">
-                {meet.URL && (
-                  <a
-                    href={meet.URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors"
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                    <span>Official Results</span>
-                  </a>
-                )}
-                {user?.role === ROLES.ADMIN && resolvedParams?.id && (
-                  <Link
-                    href={`/admin/importers?tab=usaw&mode=reimport&meetIds=${encodeURIComponent(resolvedParams.id)}`}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 border border-indigo-500/30 transition-colors"
-                    title={`Open USAW Meet Re-Import pre-filled for database meet_id ${resolvedParams.id}`}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    <span>Re-Import Meet</span>
-                  </Link>
+            {/* Internal Links, External Link & Admin Re-Import Shortcut */}
+            {(meet.URL ||
+              (user?.role === ROLES.ADMIN && resolvedParams?.id) ||
+              linkedOwlcmsMeets.some(
+                l => l.relationship_type === 'full_1_to_1' || l.relationship_type === 'subset_overlap'
+              )) && (
+              <div className="flex flex-col sm:flex-row items-start gap-6 shrink-0 lg:ml-auto">
+                <LinkedOwlcmsMeetLinks links={linkedOwlcmsMeets} />
+                {(meet.URL || (user?.role === ROLES.ADMIN && resolvedParams?.id)) && (
+                  <div className="flex flex-col items-start lg:items-end gap-2">
+                    {meet.URL && (
+                      <a
+                        href={meet.URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center space-x-2 text-app-tertiary hover:text-accent-primary transition-colors"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                        <span>Official Results</span>
+                      </a>
+                    )}
+                    {user?.role === ROLES.ADMIN && resolvedParams?.id && (
+                      <Link
+                        href={`/admin/importers?tab=usaw&mode=reimport&meetIds=${encodeURIComponent(resolvedParams.id)}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 border border-indigo-500/30 transition-colors"
+                        title={`Open USAW Meet Re-Import pre-filled for database meet_id ${resolvedParams.id}`}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Re-Import Meet</span>
+                      </Link>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -1583,6 +1612,22 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
 
 
           // Helper: render the full sortable results table inside a sub-row
+          const singleAthleteOwlcmsMeetIds = new Set(
+            linkedOwlcmsMeets
+              .filter(link => link.relationship_type === 'single_athlete_overlap')
+              .map(link => link.owlcms_meet_id)
+          );
+          const showEnrichedDetails =
+            enrichmentViewMode === 'enriched' && results.some(r => Boolean(r.owlcms_enrichment));
+          const toggleEnrichedRow = (resultId: number) => {
+            setExpandedEnrichedRows(prev => {
+              const next = new Set(prev);
+              if (next.has(resultId)) next.delete(resultId);
+              else next.add(resultId);
+              return next;
+            });
+          };
+
           const renderDivisionTable = (divResults: MeetResult[], divKey: string) => (
             <div className="border-t border-app-primary overflow-x-auto">
               <table className="border-separate" style={{ borderSpacing: 0, width: 'auto' }}>
@@ -1610,6 +1655,11 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                     <th onClick={() => handleSort(divKey, 'total')} className="px-2 py-1 text-right text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider cursor-pointer hover:bg-app-surface transition-colors select-none" style={{ width: '80px' }}>
                       <div className="flex items-center justify-end space-x-1"><span>Total</span><SortIcon column="total" sortConfig={sortConfig} division={divKey} /></div>
                     </th>
+                    {showEnrichedDetails && (
+                      <th className="px-2 py-1 text-center text-xs font-medium text-gray-900 dark:text-gray-200 uppercase tracking-wider select-none" style={{ width: '40px' }}>
+                        <span className="sr-only">Timing details</span>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -1618,6 +1668,13 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                     const displayPlace = index + 1;
                     const membershipNumber = Array.isArray(result.lifters) ? result.lifters[0]?.membership_number : result.lifters?.membership_number;
                     const rowBadges = resultBadges[`usaw:${result.result_id}`];
+                    const enrichment = result.owlcms_enrichment;
+                    const isSingleOverlapRow = Boolean(
+                      enrichment && singleAthleteOwlcmsMeetIds.has(enrichment.owlcms_meet_id)
+                    );
+                    const isEnrichedExpanded = Boolean(
+                      showEnrichedDetails && enrichment && expandedEnrichedRows.has(result.result_id)
+                    );
                     const flagProps = getRowProps({
                       key: `result:usaw:${result.result_id}`,
                       target_data_source: 'usaw',
@@ -1648,10 +1705,17 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                       issue_category: 'incorrect_result_data',
                     });
                     return (
+                      <React.Fragment key={result.result_id}>
                       <tr
-                        key={result.result_id}
                         onClickCapture={flagProps.onClickCapture}
-                        className={`border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group ${flagProps.rowClassName}`}
+                        onClick={() => {
+                          if (!isReportingMode && showEnrichedDetails && enrichment) {
+                            toggleEnrichedRow(result.result_id);
+                          }
+                        }}
+                        className={`border-t first:border-t-0 dark:even:bg-gray-600/15 even:bg-gray-400/10 hover:bg-app-hover transition-colors group ${
+                          showEnrichedDetails && enrichment && !isReportingMode ? 'cursor-pointer' : ''
+                        } ${flagProps.rowClassName}`}
                         style={{ borderTopColor: 'var(--border-secondary)' }}
                       >
                         <td className="px-2 py-1 whitespace-nowrap text-sm font-medium text-app-primary">
@@ -1668,6 +1732,9 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                               <span className="font-medium text-sm">{result.lifter_name}</span>
                               <ExternalLink className="h-3 w-3" />
                             </Link>
+                            {isSingleOverlapRow && enrichment && (
+                              <OwlcmsSingleAthleteBadge enrichment={enrichment} />
+                            )}
                             <PublicAnnotationBadge annotations={rowBadges} />
                             {isReportingMode && (
                               <FlaggableRowPill selected={flagProps.isSelected} />
@@ -1678,12 +1745,23 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                             {membershipNumber && result.competition_age && ' \u2022 '}
                             {membershipNumber && `#${membershipNumber}`}
                           </div>
+                          {showEnrichedDetails && enrichment && (
+                            <OwlcmsInlineMetadata enrichment={enrichment} />
+                          )}
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap text-sm text-app-secondary">
                           <div className="text-sm">{result.club_name || '-'}</div>
                           <div className="text-xs text-app-muted">{result.wso}</div>
                         </td>
-                        <td className="px-2 py-1 whitespace-nowrap text-sm text-app-secondary text-left">{result.body_weight_kg ? `${result.body_weight_kg}kg` : '-'}</td>
+                        <td className="px-2 py-1 whitespace-nowrap text-sm text-app-secondary text-left">
+                          <div>{result.body_weight_kg ? `${result.body_weight_kg}kg` : '-'}</div>
+                          {showEnrichedDetails &&
+                            enrichment?.scale_weight_kg !== null &&
+                            enrichment?.scale_weight_kg !== undefined &&
+                            Number(enrichment.scale_weight_kg) !== Number(result.body_weight_kg) && (
+                              <div className="text-[10px] text-app-muted">scale: {enrichment.scale_weight_kg}kg</div>
+                            )}
+                        </td>
                         <td></td>
                         <td className="px-2 py-1 whitespace-nowrap text-sm text-left" style={{ color: 'var(--chart-snatch)' }}>
                           <div className="font-medium">{result.best_snatch ? `${result.best_snatch}kg` : '-'}</div>
@@ -1704,7 +1782,36 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                           </div>
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap text-sm font-bold text-left" style={{ color: 'var(--chart-total)' }}>{result.total ? `${result.total}kg` : '-'}</td>
+                        {showEnrichedDetails && (
+                          <td className="px-2 py-1 text-center">
+                            {enrichment ? (
+                              <button
+                                type="button"
+                                aria-label={isEnrichedExpanded ? 'Collapse OWLCMS timing details' : 'Expand OWLCMS timing details'}
+                                className="p-1 rounded-md text-app-muted hover:text-accent-primary hover:bg-app-hover transition-colors inline-flex items-center justify-center"
+                              >
+                                {isEnrichedExpanded ? <ChevronDown className="h-4 w-4 text-accent-primary" /> : <ChevronRight className="h-4 w-4" />}
+                              </button>
+                            ) : null}
+                          </td>
+                        )}
                       </tr>
+                      {isEnrichedExpanded && enrichment && (
+                        <tr className="border-l-4 border-accent-primary bg-app-surface/40">
+                          <td colSpan={9} className="p-4 border-b border-app-primary">
+                            <OwlcmsEnrichmentDrawer
+                              athleteName={result.lifter_name}
+                              bodyWeightKg={result.body_weight_kg}
+                              bestSnatch={result.best_snatch}
+                              bestCj={result.best_cj}
+                              snatchAttempts={[result.snatch_lift_1, result.snatch_lift_2, result.snatch_lift_3]}
+                              cjAttempts={[result.cj_lift_1, result.cj_lift_2, result.cj_lift_3]}
+                              enrichment={enrichment}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                      </React.Fragment>
                     );
                   })}
                 </tbody>

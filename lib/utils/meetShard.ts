@@ -5,6 +5,44 @@ const gunzip = promisify(zlib.gunzip);
 
 export type MeetShardFederation = 'usaw' | 'iwf' | 'owlcms';
 
+export interface LinkedOwlcmsMeet {
+  owlcms_meet_id: number;
+  meet_name: string;
+  start_date: string;
+  end_date: string | null;
+  relationship_type: 'full_1_to_1' | 'subset_overlap' | 'single_athlete_overlap';
+  date_delta_days: number | null;
+  exact_snatch_cj_matches: number;
+}
+
+export interface LinkedFederationMeet {
+  federation: 'usaw' | 'iwf';
+  meet_id: number | string;
+  meet_name: string;
+  start_date: string;
+  relationship_type: 'full_1_to_1' | 'subset_overlap' | 'single_athlete_overlap';
+  date_delta_days: number | null;
+  exact_snatch_cj_matches: number;
+}
+
+export interface OwlcmsResultEnrichment {
+  owlcms_meet_id: number;
+  owlcms_result_id: number;
+  snatch_1_time: string | null;
+  snatch_2_time: string | null;
+  snatch_3_time: string | null;
+  cj_1_time: string | null;
+  cj_2_time: string | null;
+  cj_3_time: string | null;
+  session_name: string | null;
+  lot_number: number | null;
+  start_number: number | null;
+  scale_weight_kg: number | null;
+  exact_birth_date: string | null;
+  entry_total?: number | null;
+  attempt_progression?: Record<string, string | number | null> | null;
+}
+
 export interface MeetShardResult<T> {
   data: T;
   shardId: string;
@@ -67,6 +105,26 @@ const NUMERIC_RESULT_FIELDS = [
   'total_successful_attempts'
 ] as const;
 
+const NUMERIC_LINKED_OWLCMS_MEET_FIELDS = [
+  'owlcms_meet_id',
+  'date_delta_days',
+  'exact_snatch_cj_matches'
+] as const;
+
+const NUMERIC_LINKED_FEDERATION_MEET_FIELDS = [
+  'date_delta_days',
+  'exact_snatch_cj_matches'
+] as const;
+
+const NUMERIC_OWLCMS_ENRICHMENT_FIELDS = [
+  'owlcms_meet_id',
+  'owlcms_result_id',
+  'lot_number',
+  'start_number',
+  'scale_weight_kg',
+  'entry_total'
+] as const;
+
 function coerceNumericFields(record: Record<string, any>, fields: readonly string[]): void {
   for (const field of fields) {
     const val = record[field];
@@ -98,10 +156,27 @@ function normalizeMeetShardPayload<T>(payload: T): T {
       }
     }
   }
+  if (Array.isArray(obj.linked_owlcms_meets)) {
+    for (const link of obj.linked_owlcms_meets) {
+      if (link && typeof link === 'object') {
+        coerceNumericFields(link, NUMERIC_LINKED_OWLCMS_MEET_FIELDS);
+      }
+    }
+  }
+  if (Array.isArray(obj.linked_federation_meets)) {
+    for (const link of obj.linked_federation_meets) {
+      if (link && typeof link === 'object') {
+        coerceNumericFields(link, NUMERIC_LINKED_FEDERATION_MEET_FIELDS);
+      }
+    }
+  }
   if (Array.isArray(obj.results)) {
     for (const row of obj.results) {
       if (row && typeof row === 'object') {
         coerceNumericFields(row, NUMERIC_RESULT_FIELDS);
+        if (row.owlcms_enrichment && typeof row.owlcms_enrichment === 'object') {
+          coerceNumericFields(row.owlcms_enrichment, NUMERIC_OWLCMS_ENRICHMENT_FIELDS);
+        }
       }
     }
   }

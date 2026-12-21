@@ -96,6 +96,8 @@ export interface IWFMeet {
  * Maps to USAW 'meet_results' table
  * Contains full athlete and competition context
  */
+import type { OwlcmsResultEnrichment } from './utils/meetShard';
+
 export interface IWFMeetResult {
   db_result_id: number
   db_lifter_id: number
@@ -191,6 +193,7 @@ export interface IWFMeetResult {
   iwf_profiles?: any[]
   wso?: string | null
   club_name?: string | null
+  owlcms_enrichment?: OwlcmsResultEnrichment
 }
 
 // ============================================================================
