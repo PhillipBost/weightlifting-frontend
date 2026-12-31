@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { createClient } from '@/lib/supabase/client';
-import { supabaseIWF } from '../../../lib/supabaseIWF';
+import React, { useState, useEffect, useMemo } from 'react';
+import { archiveCountry, reconcileGeography, subdivisionOptions } from '../geography';
 import {
     Loader2,
     Search,
@@ -145,9 +144,19 @@ function parseCsvList(raw: string | null): string[] {
         .filter(Boolean);
 }
 
+function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
+    return (
+        <fieldset className="min-w-0 py-4 border-b border-app-primary">
+            <legend className="float-left w-full mb-3 text-sm font-semibold text-app-primary">{title}</legend>
+            <div className="clear-both grid grid-cols-1 md:grid-cols-3 gap-4 text-sm [&>*]:min-w-0">
+                {children}
+            </div>
+        </fieldset>
+    );
+}
+
 export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Meet[] }) {
-    const supabase = createClient();
-    const hasHydratedRef = useRef(false);
+    const [hasHydrated, setHasHydrated] = useState(false);
 
     // State
     const [loading, setLoading] = useState(false);
@@ -160,11 +169,14 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
 
     // Filter Options
     const [wsoOptions, setWsoOptions] = useState<string[]>([]);
-    const [stateOptions, setStateOptions] = useState<string[]>([]);
     const [countryOptions, setCountryOptions] = useState<string[]>([]);
 
     // Filters
     const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+    const stateOptions = useMemo(
+        () => subdivisionOptions(meets, filters.selectedCountries, filters.selectedSources),
+        [meets, filters.selectedCountries, filters.selectedSources]
+    );
 
     const [showFilters, setShowFilters] = useState(false);
     const [showYearDropdown, setShowYearDropdown] = useState(false);
@@ -213,7 +225,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                 .map(y => Number(y))
                 .filter(y => Number.isInteger(y) && y > 1900 && y < 2200);
 
-            setFilters({
+            setFilters(reconcileGeography(meets, {
                 searchTerm: params.get('q') || '',
                 selectedSources: parseCsvList(params.get('sources')),
                 selectedYears: parsedYears,
@@ -224,7 +236,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                 selectedLevels: parseCsvList(params.get('levels')),
                 startDate: params.get('start') || '',
                 endDate: params.get('end') || ''
-            });
+            }));
 
             if (params.get('filters') === '1') {
                 setShowFilters(true);
@@ -252,7 +264,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
             }
         } else if (savedState) {
             if (savedState.filters && typeof savedState.filters === 'object') {
-                setFilters({
+                setFilters(reconcileGeography(meets, {
                     ...DEFAULT_FILTERS,
                     ...savedState.filters,
                     selectedSources: Array.isArray(savedState.filters.selectedSources) ? savedState.filters.selectedSources : [],
@@ -261,7 +273,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                     selectedStates: Array.isArray(savedState.filters.selectedStates) ? savedState.filters.selectedStates : [],
                     selectedCountries: Array.isArray(savedState.filters.selectedCountries) ? savedState.filters.selectedCountries : [],
                     selectedLevels: Array.isArray(savedState.filters.selectedLevels) ? savedState.filters.selectedLevels : []
-                });
+                }));
             }
             if (typeof savedState.showFilters === 'boolean') {
                 setShowFilters(savedState.showFilters);
@@ -284,12 +296,12 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
             }
         }
 
-        hasHydratedRef.current = true;
+        setHasHydrated(true);
     }, []);
 
     // Persist state to localStorage and sync non-default values to URL query params
     useEffect(() => {
-        if (!hasHydratedRef.current || typeof window === 'undefined') return;
+        if (!hasHydrated || typeof window === 'undefined') return;
 
         try {
             window.localStorage.setItem(
@@ -334,7 +346,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
         if (nextUrl !== currentUrl) {
             window.history.replaceState(null, '', nextUrl);
         }
-    }, [filters, showFilters, sortConfig, currentPage, itemsPerPage, visibleColumns]);
+    }, [hasHydrated, filters, showFilters, sortConfig, currentPage, itemsPerPage, visibleColumns]);
 
     // Extract filter options when meets data changes
     useEffect(() => {
@@ -349,23 +361,10 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
         )).sort();
         setWsoOptions(wsos);
 
-        // Extract State / Province Options
-        const states = Array.from(new Set(
-            meets
-                .filter(m => m.federation === 'USAW' || m.federation === 'OWLCMS')
-                .map(m => m.state)
-                .filter(Boolean) as string[]
-        )).sort();
-        setStateOptions(states);
-
         // Extract Country Options
-        const countries = Array.from(new Set([
-            'USA',
-            ...meets
-                .filter(m => m.federation === 'IWF' || m.federation === 'OWLCMS')
-                .map(m => m.country)
-                .filter(Boolean) as string[]
-        ])).sort();
+        const countries = Array.from(new Set(
+            meets.flatMap(m => m.country ? [archiveCountry(m.country)] : [])
+        )).sort();
         setCountryOptions(countries);
     }, [meets]);
 
@@ -379,7 +378,9 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                     newState.selectedWSO = [];
                 }
             }
-            return newState;
+            return key === 'selectedCountries' || key === 'selectedSources'
+                ? reconcileGeography(meets, newState)
+                : newState;
         });
         setCurrentPage(1); // Reset page on filter change
     };
@@ -441,7 +442,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
 
             // 6. Country
             if (filters.selectedCountries.length > 0) {
-                if (!meet.country || !filters.selectedCountries.includes(meet.country)) return false;
+                if (!meet.country || !filters.selectedCountries.includes(archiveCountry(meet.country))) return false;
             }
 
             // 7. Level
@@ -516,15 +517,44 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
         );
     };
 
+    const metadataFilter = (key: typeof extraKeys[number]) => {
+        const { label } = extraColumns.find(column => column.key === key)!;
+        return (
+            <SearchableDropdown
+                key={key}
+                label={label}
+                options={metadataOptions[key]}
+                selected={filters.metadata[key] || []}
+                onSelect={(values: string[]) => handleFilterChange('metadata', { ...filters.metadata, [key]: values })}
+                placeholder={key === 'city' ? 'All Cities' : key === 'organizer' ? 'All Organizers' : 'All Federations'}
+                getValue={(value: string) => value}
+                getLabel={(value: string) => value}
+            />
+        );
+    };
+
+    const activeFilters = [
+        ['Search', filters.searchTerm],
+        ['Source', filters.selectedSources.join(', ')],
+        ['Competition Level', filters.selectedLevels.join(', ')],
+        ['Year', [...filters.selectedYears].sort((a, b) => b - a).join(', ')],
+        ['Start Date', filters.startDate],
+        ['End Date', filters.endDate],
+        ['Country', filters.selectedCountries.join(', ')],
+        ['State / Province', filters.selectedStates.join(', ')],
+        ...extraColumns.map(({ key, label }) => [label, filters.metadata[key]?.join(', ')]),
+        ['State / Provincial Organization', filters.selectedWSO.join(', ')]
+    ];
+
     return (
         <div className="space-y-6">
             <div className={`card-primary transition-opacity duration-200 ${loading ? 'pointer-events-none opacity-60' : ''}`}>
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="flex items-start space-x-4">
+                    <div className="flex min-w-0 items-start space-x-4">
                         <div className="bg-gray-700 rounded-2xl p-3 flex items-center justify-center">
                             <Archive className="h-7 w-7 text-accent-primary" />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <h1 className="text-3xl font-bold text-app-primary">Results Archive</h1>
                             <p className="text-sm text-app-secondary mt-1">
                                 Explore national and international meets filtered by federation, year, location, and more.
@@ -534,42 +564,11 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                     {filteredMeets.length.toLocaleString()} meets
                                 </span>
 
-                                {filters.searchTerm && (
-                                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-app-tertiary text-app-secondary">
-                                        Search: "{filters.searchTerm}"
+                                {activeFilters.map(([label, value]) => value && (
+                                    <span key={label} className="inline-flex max-w-full break-words px-2.5 py-1 rounded-full bg-app-tertiary text-app-secondary">
+                                        {label}: {value}
                                     </span>
-                                )}
-
-                                {filters.selectedSources.length > 0 && (
-                                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-app-tertiary text-app-secondary">
-                                        Source: {filters.selectedSources.join(", ")}
-                                    </span>
-                                )}
-
-                                {[...extraColumns, { key: 'wso', label: 'State / Provincial Organization' } as const].map(({ key, label }) => {
-                                    const values = key === 'wso' ? filters.selectedWSO : filters.metadata[key];
-                                    return values?.length ? <span key={key} className="text-app-secondary">{label}: {values.join(', ')}</span> : null;
-                                })}
-                                {filters.selectedLevels.length > 0 && (
-                                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-app-tertiary text-app-secondary">
-                                        Level: {filters.selectedLevels.join(", ")}
-                                    </span>
-                                )}
-
-                                {filters.selectedYears.length > 0 && (
-                                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-app-tertiary text-app-secondary">
-                                        Years: {filters.selectedYears.sort((a, b) => b - a).join(", ")}
-                                    </span>
-                                )}
-
-                                {(filters.selectedCountries.length > 0 || filters.selectedStates.length > 0) && (
-                                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-app-tertiary text-app-secondary">
-                                        Location: {[
-                                            ...filters.selectedCountries,
-                                            ...filters.selectedStates
-                                        ].join(", ")}
-                                    </span>
-                                )}
+                                ))}
 
                                 <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-app-tertiary text-app-secondary">
                                     Sorted by: {sortConfig.key === 'date' ? 'Date' :
@@ -587,8 +586,9 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
                         <button
+                            aria-expanded={showFilters}
                             onClick={() => setShowFilters(!showFilters)}
                             className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
                         >
@@ -660,23 +660,23 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                     </div>
                 </div>
 
-                {/* Filters Section (Search bar moved inside) */}
                 {showFilters && (
-                    <div className="mt-4 pt-4 border-t border-app-primary">
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="mt-4 border-t border-app-primary">
+                        <FilterGroup title="Competition">
                             {/* Search */}
                             <div>
-                                <label className="block text-sm font-medium text-app-tertiary mb-1">
-                                    Search
+                                <label htmlFor="archive-search" className="block text-sm font-medium text-app-tertiary mb-1">
+                                    Search Meets
                                 </label>
                                 <div className="relative">
                                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-app-tertiary" />
                                     <input
                                         type="text"
+                                        id="archive-search"
                                         placeholder="Search meets..."
                                         value={filters.searchTerm}
                                         onChange={(e) => handleFilterChange('searchTerm', e.target.value)}
-                                        className="w-full h-10 pl-10 pr-3 bg-app-tertiary border border-app-primary rounded-xl text-app-primary placeholder:text-app-tertiary focus:border-accent-primary focus:ring-1 focus:ring-accent-primary transition-all outline-none text-sm"
+                                        className="w-full h-10 pl-10 pr-3 bg-app-tertiary border border-app-primary rounded-xl text-app-primary placeholder:text-app-tertiary focus:outline-none focus:ring-2 focus:ring-blue-500"
                                     />
                                 </div>
                             </div>
@@ -706,13 +706,15 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                     disableSearch={true}
                                 />
                             </div>
-                            {/* Year - Custom Grid Dropdown matching Rankings Page */}
+                        </FilterGroup>
+                        <FilterGroup title="Date">
                             <div className="relative">
                                 <label className="block text-sm font-medium text-app-tertiary mb-1">
-                                    Years
+                                    Year
                                 </label>
                                 <button
                                     type="button"
+                                    aria-expanded={showYearDropdown}
                                     onClick={() => setShowYearDropdown((prev) => !prev)}
                                     className="w-full flex items-center justify-between h-10 px-3 bg-app-tertiary border border-app-primary rounded-xl text-app-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 >
@@ -778,27 +780,21 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                 )}
                             </div>
 
-                            {/* Date Range */}
-                            {/* Date Range - Spans 2 cols to fit inputs */}
-                            {/* Date Range */}
-                            <div className="min-w-0">
-                                <label className="block text-sm font-medium text-gray-300 mb-1">Date Range</label>
-                                <div className="flex items-center space-x-1">
+                            {(['startDate', 'endDate'] as const).map(key => (
+                                <label key={key} className="block">
+                                    <span className="block font-medium text-app-tertiary mb-1">
+                                        {key === 'startDate' ? 'Start Date' : 'End Date'}
+                                    </span>
                                     <input
                                         type="date"
-                                        value={filters.startDate || ''}
-                                        onChange={(e) => handleFilterChange("startDate", e.target.value)}
-                                        className="w-32 h-10 px-1.5 text-xs bg-app-tertiary border border-app-primary rounded-xl text-app-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        value={filters[key]}
+                                        onChange={e => handleFilterChange(key, e.target.value)}
+                                        className="w-full min-w-0 h-10 px-3 bg-app-tertiary border border-app-primary rounded-xl text-app-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
                                     />
-                                    <span className="text-gray-400 text-xs">–</span>
-                                    <input
-                                        type="date"
-                                        value={filters.endDate || ''}
-                                        onChange={(e) => handleFilterChange("endDate", e.target.value)}
-                                        className="w-32 h-10 px-1.5 text-xs bg-app-tertiary border border-app-primary rounded-xl text-app-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    />
-                                </div>
-                            </div>
+                                </label>
+                            ))}
+                        </FilterGroup>
+                        <FilterGroup title="Host Location">
                             {/* Country */}
                             <div>
                                 <SearchableDropdown
@@ -819,23 +815,17 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                     selected={filters.selectedStates}
                                     onSelect={(s: string[]) => handleFilterChange('selectedStates', s)}
                                     placeholder="All States & Provinces"
-                                    disabled={filters.selectedSources.length === 1 && filters.selectedSources[0] === 'IWF'}
+                                    disabled={stateOptions.length === 0}
                                     getValue={(opt: string) => opt}
                                     getLabel={(opt: string) => opt}
                                 />
                             </div>
-                            {extraColumns.map(({ key, label }) => (
-                                <SearchableDropdown
-                                    key={key}
-                                    label={label}
-                                    options={metadataOptions[key]}
-                                    selected={filters.metadata[key] || []}
-                                    onSelect={(values: string[]) => handleFilterChange('metadata', { ...filters.metadata, [key]: values })}
-                                    placeholder="All"
-                                    getValue={(value: string) => value}
-                                    getLabel={(value: string) => value}
-                                />
-                            ))}
+                            {metadataFilter('city')}
+                        </FilterGroup>
+                        <FilterGroup title="Federations &amp; Organizations">
+                            {metadataFilter('international')}
+                            {metadataFilter('continental')}
+                            {metadataFilter('national')}
                             <div>
                                 <SearchableDropdown
                                     label="State / Provincial Organization"
@@ -848,12 +838,12 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                     getLabel={(opt: string) => opt}
                                 />
                             </div>
-                        </div>
-                        {/* Clear Filters */}
-                        <div className="flex justify-end mt-4">
+                            {metadataFilter('organizer')}
+                        </FilterGroup>
+                        <div className="flex justify-end pt-3">
                             <button
                                 onClick={clearFilters}
-                                className="text-xs text-app-tertiary hover:text-accent-primary flex items-center gap-1 transition-colors"
+                                className="text-sm text-app-secondary hover:text-accent-primary flex items-center gap-1 transition-colors"
                             >
                                 <X className="w-3 h-3" />
                                 Clear Filters
