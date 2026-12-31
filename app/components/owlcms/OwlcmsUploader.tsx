@@ -3,6 +3,7 @@
 import { validateCompetitionResults } from '@/lib/owlcms/validateCompetitionResults';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
+  CheckCircle,
   FileText,
   Loader2,
   X,
@@ -114,8 +115,85 @@ interface RunOutcome {
   errorMessage?: string;
 }
 
+async function submitFile(currentItem: BatchItem, isDryRunMode: boolean,
+  contact?: { name: string; email: string }): Promise<RunOutcome> {
+  try {
+    const res = await fetch('/api/owlcms/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fileName: currentItem.fileName,
+        dryRun: isDryRunMode,
+        payload: currentItem.parsedData,
+        batchMode: true,
+        federationId: currentItem.uploaderSelections?.country_id || currentItem.uploaderSelections?.regional_id || currentItem.uploaderSelections?.continent_id || currentItem.uploaderSelections?.international_id || currentItem.uploaderSelections?.organizer_id || currentItem.selectedFederation?.id || null,
+        federationName: currentItem.selectedFederation?.canonical_name || null,
+        revisionNotes: currentItem.uploaderSelections?.additional_notes || null,
+        uploaderSelections: currentItem.uploaderSelections,
+        ...(contact && {
+          submitterName: contact.name,
+          submitterEmail: contact.email
+        })
+      })
+    });
+
+    let data: any = null;
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      try {
+        data = await res.json();
+      } catch {}
+    } else {
+      const errText = await res.text();
+      data = { success: false, error: `Server error (${res.status}): ${errText.slice(0, 100)}` };
+    }
+    if (!data) {
+      data = { success: false, error: `Failed to parse response (${res.status})` };
+    }
+
+    if (data.existingMeet && ['exact_duplicate', 'revision'].includes(data.collisionType)) {
+      return {
+        status: data.collisionType === 'revision' ? 'staged_revision' : 'exact_duplicate',
+        dryRun: isDryRunMode, result: data
+      };
+    }
+    if (!res.ok || !data.success) {
+      return {
+        status: 'error',
+        dryRun: isDryRunMode,
+        errorMessage: data.validation?.rejection_reason || data.error || 'Import failed',
+        result: data
+      };
+    }
+
+    // Determine terminal status based on payload response
+    let finalStatus: RunOutcome['status'] = 'completed';
+    if (data.isExactDuplicate || data.skipped) {
+      finalStatus = 'exact_duplicate';
+    } else if (data.status === 'pending_review' || data.isRevision) {
+      finalStatus = 'staged_revision';
+    }
+
+    return { status: finalStatus, dryRun: isDryRunMode, result: data };
+  } catch (err: any) {
+    return {
+      status: 'error',
+      dryRun: isDryRunMode,
+      errorMessage: err.message || 'Network error during import'
+    };
+  }
+}
+
+function isMatch(item: BatchItem) {
+  return item.status === 'exact_duplicate' || item.status === 'staged_revision';
+}
+
+function failedCheck(item: BatchItem) {
+  return item.dryRun === true && item.status === 'error';
+}
+
 function pendingFiles(queue: BatchItem[], dryRun: boolean): BatchItem[] {
-  const eligible = queue.filter(item => !item.parseError &&
+  const eligible = queue.filter(item => !item.parseError && !isMatch(item) &&
     (!item.liveOutcome || item.liveOutcome.status === 'error'));
   if (!dryRun) return eligible;
   const unchecked = eligible.filter(item => !item.dryRunOutcome || item.dryRunOutcome.status === 'error');
@@ -212,7 +290,7 @@ const headingClass = 'flex items-center gap-2 border-b border-app-primary pb-2 t
 const iconClass = 'h-4 w-4 text-sky-800 dark:text-sky-400';
 
 function missingCompetitionFields(item: BatchItem): CompetitionField[] {
-  if (item.parseError) return [];
+  if (item.parseError || isMatch(item) || failedCheck(item)) return [];
   const selection = item.uploaderSelections;
   switch (selection.competition_scope) {
     case 'national':
@@ -235,7 +313,7 @@ function missingCompetitionFields(item: BatchItem): CompetitionField[] {
   }
 }
 
-type FileOutcome = Pick<BatchItem, 'status' | 'dryRun' | 'result'>;
+type FileOutcome = Pick<BatchItem, 'status' | 'dryRun' | 'result' | 'dryRunOutcome'>;
 
 const outcomeStyles = {
   neutral: { panel: 'border-slate-300 bg-app-secondary dark:border-slate-600 dark:bg-slate-900', header: 'bg-slate-100 dark:bg-slate-800', text: 'text-app-secondary', bar: 'bg-sky-600' },
@@ -255,7 +333,7 @@ function outcomeTone(item: FileOutcome): keyof typeof outcomeStyles {
 
 function fileStatus(item: FileOutcome) {
   switch (item.status) {
-    case 'queued': return 'Queued';
+    case 'queued': return item.dryRunOutcome?.status === 'completed' ? 'No existing meet found' : 'Queued';
     case 'active': return item.dryRun ? 'Checking…' : 'Importing…';
     case 'completed':
       if (item.result?.validation?.is_partial) {
@@ -457,6 +535,7 @@ function ImportProgress({ queue, batch, ready, dryRun, analyzing, requirements }
   analyzing: boolean;
 }) {
   const files = batch ? queue.filter(item => batch.ids.has(item.id)) : [];
+  const published = queue.filter(item => item.liveOutcome?.status === 'completed' && item.liveOutcome.result?.meet_id);
   const active = files.find(item => item.status === 'active');
   const finished = files.filter(item => item.status !== 'queued' && item.status !== 'active');
   const errors = finished.filter(item => item.status === 'error');
@@ -470,7 +549,7 @@ function ImportProgress({ queue, batch, ready, dryRun, analyzing, requirements }
   const queued = queue.filter(item => item.status === 'queued').length;
   const count = queued || queue.filter(item => !item.parseError).length;
   const eligibleCount = pendingFiles(queue, dryRun).length;
-  const warnings = queue.map(item => ({ item, count: missingResultCount(item) }))
+  const warnings = queue.filter(item => !isMatch(item)).map(item => ({ item, count: missingResultCount(item) }))
     .filter(warning => warning.count > 0);
   let title = analyzing ? 'Reading files…' : !count ? 'No files selected' :
     ready ? (dryRun ? 'Ready for dry run' : 'Ready to import') :
@@ -499,7 +578,11 @@ function ImportProgress({ queue, batch, ready, dryRun, analyzing, requirements }
     ].filter(Boolean).join(' · ');
   }
 
-  if (showRequirements) title = 'Missing required information';
+  if (!batch && !analyzing && queue.length && queue.every(isMatch)) {
+    title = 'No new competitions to import';
+    detail = 'Open the existing meets or review possible revisions below.';
+  }
+  if (showRequirements) title = queue.some(failedCheck) ? 'File check failed' : 'Missing required information';
 
   return (
     <div className="min-w-0 space-y-2 text-xs text-app-secondary">
@@ -551,6 +634,24 @@ function ImportProgress({ queue, batch, ready, dryRun, analyzing, requirements }
           </h4>
           <ResultWarnings warnings={warnings} />
         </div>
+      )}
+      {published.length > 0 && (
+        <section aria-label="Published meets" className="space-y-2 rounded-xl border border-emerald-500 bg-emerald-50 p-4 text-sm text-emerald-950 dark:bg-emerald-950/50 dark:text-emerald-100">
+          <h4 className="font-bold">Results published</h4>
+          <ul className="space-y-1">
+            {published.map(item => (
+              <li key={item.id}>
+                <a className="break-words font-semibold underline underline-offset-2" target="_blank" rel="noopener noreferrer"
+                  href={`/meet/owlcms/${item.liveOutcome?.result?.meet_id}`}>
+                  View meet ? {item.liveOutcome?.result?.meet_name || item.meetName}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p>Open your results now using the links above. Additional processing may continue in the background.
+            To find a meet later, search the <a href="/archive" target="_blank" rel="noopener noreferrer" className="font-semibold underline">Results Archive</a> by meet name.
+            If the archive hasn?t refreshed yet, use the direct link.</p>
+        </section>
       )}
       <CompletedFileResults queue={queue} />
     </div>
@@ -974,7 +1075,13 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
           status: 'queued'
         };
 
-        return newItem;
+        // Use the public dry run so selection and live import apply identical collision rules.
+        const check = await submitFile(newItem, true);
+        return {
+          ...newItem,
+          dryRunOutcome: check,
+          ...(check.status === 'completed' ? {} : check)
+        };
       } catch (err: any) {
         const failedItem: BatchItem = {
           id: itemId,
@@ -1088,73 +1195,9 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
         : item
       ));
 
-      try {
-        const res = await fetch('/api/owlcms/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fileName: currentItem.fileName,
-            dryRun: isDryRunMode,
-            payload: currentItem.parsedData,
-            batchMode: true,
-            federationId: currentItem.uploaderSelections?.country_id || currentItem.uploaderSelections?.regional_id || currentItem.uploaderSelections?.continent_id || currentItem.uploaderSelections?.international_id || currentItem.uploaderSelections?.organizer_id || currentItem.selectedFederation?.id || null,
-            federationName: currentItem.selectedFederation?.canonical_name || null,
-            revisionNotes: currentItem.uploaderSelections?.additional_notes || null,
-            uploaderSelections: currentItem.uploaderSelections,
-            ...(!adminMode && !isDryRunMode && {
-              submitterName: submitterName.trim() || null,
-              submitterEmail: submitterEmail.trim() || null
-            })
-          })
-        });
-
-        let data: any = null;
-        const contentType = res.headers.get('content-type') || '';
-        if (contentType.includes('application/json')) {
-          try {
-            data = await res.json();
-          } catch {}
-        } else {
-          const errText = await res.text();
-          data = { success: false, error: `Server error (${res.status}): ${errText.slice(0, 100)}` };
-        }
-        if (!data) {
-          data = { success: false, error: `Failed to parse response (${res.status})` };
-        }
-
-        if (data.existingMeet && ['exact_duplicate', 'revision'].includes(data.collisionType)) {
-          recordOutcome(currentItem.id, {
-            status: data.collisionType === 'revision' ? 'staged_revision' : 'exact_duplicate',
-            dryRun: isDryRunMode, result: data
-          });
-          continue;
-        }
-        if (!res.ok || !data.success) {
-          recordOutcome(currentItem.id, {
-            status: 'error',
-            dryRun: isDryRunMode,
-            errorMessage: data.validation?.rejection_reason || data.error || 'Import failed',
-            result: data
-          });
-          continue;
-        }
-
-        // Determine terminal status based on payload response
-        let finalStatus: RunOutcome['status'] = 'completed';
-        if (data.isExactDuplicate || data.skipped) {
-          finalStatus = 'exact_duplicate';
-        } else if (data.status === 'pending_review' || data.isRevision) {
-          finalStatus = 'staged_revision';
-        }
-
-        recordOutcome(currentItem.id, { status: finalStatus, dryRun: isDryRunMode, result: data });
-      } catch (err: any) {
-        recordOutcome(currentItem.id, {
-          status: 'error',
-          dryRun: isDryRunMode,
-          errorMessage: err.message || 'Network error during import'
-        });
-      }
+      const contact = !adminMode && !isDryRunMode
+        ? { name: submitterName.trim(), email: submitterEmail.trim() } : undefined;
+      recordOutcome(currentItem.id, await submitFile(currentItem, isDryRunMode, contact));
     }
 
     setIsProcessing(false);
@@ -1210,7 +1253,9 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const isNameValid = Boolean(submitterName.trim());
   const isEmailValid = Boolean(submitterEmail.trim()) && emailRegex.test(submitterEmail.trim());
-  const incompleteCompetitions = queue.filter(item => missingCompetitionFields(item).length > 0);
+  const filesForRun = pendingFiles(queue, dryRun);
+  const needsContact = !adminMode && filesForRun.some(item => !failedCheck(item));
+  const incompleteCompetitions = dryRun ? [] : filesForRun.filter(item => missingCompetitionFields(item).length > 0);
   const unreadableFile = queue.find(item => item.parseError);
 
   const missingRequirements: MissingRequirement[] = [];
@@ -1218,8 +1263,11 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
     missingRequirements.push({ label: 'Choose JSON competition files' });
   } else {
     if (unreadableFile) missingRequirements.push({ label: 'Remove unreadable files', targetId: competitionCardId(unreadableFile.id) });
-    if (!adminMode && !dryRun && !isNameValid) missingRequirements.push({ label: 'Submitter Name', targetId: 'owlcms-submitter-name' });
-    if (!adminMode && !dryRun && !isEmailValid) missingRequirements.push({
+    if (!dryRun && filesForRun.some(failedCheck)) {
+      missingRequirements.push({ label: 'Retry failed checks in Dry Run or remove the affected files' });
+    }
+    if (needsContact && !dryRun && !isNameValid) missingRequirements.push({ label: 'Submitter Name', targetId: 'owlcms-submitter-name' });
+    if (needsContact && !dryRun && !isEmailValid) missingRequirements.push({
       label: submitterEmail.trim() ? 'Valid Contact Email' : 'Contact Email',
       targetId: 'owlcms-contact-email'
     });
@@ -1231,7 +1279,9 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
     }
   }
 
-  const filesForRun = pendingFiles(queue, dryRun);
+  const importComplete = !dryRun && !isProcessing && !isAnalyzing && !filesForRun.length &&
+    queue.some(item => item.liveOutcome?.status === 'completed') &&
+    queue.every(item => item.liveOutcome?.status === 'completed' || item.status === 'exact_duplicate');
   const isRetest = dryRun && filesForRun.length > 0 &&
     filesForRun.every(item => item.dryRunOutcome && item.dryRunOutcome.status !== 'error');
   const isReadyToImport = filesForRun.length > 0 && !isAnalyzing && !isProcessing && missingRequirements.length === 0;
@@ -1268,7 +1318,7 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
           owlcms JSON Importer
         </h2>
         <p className="text-sm text-app-secondary dark:text-slate-400 mt-1 max-w-xl mx-auto">
-          Upload one or more competition exports (.json). Use a dry run to check the files and identify duplicate sessions before importing results.
+          When you choose or drop a JSON file, the server checks it for duplicates and lifting results. This check does not save the file.
         </p>
       </div>
 
@@ -1316,7 +1366,7 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
           </div>
         </div>
 
-        {!adminMode && (
+        {((!adminMode && !queue.length) || needsContact) && (
           <div className={panelClass}>
             <h3 className={headingClass}>
               <UserCheck className={iconClass} />
@@ -1437,15 +1487,17 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
               onClick={handleRunClick}
               disabled={!isReadyToImport}
               className={`w-full sm:w-48 shrink-0 h-11 border flex items-center justify-center gap-2 px-3 font-semibold text-sm rounded-xl shadow-lg transition-colors ${
-                !isReadyToImport
+                importComplete
+                  ? 'bg-emerald-700 text-white border-transparent shadow-none'
+                  : !isReadyToImport
                   ? 'bg-app-tertiary dark:bg-slate-800/80 text-app-tertiary dark:text-slate-400 border-app-primary dark:border-slate-700/80 cursor-not-allowed shadow-none'
                   : dryRun
                   ? 'bg-amber-700 dark:bg-amber-600 hover:bg-amber-800 dark:hover:bg-amber-500 border-transparent shadow-amber-600/20 text-white cursor-pointer'
                   : 'bg-sky-700 dark:bg-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500 border-transparent shadow-sky-600/30 text-white cursor-pointer'
               }`}
             >
-              {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-              <span>{isProcessing ? (dryRun ? 'Checking files…' : 'Importing…') : dryRun ? (isRetest ? 'Retest files' : 'Test import') : 'Import results'}</span>
+              {importComplete ? <CheckCircle className="h-4 w-4" /> : isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+              <span>{importComplete ? 'Import complete' : isProcessing ? (dryRun ? 'Checking files…' : 'Importing…') : dryRun ? (isRetest ? 'Retest files' : 'Test import') : 'Import results'}</span>
             </button>
           </div>
 
@@ -1493,7 +1545,7 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
                       setQueue(previous => previous.map(entry => entry.id === item.id && entry.result
                         ? { ...entry, result: { ...entry.result, pendingReview: true } } : entry))} />}
                     {item.result?.validation && <LiftingResultsSummary validation={item.result.validation} />}
-                    {!item.parseError && (
+                    {!item.parseError && !isMatch(item) && !failedCheck(item) && (
                       <>
                         <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-x-5 gap-y-1.5 break-words text-xs">
                           {item.startDate && (
@@ -1551,7 +1603,7 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
                             setBatch(null);
                           }}
                           missingFields={missingFields}
-                          disabled={isProcessing || (item.status === 'completed' && !item.dryRun) || item.status === 'exact_duplicate'}
+                          disabled={isProcessing || (item.status === 'completed' && !item.dryRun)}
                         />
                       </>
                     )}

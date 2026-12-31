@@ -984,7 +984,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                                 {/* State - Hidden if IWF selected AND no USAW */}
                                                 {visibleColumns.state && !(filters.selectedSources.length === 1 && filters.selectedSources[0] === 'IWF') && (
                                                     <td className="px-2 py-1 text-xs whitespace-nowrap">
-                                                        {meet.state || '-'}
+                                                        {meet.state || (meet.federation === 'OWLCMS' ? null : '-')}
                                                     </td>
                                                 )}
                                                 {/* Regional organization - Hidden if IWF selected AND no USAW */}
