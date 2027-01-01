@@ -1,3 +1,4 @@
+import { publicationFields } from '@/lib/owlcms/municipality';
 import { validateCompetitionResults } from '@/lib/owlcms/validateCompetitionResults';
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
@@ -87,14 +88,24 @@ export async function POST(req: NextRequest) {
       || req.headers.get('x-submitter-email')?.trim()
       || null;
     const rawUploaderSelections = isWrapper ? body.uploaderSelections : null;
-    const uploaderSelections = rawUploaderSelections && typeof rawUploaderSelections === 'object' ? {
+    if (rawUploaderSelections != null && (
+      typeof rawUploaderSelections !== 'object' || Array.isArray(rawUploaderSelections) ||
+      ['continent_id', 'country_id', 'organizer_id', 'host_country_code', 'competition_scope'].some(
+        key => rawUploaderSelections[key] != null && typeof rawUploaderSelections[key] !== 'string'
+      ) || (rawUploaderSelections.cleared != null && (!Array.isArray(rawUploaderSelections.cleared) ||
+        rawUploaderSelections.cleared.some((key: unknown) => typeof key !== 'string')))
+    )) {
+      return jsonResponse({ success: false, error: 'Invalid uploader selections.' }, { status: 400 });
+    }
+    const uploaderSelections = rawUploaderSelections ? {
       continent_id: rawUploaderSelections.continent_id || null,
       country_id: rawUploaderSelections.country_id || null,
       organizer_id: rawUploaderSelections.organizer_id || null,
-      host_country_code: rawUploaderSelections.host_country_code || null,
+      host_country_code: rawUploaderSelections.cleared?.includes('host_country_code')
+        ? null : rawUploaderSelections.host_country_code || null,
       competition_scope: rawUploaderSelections.competition_scope || null,
       additional_notes: typeof rawUploaderSelections.additional_notes === 'string' ? rawUploaderSelections.additional_notes.trim() || null : null,
-      cleared: Array.isArray(rawUploaderSelections.cleared) ? rawUploaderSelections.cleared : []
+      cleared: rawUploaderSelections.cleared ?? []
     } : null;
 
     // 3. Server-side attribution enforcement: anonymous uploads (no session account)
@@ -138,9 +149,7 @@ export async function POST(req: NextRequest) {
     const meetName = (comp.competitionName || comp.name || payload.competitionName || 'owlcms Competition').trim();
     const startDate = normalizeDate(comp.competitionDate || comp.localizedCompetitionDate || payload.startDate);
     const endDate = normalizeDate(comp.competitionEndDate || comp.competitionDate || payload.endDate);
-    const city = comp.competitionCity || payload.city || null;
-    const venue = comp.competitionSite || payload.venue || null;
-    const country = comp.country || payload.country || null;
+    const { fields, cityWarning } = publicationFields(payload, uploaderSelections);
     const organizer = comp.competitionOrganizer || comp.federation || payload.organizer || null;
 
     const clientIp =
@@ -166,7 +175,7 @@ export async function POST(req: NextRequest) {
     if (!forceUpload && !parentMeetId) {
       const collision = await checkCollision(supabaseAdmin, {
         meetName, startDate, rawPayloadHash, rawStorageHash, compressedBuffer, sanitizedFileName,
-        dryRun, batchMode, validation, submitterName, submitterEmail, submissionSource,
+        dryRun, batchMode, validation, uploaderSelections, submitterName, submitterEmail, submissionSource,
         clientIp, userId: user.id, request: requestReview ? body : null
       });
       if (collision) return jsonResponse(collision.body, { status: collision.status });
@@ -182,14 +191,9 @@ export async function POST(req: NextRequest) {
         meet_name: meetName,
         start_date: startDate,
         end_date: endDate,
-        city,
-        venue,
-        country,
+        ...fields,
+        cityWarning,
         organizer,
-        host_country_code: uploaderSelections?.host_country_code || null,
-        organizer_federation_id: uploaderSelections?.organizer_id || null,
-        competition_scope: uploaderSelections?.competition_scope || null,
-        uploader_selections: uploaderSelections,
         status: parentMeetId ? 'pending_review' : 'published',
         parent_meet_id: parentMeetId || null,
         revision_notes: revisionNotes || null,
@@ -236,22 +240,14 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Insert Meet Record
-    const hostCountryCode = uploaderSelections?.host_country_code || null;
-    const organizerFederationId = uploaderSelections?.organizer_id || null;
-    const competitionScope = uploaderSelections?.competition_scope || null;
+    const organizerFederationId = fields.organizer_federation_id;
 
     const meetInsertData: Record<string, any> = {
       meet_name: meetName,
       start_date: startDate,
       end_date: endDate,
-      city,
-      venue,
-      country,
-      host_country_code: hostCountryCode,
+      ...fields,
       organizer,
-      organizer_federation_id: organizerFederationId,
-      competition_scope: competitionScope,
-      uploader_selections: uploaderSelections,
       federation_id: resolvedFederationId,
       format_version: String(version),
       source_file_name: fileName || 'upload.json',
@@ -365,13 +361,8 @@ export async function POST(req: NextRequest) {
       meet_name: meetName,
       start_date: startDate,
       end_date: endDate,
-      city,
-      venue,
-      country,
-      host_country_code: hostCountryCode,
-      organizer_federation_id: organizerFederationId,
-      competition_scope: competitionScope,
-      uploader_selections: uploaderSelections,
+      ...fields,
+      cityWarning,
       status: parentMeetId ? 'pending_review' : 'published',
       parent_meet_id: parentMeetId || null,
       revision_notes: revisionNotes || null,

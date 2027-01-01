@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { UploaderSelections } from '../../types/federation';
 
 type Submission = {
+  uploaderSelections: UploaderSelections | null;
   meetName: string; startDate: string | null; rawPayloadHash: string;
   rawStorageHash: string; compressedBuffer: Buffer; sanitizedFileName: string;
   dryRun: boolean; batchMode: boolean; validation: unknown;
@@ -78,7 +80,8 @@ export async function checkCollision(db: SupabaseClient, input: Submission) {
     p_proposed_payload_hash: hash, p_proposed_storage_hash: input.rawStorageHash,
     p_proposed_storage_bytes: input.compressedBuffer.length, p_submitter_name: submitterName,
     p_submitter_email: submitterEmail, p_explanation: explanation, p_submission_source: input.submissionSource,
-    p_uploader_ip: input.clientIp, p_uploaded_by: input.userId
+    p_uploader_ip: input.clientIp, p_uploaded_by: input.userId,
+    p_uploader_selections: input.uploaderSelections ?? null
   });
   if (error?.code === '23505') {
     const other = await pending();

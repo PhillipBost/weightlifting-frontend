@@ -1,5 +1,6 @@
 'use client';
 
+import { hostCountryCode, parseMunicipality } from '@/lib/owlcms/municipality';
 import { validateCompetitionResults } from '@/lib/owlcms/validateCompetitionResults';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
@@ -246,16 +247,6 @@ function formatMeetDates(startDate: string | null, endDate: string | null): stri
   return `${sMonth} ${sDay}, ${s.getFullYear()} – ${eMonth} ${eDay}, ${s.getFullYear()}`;
 }
 
-function extractCountryCandidate(country?: string | null, city?: string | null): string | null {
-  if (country && country.trim()) return country.trim();
-  if (city && city.includes(',')) {
-    const parts = city.split(',').map((p) => p.trim()).filter(Boolean);
-    if (parts.length > 1) return parts[parts.length - 1];
-  }
-  if (city && city.trim()) return city.trim();
-  return null;
-}
-
 function extractFederationFromPayload(comp: any, json: any): string | null {
   const targetKeys = ['federation', 'governingfederation', 'competitionfederation', 'sanctioningfederation'];
 
@@ -456,7 +447,7 @@ function ReviewRequest({ item, onPending }: { item: BatchItem; onPending: () => 
               const response = await fetch('/api/owlcms/upload', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ mode: 'request_review', payload: item.parsedData, fileName: item.fileName,
-                  parentMeetId: meet.meet_id, ...fields })
+                  parentMeetId: meet.meet_id, ...fields, uploaderSelections: item.uploaderSelections ?? null })
               });
               const data = await response.json();
               if (data.pendingReview || data.code === 'DUPLICATE_PENDING_REQUEST') onPending();
@@ -464,7 +455,7 @@ function ReviewRequest({ item, onPending }: { item: BatchItem; onPending: () => 
             } catch { setError('Could not confirm submission. Retry to check for an existing request.'); }
             finally { setBusy(false); }
           }}>
-            <p>This separate request sends the file and your contact details for follow-up. It does not change published results.</p>
+            <p>This request sends the file, your competition selections and your contact details for review. It does not change published results.</p>
             <label className="block">Submitter name<input className={field} name="submitterName" required minLength={2} /></label>
             <label className="block">Contact email<input className={field} type="email" name="submitterEmail" required /></label>
             <label className="block">What needs to be checked or corrected? (at least 10 characters)
@@ -774,7 +765,7 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
         const endDate = normalizeRawDate(
           comp.competitionEndDate || comp.competitionDate || json.endDate
         );
-        const city = comp.competitionCity || json.city || null;
+        const city = parseMunicipality(json).city;
         const venue = comp.competitionSite || json.venue || null;
         const country = comp.country || json.country || null;
         const athletes = json.athletes || json.competitors || [];
@@ -808,18 +799,6 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
             fieldLabel: 'Host Country',
             value: compCountry
           });
-        }
-
-        // Extract state/province from city (e.g. "Chambly, Québec" -> "Québec", "Austin, TX" -> "TX")
-        if (city && city.includes(',')) {
-          const parts = city.split(',').map((p: string) => p.trim()).filter(Boolean);
-          if (parts.length > 1) {
-            candidateList.push({
-              sourceField: 'competition.competitionCity',
-              fieldLabel: 'City State/Province',
-              value: parts[parts.length - 1]
-            });
-          }
         }
 
         // Extract acronym/prefix from federation email (e.g. "fhq.owlcms@gmail.com" -> "fhq")
@@ -899,7 +878,7 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
           regional_id: null,
           country_id: null,
           organizer_id: null,
-          host_country_code: null,
+          host_country_code: hostCountryCode(country),
           competition_scope: 'unknown',
           cleared: []
         };
@@ -1016,13 +995,6 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
               organizerId = null;
             }
 
-            const hostCode =
-              resolveData.host_country?.match?.country_code ||
-              resolveData.host_country?.match?.short_code ||
-              fedMatch?.country_code ||
-              orgMatch?.country_code ||
-              null;
-
             defaultSelections = {
               international_id: internationalId,
               continent_id: continentId,
@@ -1031,7 +1003,7 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
               organizer_id: organizerId,
               custom_international_name: customInternationalName,
               custom_regional_name: null,
-              host_country_code: hostCode,
+              host_country_code: hostCountryCode(country),
               competition_scope: suggestedScope,
               cleared: []
             };
@@ -1512,6 +1484,7 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
             </h3>
             {queue.map(item => {
               const missingFields = missingCompetitionFields(item);
+              const cityWarning = item.parsedData && parseMunicipality(item.parsedData, item.uploaderSelections).warning;
               const duplicate = item.status === 'exact_duplicate';
               const style = outcomeStyles[outcomeTone(item)];
               return (
@@ -1538,6 +1511,9 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
                     </button>
                   </div>
                   <div className="space-y-3 p-4">
+                    {!duplicate && cityWarning && (
+                      <p role="status" className={`text-sm ${outcomeStyles.warning.text}`}>{cityWarning}</p>
+                    )}
                     {item.errorMessage && (
                       <p className="break-words text-xs text-rose-800 dark:text-rose-300">{item.errorMessage}</p>
                     )}
@@ -1587,6 +1563,7 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
                           </li>
                         </ul>
                         <GeographyCascade
+                          fileHostCountry={hostCountryCode(item.country)}
                           asOfDate={item.startDate}
                           uploaderSelections={item.uploaderSelections}
                           geographyInference={item.geographyInference}
@@ -1595,6 +1572,7 @@ export function OwlcmsUploader({ adminMode = false }: { adminMode?: boolean } = 
                               prev.map(q => q.id === item.id ? {
                                 ...q,
                                 uploaderSelections: newSelections,
+                                city: parseMunicipality(q.parsedData, newSelections).city,
                                 // A changed selection needs a fresh check for this competition.
                                 dryRunOutcome: undefined,
                                 ...(q.dryRun ? { status: 'queued', result: undefined, errorMessage: undefined } : {})

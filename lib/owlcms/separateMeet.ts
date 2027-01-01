@@ -1,3 +1,4 @@
+import { publicationFields } from './municipality';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { importResults, triggerPipeline } from './importResults';
 import { fail, getReview, readProposal } from './reviewServer';
@@ -21,12 +22,13 @@ export async function approveSeparate(db: SupabaseClient, row: Review, actor: st
     if (matches.error) throw matches.error;
     if (matches.data?.[0]?.match_rank >= 80) federation = matches.data[0].id;
   }
+  const { fields } = publicationFields(payload, row.uploader_selections ?? null);
   const marker = 'Separate meet review ' + row.request_id;
   const staged = await db.from('owlcms_meets').insert({
     meet_name: (comp.competitionName || comp.name || payload.competitionName || 'owlcms Competition').trim(),
     start_date: start, end_date: normalizeDate(comp.competitionEndDate || comp.competitionDate || payload.endDate),
-    city: comp.competitionCity || payload.city || null, venue: comp.competitionSite || payload.venue || null,
-    country: comp.country || payload.country || null, organizer: comp.competitionOrganizer || comp.federation || payload.organizer || null,
+    ...fields,
+    organizer: comp.competitionOrganizer || comp.federation || payload.organizer || null,
     federation_id: federation, format_version: String(payload.formatVersion || payload.version || '1.0'),
     source_file_name: row.file_name, uploaded_by: row.uploaded_by, submitter_name: row.submitter_name,
     submission_source: row.submission_source, uploader_email: row.submitter_email, uploader_ip: row.uploader_ip,
@@ -40,7 +42,7 @@ export async function approveSeparate(db: SupabaseClient, row: Review, actor: st
     if (discarded.error) throw discarded.error;
   };
   try {
-    await importResults(db, payload, id, federation, null);
+    await importResults(db, payload, id, federation, fields.organizer_federation_id);
   } catch (error) {
     await discard();
     throw error;

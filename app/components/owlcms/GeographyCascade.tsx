@@ -45,6 +45,7 @@ export const COMPETITION_FIELD_LABELS = {
 export type CompetitionField = keyof typeof COMPETITION_FIELD_LABELS;
 
 interface GeographyCascadeProps {
+  fileHostCountry: string | null;
   asOfDate?: string | null;
   uploaderSelections: UploaderSelections;
   geographyInference?: BatchResolveResponse | null;
@@ -195,6 +196,7 @@ function getTierRelevance(tier: 'international' | 'continent' | 'regional' | 'co
 }
 
 export function GeographyCascade({
+  fileHostCountry,
   asOfDate = null,
   uploaderSelections,
   geographyInference = null,
@@ -697,7 +699,6 @@ export function GeographyCascade({
     onChange({
       ...uploaderSelections,
       country_id: opt?.id || null,
-      host_country_code: opt?.country_code || uploaderSelections.host_country_code,
       cleared
     });
     setActiveTier(null);
@@ -941,13 +942,6 @@ export function GeographyCascade({
       organizerId = null;
     }
 
-    const hostCode =
-      geographyInference.host_country?.match?.country_code ||
-      geographyInference.host_country?.match?.short_code ||
-      fedMatch?.country_code ||
-      orgMatch?.country_code ||
-      null;
-
     onChange({
       international_id: internationalId,
       continent_id: continentId,
@@ -956,7 +950,7 @@ export function GeographyCascade({
       organizer_id: organizerId,
       custom_international_name: customInternationalName,
       custom_regional_name: null,
-      host_country_code: hostCode,
+      host_country_code: fileHostCountry,
       competition_scope: suggestedScope,
       cleared: []
     });
@@ -998,9 +992,10 @@ export function GeographyCascade({
     !uploaderSelections.cleared.includes('competition_scope')
   );
 
-  const isHostCountryInferred = Boolean(
+  const isFileHostCountry = Boolean(
     uploaderSelections.host_country_code &&
-    geographyInference?.host_country?.match &&
+    uploaderSelections.host_country_code === fileHostCountry &&
+    !uploaderSelections.custom_host_country_name &&
     !uploaderSelections.cleared.includes('host_country_code')
   );
 
@@ -1191,14 +1186,11 @@ export function GeographyCascade({
     }
   }
 
-  if (isHostCountryInferred && uploaderSelections.host_country_code) {
+  if (isFileHostCountry && uploaderSelections.host_country_code) {
     const hostDisplay = formatHostCountryDisplay(uploaderSelections.host_country_code, uploaderSelections.custom_host_country_name);
-    const locationClue = geographyInference?.host_country?.raw_input
-      ? `resolved from ${geographyInference.host_country.raw_input}`
-      : 'resolved from meet venue/location';
     inferredPillItems.push({
       field: 'Host Country',
-      explanation: `Inferred as ${hostDisplay} (${locationClue})`
+      explanation: `The competition file lists ${hostDisplay} as the host country.`
     });
   }
 
@@ -1531,10 +1523,10 @@ export function GeographyCascade({
                 Host Country
               </span>
               <div className="flex items-center gap-1.5">
-                {isHostCountryInferred && (
+                {isFileHostCountry && (
                   <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30 flex items-center gap-1">
                     <Sparkles className="w-2.5 h-2.5" />
-                    Inferred
+                    From file
                   </span>
                 )}
                 {uploaderSelections.host_country_code && (
@@ -2001,7 +1993,7 @@ export function GeographyCascade({
                       <span className="text-app-primary dark:text-slate-200">{item.explanation}</span>
                     </div>
                   ))}
-                  {!isHostCountryInferred && !uploaderSelections.host_country_code && (
+                  {!isFileHostCountry && !uploaderSelections.host_country_code && (
                     <div className="text-[10px] text-amber-800 dark:text-amber-300/90 italic pt-0.5">
                       (Host country could not be determined from the file—please select the Host Country above if known)
                     </div>
@@ -2063,20 +2055,16 @@ export function GeographyCascade({
                 {/* Host Country Details */}
                 <div className="flex items-baseline gap-2">
                   <span className="w-24 flex-shrink-0 text-app-secondary dark:text-slate-400 font-medium">Host Country:</span>
-                  {geographyInference?.host_country?.match ? (
+                  {uploaderSelections.host_country_code ? (
                     <span className="text-app-primary dark:text-slate-200">
                       <strong className="text-emerald-800 dark:text-emerald-300">
                         {formatHostCountryDisplay(uploaderSelections.host_country_code, uploaderSelections.custom_host_country_name)}
                       </strong>
-                      {geographyInference.host_country.raw_input && (
-                        <span className="text-app-secondary dark:text-slate-400 text-[11px]">
-                          {' '}({geographyInference.host_country.raw_input})
-                        </span>
-                      )}
+                      {isFileHostCountry ? " (from file)" : " (selected)"}
                     </span>
                   ) : (
                     <span className="text-amber-800 dark:text-amber-300/90 text-[11px]">
-                      Unresolved — checked meet country field, competitor nationalities, and venue/city location via global geocoding, but none yielded a recognized sovereign host country.
+                      Select the host country if you know where the competition took place.
                     </span>
                   )}
                 </div>
