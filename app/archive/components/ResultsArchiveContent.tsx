@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { archiveCountry, reconcileGeography, subdivisionOptions } from '../geography';
+import { cityKey, cityLabel, cityOptions, archiveCountry, reconcileGeography, subdivisionOptions } from '../geography';
 import {
     Loader2,
     Search,
@@ -144,11 +144,24 @@ function parseCsvList(raw: string | null): string[] {
         .filter(Boolean);
 }
 
-function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
+function selectedFirst<T>(options: T[], selected: T[]) {
+    if (!selected.length) return options;
+    const pinned = new Set(selected);
+    return [...options.filter(value => pinned.has(value)), ...options.filter(value => !pinned.has(value))];
+}
+
+const filterControl = 'w-full min-w-0 h-8 bg-app-tertiary border border-app-primary rounded-lg text-sm text-app-primary focus:outline-none focus:ring-2 focus:ring-blue-500';
+const filterTrigger = filterControl + ' flex items-center justify-between px-2';
+
+function FilterGroup({ title, children, gridClass = 'max-md:[&>*:first-child]:col-span-full' }: {
+    title: string;
+    children: React.ReactNode;
+    gridClass?: string;
+}) {
     return (
-        <fieldset className="min-w-0 py-4 border-b border-app-primary">
-            <legend className="float-left w-full mb-3 text-sm font-semibold text-app-primary">{title}</legend>
-            <div className="clear-both grid grid-cols-1 md:grid-cols-3 gap-4 text-sm [&>*]:min-w-0">
+        <fieldset className="min-w-0 py-1.5 border-b border-app-primary">
+            <legend className="float-left w-full mb-1 text-sm font-semibold text-app-primary">{title}</legend>
+            <div className={`clear-both grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 items-end gap-2 text-sm [&>*]:min-w-0 ${gridClass}`}>
                 {children}
             </div>
         </fieldset>
@@ -163,7 +176,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
     const [error, setError] = useState<string | null>(null);
     const [meets, setMeets] = useState<Meet[]>(initialMeets);
 
-    const metadataOptions = useMemo(() => Object.fromEntries(extraKeys.map(key => [
+    const metadataOptions = useMemo(() => Object.fromEntries(extraKeys.filter(key => key !== 'city').map(key => [
         key, Array.from(new Set(meets.flatMap(meet => meet[key] ? [meet[key]] : []))).sort()
     ])), [meets]);
 
@@ -177,6 +190,14 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
         () => subdivisionOptions(meets, filters.selectedCountries, filters.selectedSources),
         [meets, filters.selectedCountries, filters.selectedSources]
     );
+
+    const { selectedCountries, selectedStates, selectedSources } = filters;
+    const cities = useMemo(() => {
+        const options = cityOptions(meets, { selectedCountries, selectedStates, selectedSources });
+        return [...options.keys()].sort((a, b) => a.localeCompare(b));
+    }, [meets, selectedCountries, selectedStates, selectedSources]);
+    const selectedCities = filters.metadata.city || [];
+    const visibleCities = [...cities, ...selectedCities.filter(key => !cities.includes(key))];
 
     const [showFilters, setShowFilters] = useState(false);
     const [showYearDropdown, setShowYearDropdown] = useState(false);
@@ -236,7 +257,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                 selectedLevels: parseCsvList(params.get('levels')),
                 startDate: params.get('start') || '',
                 endDate: params.get('end') || ''
-            }));
+            }, true));
 
             if (params.get('filters') === '1') {
                 setShowFilters(true);
@@ -273,7 +294,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                     selectedStates: Array.isArray(savedState.filters.selectedStates) ? savedState.filters.selectedStates : [],
                     selectedCountries: Array.isArray(savedState.filters.selectedCountries) ? savedState.filters.selectedCountries : [],
                     selectedLevels: Array.isArray(savedState.filters.selectedLevels) ? savedState.filters.selectedLevels : []
-                }));
+                }, true));
             }
             if (typeof savedState.showFilters === 'boolean') {
                 setShowFilters(savedState.showFilters);
@@ -378,7 +399,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                     newState.selectedWSO = [];
                 }
             }
-            return key === 'selectedCountries' || key === 'selectedSources'
+            return key === 'selectedCountries' || key === 'selectedSources' || key === 'selectedStates'
                 ? reconcileGeography(meets, newState)
                 : newState;
         });
@@ -392,7 +413,9 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
 
     // Filter Logic
     const filteredMeets = useMemo(() => {
+        const citySelection = new Set(filters.metadata.city);
         return meets.filter(meet => {
+            if (citySelection.size && !citySelection.has(cityKey(meet))) return false;
             // 1. Search Term
             if (filters.searchTerm) {
                 const term = filters.searchTerm.toLowerCase();
@@ -426,6 +449,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
             }
 
             for (const key of extraKeys) {
+                if (key === 'city') continue;
                 const values = filters.metadata[key];
                 if (values?.length && !values.includes(meet[key] || '')) return false;
             }
@@ -517,16 +541,17 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
         );
     };
 
-    const metadataFilter = (key: typeof extraKeys[number]) => {
+    const metadataFilter = (key: Exclude<typeof extraKeys[number], 'city'>) => {
         const { label } = extraColumns.find(column => column.key === key)!;
         return (
             <SearchableDropdown
+                triggerClassName={filterTrigger}
                 key={key}
                 label={label}
-                options={metadataOptions[key]}
+                options={selectedFirst<string>(metadataOptions[key], filters.metadata[key] || [])}
                 selected={filters.metadata[key] || []}
                 onSelect={(values: string[]) => handleFilterChange('metadata', { ...filters.metadata, [key]: values })}
-                placeholder={key === 'city' ? 'All Cities' : key === 'organizer' ? 'All Organizers' : 'All Federations'}
+                placeholder={key === 'organizer' ? 'All Organizers' : 'All Federations'}
                 getValue={(value: string) => value}
                 getLabel={(value: string) => value}
             />
@@ -542,7 +567,9 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
         ['End Date', filters.endDate],
         ['Country', filters.selectedCountries.join(', ')],
         ['State / Province', filters.selectedStates.join(', ')],
-        ...extraColumns.map(({ key, label }) => [label, filters.metadata[key]?.join(', ')]),
+        ...extraColumns.map(({ key, label }) => [
+            label, key === 'city' ? selectedCities.map(cityLabel).join(' ? ') : filters.metadata[key]?.join(', ')
+        ]),
         ['State / Provincial Organization', filters.selectedWSO.join(', ')]
     ];
 
@@ -661,145 +688,150 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                 </div>
 
                 {showFilters && (
-                    <div className="mt-4 border-t border-app-primary">
-                        <FilterGroup title="Competition">
-                            {/* Search */}
-                            <div>
-                                <label htmlFor="archive-search" className="block text-sm font-medium text-app-tertiary mb-1">
-                                    Search Meets
-                                </label>
-                                <div className="relative">
-                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-app-tertiary" />
-                                    <input
-                                        type="text"
-                                        id="archive-search"
-                                        placeholder="Search meets..."
-                                        value={filters.searchTerm}
-                                        onChange={(e) => handleFilterChange('searchTerm', e.target.value)}
-                                        className="w-full h-10 pl-10 pr-3 bg-app-tertiary border border-app-primary rounded-xl text-app-primary placeholder:text-app-tertiary focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    <div className="mt-2 border-t border-app-primary">
+                        <div className="grid xl:grid-cols-2 xl:gap-x-4">
+                            <FilterGroup title="Competition">
+                                {/* Search */}
+                                <div>
+                                    <label htmlFor="archive-search" className="block text-sm font-medium text-app-tertiary mb-1">
+                                        Search Meets
+                                    </label>
+                                    <div className="relative">
+                                        <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-app-tertiary" />
+                                        <input
+                                            type="text"
+                                            id="archive-search"
+                                            placeholder="Search meets..."
+                                            value={filters.searchTerm}
+                                            onChange={(e) => handleFilterChange('searchTerm', e.target.value)}
+                                            className={filterControl + ' pl-8 pr-2 placeholder:text-app-tertiary'}
+                                        />
+                                    </div>
+                                </div>
+                                {/* Source */}
+                                <div>
+                                    <SearchableDropdown
+                                        triggerClassName={filterTrigger}
+                                        label="Source"
+                                        options={selectedFirst(['USAW', 'IWF', 'OWLCMS'], filters.selectedSources)}
+                                        selected={filters.selectedSources}
+                                        onSelect={(s: string[]) => handleFilterChange('selectedSources', s)}
+                                        placeholder="All Sources"
+                                        getValue={(opt: string) => opt}
+                                        getLabel={(opt: string) => opt}
+                                        disableSearch={true}
                                     />
                                 </div>
-                            </div>
-                            {/* Source */}
-                            <div>
-                                <SearchableDropdown
-                                    label="Source"
-                                    options={['USAW', 'IWF', 'OWLCMS']}
-                                    selected={filters.selectedSources}
-                                    onSelect={(s: string[]) => handleFilterChange('selectedSources', s)}
-                                    placeholder="All Sources"
-                                    getValue={(opt: string) => opt}
-                                    getLabel={(opt: string) => opt}
-                                    disableSearch={true}
-                                />
-                            </div>
-                            {/* Level */}
-                            <div>
-                                <SearchableDropdown
-                                    label="Competition Level"
-                                    options={['Local', 'State/Provincial', 'Provincial', 'Regional', 'National', 'Continental', 'International']}
-                                    selected={filters.selectedLevels}
-                                    onSelect={(s: string[]) => handleFilterChange('selectedLevels', s)}
-                                    placeholder="All Levels"
-                                    getValue={(opt: string) => opt}
-                                    getLabel={(opt: string) => opt}
-                                    disableSearch={true}
-                                />
-                            </div>
-                        </FilterGroup>
-                        <FilterGroup title="Date">
-                            <div className="relative">
-                                <label className="block text-sm font-medium text-app-tertiary mb-1">
-                                    Year
-                                </label>
-                                <button
-                                    type="button"
-                                    aria-expanded={showYearDropdown}
-                                    onClick={() => setShowYearDropdown((prev) => !prev)}
-                                    className="w-full flex items-center justify-between h-10 px-3 bg-app-tertiary border border-app-primary rounded-xl text-app-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                >
-                                    <span className="truncate">
-                                        {filters.selectedYears.length > 0
-                                            ? `${filters.selectedYears.length} selected`
-                                            : "All Years"}
-                                    </span>
-                                    <span className="ml-2 text-xs text-app-tertiary flex-shrink-0">
-                                        {showYearDropdown ? <ChevronDown className="h-4 w-4 rotate-180 transition-transform" /> : <ChevronDown className="h-4 w-4 transition-transform" />}
-                                    </span>
-                                </button>
-
-                                {showYearDropdown && (
-                                    <>
-                                        <div className="fixed inset-0 z-10" onClick={() => setShowYearDropdown(false)} />
-                                        <div className="absolute z-20 mt-1 w-full max-h-64 overflow-y-auto bg-app-surface border border-app-primary rounded-xl shadow-lg p-2">
-                                            <div className="flex justify-between items-center mb-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        const allYears = yearOptions;
-                                                        handleFilterChange('selectedYears', allYears);
-                                                    }}
-                                                    className="px-2 py-1 bg-app-tertiary rounded hover:bg-app-hover text-xs text-app-secondary"
-                                                >
-                                                    Select All
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleFilterChange('selectedYears', [])}
-                                                    className="px-2 py-1 bg-app-tertiary rounded hover:bg-app-hover text-xs text-app-secondary"
-                                                >
-                                                    Clear
-                                                </button>
-                                            </div>
-                                            <div className="grid grid-cols-3 gap-1">
-                                                {yearOptions.map((year) => {
-                                                    const checked = filters.selectedYears.includes(year);
-                                                    return (
-                                                        <label
-                                                            key={year}
-                                                            className="flex items-center space-x-2 text-sm p-1 rounded transition-colors text-app-secondary cursor-pointer hover:bg-app-hover"
-                                                        >
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={checked}
-                                                                onChange={(e) => {
-                                                                    const newSelected = e.target.checked
-                                                                        ? [...filters.selectedYears, year]
-                                                                        : filters.selectedYears.filter(y => y !== year);
-                                                                    handleFilterChange('selectedYears', newSelected);
-                                                                }}
-                                                                className="accent-blue-500"
-                                                            />
-                                                            <span>{year}</span>
-                                                        </label>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-
-                            {(['startDate', 'endDate'] as const).map(key => (
-                                <label key={key} className="block">
-                                    <span className="block font-medium text-app-tertiary mb-1">
-                                        {key === 'startDate' ? 'Start Date' : 'End Date'}
-                                    </span>
-                                    <input
-                                        type="date"
-                                        value={filters[key]}
-                                        onChange={e => handleFilterChange(key, e.target.value)}
-                                        className="w-full min-w-0 h-10 px-3 bg-app-tertiary border border-app-primary rounded-xl text-app-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                {/* Level */}
+                                <div>
+                                    <SearchableDropdown
+                                        triggerClassName={filterTrigger}
+                                        label="Competition Level"
+                                        options={selectedFirst(['Local', 'State/Provincial', 'Provincial', 'Regional', 'National', 'Continental', 'International'], filters.selectedLevels)}
+                                        selected={filters.selectedLevels}
+                                        onSelect={(s: string[]) => handleFilterChange('selectedLevels', s)}
+                                        placeholder="All Levels"
+                                        getValue={(opt: string) => opt}
+                                        getLabel={(opt: string) => opt}
+                                        disableSearch={true}
                                     />
-                                </label>
-                            ))}
-                        </FilterGroup>
-                        <FilterGroup title="Host Location">
+                                </div>
+                            </FilterGroup>
+                            <FilterGroup title="Date">
+                                <div className="relative">
+                                    <label className="block text-sm font-medium text-app-tertiary mb-1">
+                                        Year
+                                    </label>
+                                    <button
+                                        type="button"
+                                        aria-expanded={showYearDropdown}
+                                        onClick={() => setShowYearDropdown((prev) => !prev)}
+                                        className={filterTrigger}
+                                    >
+                                        <span className="truncate">
+                                            {filters.selectedYears.length > 0
+                                                ? `${filters.selectedYears.length} selected`
+                                                : "All Years"}
+                                        </span>
+                                        <span className="ml-2 text-xs text-app-tertiary flex-shrink-0">
+                                            {showYearDropdown ? <ChevronDown className="h-4 w-4 rotate-180 transition-transform" /> : <ChevronDown className="h-4 w-4 transition-transform" />}
+                                        </span>
+                                    </button>
+
+                                    {showYearDropdown && (
+                                        <>
+                                            <div className="fixed inset-0 z-10" onClick={() => setShowYearDropdown(false)} />
+                                            <div className="absolute z-20 mt-1 w-full max-h-64 overflow-y-auto bg-app-surface border border-app-primary rounded-xl shadow-lg p-2">
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const allYears = yearOptions;
+                                                            handleFilterChange('selectedYears', allYears);
+                                                        }}
+                                                        className="px-2 py-1 bg-app-tertiary rounded hover:bg-app-hover text-xs text-app-secondary"
+                                                    >
+                                                        Select All
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleFilterChange('selectedYears', [])}
+                                                        className="px-2 py-1 bg-app-tertiary rounded hover:bg-app-hover text-xs text-app-secondary"
+                                                    >
+                                                        Clear
+                                                    </button>
+                                                </div>
+                                                <div className="grid grid-cols-3 gap-1">
+                                                    {selectedFirst(yearOptions, filters.selectedYears).map((year) => {
+                                                        const checked = filters.selectedYears.includes(year);
+                                                        return (
+                                                            <label
+                                                                key={year}
+                                                                className="flex items-center space-x-2 text-sm p-1 rounded transition-colors text-app-secondary cursor-pointer hover:bg-app-hover"
+                                                            >
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={checked}
+                                                                    onChange={(e) => {
+                                                                        const newSelected = e.target.checked
+                                                                            ? [...filters.selectedYears, year]
+                                                                            : filters.selectedYears.filter(y => y !== year);
+                                                                        handleFilterChange('selectedYears', newSelected);
+                                                                    }}
+                                                                    className="accent-blue-500"
+                                                                />
+                                                                <span>{year}</span>
+                                                            </label>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+
+                                {(['startDate', 'endDate'] as const).map(key => (
+                                    <label key={key} className="block">
+                                        <span className="block font-medium text-app-tertiary mb-1">
+                                            {key === 'startDate' ? 'Start Date' : 'End Date'}
+                                        </span>
+                                        <input
+                                            type="date"
+                                            value={filters[key]}
+                                            onChange={e => handleFilterChange(key, e.target.value)}
+                                            className={filterControl + ' px-2'}
+                                        />
+                                    </label>
+                                ))}
+                            </FilterGroup>
+                        </div>
+                        <FilterGroup title="Host Location" gridClass="max-md:[&>*:last-child]:col-span-full">
                             {/* Country */}
                             <div>
                                 <SearchableDropdown
+                                    triggerClassName={filterTrigger}
                                     label="Country"
-                                    options={countryOptions}
+                                    options={selectedFirst(countryOptions, filters.selectedCountries)}
                                     selected={filters.selectedCountries}
                                     onSelect={(s: string[]) => handleFilterChange('selectedCountries', s)}
                                     placeholder="All Countries"
@@ -810,8 +842,9 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                             {/* State */}
                             <div>
                                 <SearchableDropdown
+                                    triggerClassName={filterTrigger}
                                     label="State / Province"
-                                    options={stateOptions}
+                                    options={selectedFirst(stateOptions, filters.selectedStates)}
                                     selected={filters.selectedStates}
                                     onSelect={(s: string[]) => handleFilterChange('selectedStates', s)}
                                     placeholder="All States & Provinces"
@@ -820,16 +853,28 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                                     getLabel={(opt: string) => opt}
                                 />
                             </div>
-                            {metadataFilter('city')}
+                            <SearchableDropdown
+                                triggerClassName={filterTrigger}
+                                label="City"
+                                options={selectedFirst(visibleCities, selectedCities)}
+                                selected={selectedCities}
+                                onSelect={city => handleFilterChange('metadata', { ...filters.metadata, city })}
+                                placeholder="All Cities"
+                                disabled={!visibleCities.length}
+                                getValue={key => key}
+                                getLabel={cityLabel}
+                                renderOption={key => <span className="block whitespace-normal break-words">{cityLabel(key)}</span>}
+                            />
                         </FilterGroup>
-                        <FilterGroup title="Federations &amp; Organizations">
+                        <FilterGroup title="Federations &amp; Organizations" gridClass="max-md:[&>*:last-child]:col-span-full xl:grid-cols-5">
                             {metadataFilter('international')}
                             {metadataFilter('continental')}
                             {metadataFilter('national')}
                             <div>
                                 <SearchableDropdown
+                                    triggerClassName={filterTrigger}
                                     label="State / Provincial Organization"
-                                    options={wsoOptions}
+                                    options={selectedFirst(wsoOptions, filters.selectedWSO)}
                                     selected={filters.selectedWSO}
                                     onSelect={(s: string[]) => handleFilterChange('selectedWSO', s)}
                                     placeholder="All Organizations"
@@ -840,7 +885,7 @@ export function ResultsArchiveContent({ initialMeets = [] }: { initialMeets?: Me
                             </div>
                             {metadataFilter('organizer')}
                         </FilterGroup>
-                        <div className="flex justify-end pt-3">
+                        <div className="flex justify-end pt-1.5">
                             <button
                                 onClick={clearFilters}
                                 className="text-sm text-app-secondary hover:text-accent-primary flex items-center gap-1 transition-colors"

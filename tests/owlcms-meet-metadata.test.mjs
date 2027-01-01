@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { competitionStats, resolveMetadata, categoryPattern } from '../lib/owlcms/meetMetadata.ts'
+import { geographicMeasurement, getLinkedMeetCoordinates, competitionStats, resolveMetadata, categoryPattern } from '../lib/owlcms/meetMetadata.ts'
 
 const national = { canonical_name: 'Weightlifting Canada Haltérophilie', short_code: 'WCH', level: 'national' }
 const regional = { canonical_name: "Fédération d'haltérophilie du Québec", short_code: null, level: 'regional_state_wso' }
@@ -72,4 +72,22 @@ test('participation entries include repeats and exclude result-only categories',
   ])
   assert.equal(stats.participationEntries, 3)
   assert.equal(stats.categories.length, 2)
+})
+
+test('missing measurements stay absent while numeric strings and sea level are preserved', () => {
+  for (const value of [null, undefined, '', '  ', 'invalid', NaN, Infinity, false]) {
+    assert.equal(geographicMeasurement(value), null)
+  }
+  assert.equal(geographicMeasurement('0'), 0)
+  assert.equal(geographicMeasurement(0), 0)
+  assert.equal(geographicMeasurement(' -123.3168331 '), -123.3168331)
+  assert.equal(geographicMeasurement(696), 696)
+})
+
+test('meet map requires a complete pair of coordinates independently of elevation', () => {
+  const missing = { latitude: null, longitude: null }
+  assert.deepEqual(getLinkedMeetCoordinates(missing, []), missing)
+  assert.deepEqual(getLinkedMeetCoordinates({ latitude: 44.9220878, longitude: null }, []), missing)
+  const coordinates = { latitude: 44.9220878, longitude: -123.3168331 }
+  assert.deepEqual(getLinkedMeetCoordinates(coordinates, []), coordinates)
 })

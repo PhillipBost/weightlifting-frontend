@@ -30,6 +30,7 @@ import type {
 import {
   buildOwlcmsParticipationGroups,
   getLinkedMeetCoordinates,
+  geographicMeasurement,
   hasOwlcmsParticipations,
   type OwlcmsRankedResultFields,
 } from '../../../lib/owlcms/meetMetadata';
@@ -246,9 +247,9 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
           date: meetData.Date,
           location: locationStr,
           level: meetData.Level || 'Local',
-          elevation: meetData.elevation_meters ?? null,
-          latitude: meetData.latitude,
-          longitude: meetData.longitude,
+          elevation: geographicMeasurement(meetData.elevation_meters),
+          latitude: geographicMeasurement(meetData.latitude),
+          longitude: geographicMeasurement(meetData.longitude),
           URL: meetData.URL
         });
 
@@ -1012,7 +1013,7 @@ export default function MeetPage({ params }: { params: Promise<{ id: string }> }
                     <MapPin className="h-4 w-4 shrink-0" />
                     <span>{meet.location}</span>
                   </div>
-                  {meet.elevation && (
+                  {meet.elevation != null && (
                     <div className="flex items-center space-x-2">
                       <Mountain className="h-4 w-4 shrink-0" />
                       <span>{meet.elevation.toLocaleString()}m elevation</span>
